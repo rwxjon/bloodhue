@@ -57,6 +57,8 @@ pub struct Page {
     pub url: str
     pub title: str
     pub description: str
+    /// The language it always opens in, unless the visitor chose another one before.
+    pub lang: Option<bloodhue.ui.Lang>
 }
 
 /// Pages of the website can use other files next to them. The single file has to carry everything.
@@ -69,17 +71,76 @@ priv fn home(file: str) -> Page {
         url: SITE_URL,
         title: "Bloodhue: teoría del color · color theory",
         description: "Aprende con una rueda y con tus fotos. Learn with a wheel and your own photos.",
+        lang: .None,
     }
 }
 
-pub fn pages() -> Vec<Page> { [home(STANDALONE), home("web/index.html")] }
+/// The same app at an address of its own for each language, so that search engines can list both.
+priv fn in_language(lang: bloodhue.ui.Lang) -> Page {
+    let t = bloodhue.ui.texts(lang)
+    Page {
+        file: "web/${t.html_lang}/index.html",
+        url: "$SITE_URL${t.html_lang}/",
+        title: t.page_title,
+        description: t.page_description,
+        lang: .Some(lang),
+    }
+}
+
+pub fn pages() -> Vec<Page> {
+    [home(STANDALONE), home("web/index.html"), in_language(.Es), in_language(.En)]
+}
 
 /// What the head of a page says only on the website, where there are other files to link to.
 priv fn website_tags() -> Vec<web.Head.Tag> {
-    [
+    let out = [
         // Google shows this one in its results. It does not read SVG icons.
         web.Head.Tag.link("icon", "/icon-96.png").attr("type", "image/png").attr("sizes", "96x96"),
     ]
+    // Every page has to name all of them, itself included, or search engines ignore the list.
+    for page in pages() {
+        if !page.hosted() { continue }
+        let code = match page.lang { .Some(lang) => bloodhue.ui.texts(lang).html_lang, .None => "x-default" }
+        out.push(web.Head.Tag.link("alternate", page.url).attr("hreflang", code))
+    }
+    out
+}
+
+/// The addresses that search engines should visit.
+pub fn sitemap() -> str {
+    let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    for page in pages() { if page.hosted() { out.push("  <url><loc>${page.url}</loc></url>\n") } }
+    out.push("</urlset>\n")
+    out
+}
+
+/// The page can be read long before the app has loaded, drawn on a light ground and in the language of
+/// the page. This keeps it from changing in front of the visitor: a dark ground is there from the start,
+/// and those who will see another language wait for the app. `wanted` is that language if none was chosen.
+priv fn first_paint(page: Page) -> str {
+    let wanted = if page.lang is .None { "Intl.DateTimeFormat().resolvedOptions().locale" } else { "html.lang" }
+    """
+    (() => {
+      const html = document.documentElement
+      const kept = (key) => { try { return localStorage.getItem(key) } catch { return null } }
+      if (kept("${bloodhue.ui.GROUND_KEY}") === "dark") html.dataset.ground = "dark"
+      const lang = kept("${bloodhue.ui.LANG_KEY}") ?? $wanted
+      if (lang.startsWith("es") === (html.lang === "es")) return
+      const show = () => { html.style.visibility = "" }
+      html.style.visibility = "hidden"
+      new MutationObserver(show).observe(html, { attributeFilter: ["lang"] })
+      addEventListener("load", () => setTimeout(show, 3000))
+    })()
+    """
+}
+
+/// Puts the app at the end of the page. Google reads only the first 2 MB, and before this the app alone
+/// filled them and the text never got there. It also lets people read while the app loads. The scripts
+/// that start it are modules, which always run later than this one.
+pub fn app_last(html: str, wasm: [u8]) -> str fails { std.NotFound } {
+    let end = html.find("</body></html>")?
+    let src = data_url("application/wasm", wasm)
+    "${html[0..end]}<script>document.querySelector(\"[data-bw-island]\").setAttribute(\"data-bw-src\",\"$src\")</script>${html[end..]}"
 }
 
 /// What messaging apps and social networks show when someone shares the link. They take the title, the
@@ -106,7 +167,7 @@ pub fn metadata_first(html: str) -> str fails { std.NotFound } {
 }
 
 pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
-    let t = bloodhue.ui.texts(.Es)
+    let t = bloodhue.ui.texts(page.lang ?? .Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
@@ -118,6 +179,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         web.Head.Tag { kind: "link", attrs: [("rel", "icon")], body: "" },
         web.Head.Tag { kind: "script", attrs: [("type", "text/plain")], body: a.licenses.clone() },
         web.Head.Tag { kind: "style", attrs: [], body: move css },
+        web.Head.Tag { kind: "script", attrs: [], body: first_paint(page) },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
     ] {
@@ -134,12 +196,12 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         more: move more,
     }
     let html = web.page(head) { v =>
-        v.mount(bloodhue.ui.app(), src: data_url("application/wasm", a.wasm))
+        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang }))
     }
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
     let icon = data_url("image/svg+xml", a.icon)
-    metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?
+    app_last(metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?, a.wasm)?
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
@@ -166,9 +228,11 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         for page in pages() {
             let html = render(assets, page)?
             let path = "${args[2]}/${page.file}"
+            std.sys.Fs.make_dir_all(std.path.parent(path)?)?
             std.sys.write_text(path, html)?
             std.sys.Stdio.eprintln("$path: ${html.len() / 1024} KB")
         }
+        std.sys.write_text("${args[2]}/web/sitemap.xml", sitemap())?
     } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("no se pudo leer o escribir: $path")
