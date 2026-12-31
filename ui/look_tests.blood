@@ -80,7 +80,11 @@ test "dragging a mark tints its zone, and the partners follow the rule" {
 test "dragging far from the marks takes the active zone there, never past the edge" {
     let t = open_grading()?
     t.send(.Look(.SetZone(.Midtones)))
+    let was = t.state().look.grade.clone()
     t.send(.Look(.Down(at(120.0, 0.6))))
+    // It may still be the start of a scroll.
+    assert t.state().look.grade == was
+    t.send(.Look(.Move(at(120.0, 0.6))))
     let k = t.state().look.tint()
     assert std.f64.abs(k.hue - 120.0) < 1.0e-6 && std.f64.abs(k.amount - 0.6) < 1.0e-6
     t.send(.Look(.Move(at(100.0, 3.0))))
@@ -235,5 +239,36 @@ test "both files wait until the look changes something, and the help covers Ligh
         let before = t.state().look.grade.clone()
         t.send(.Look(.Profile))
         assert t.state().look.grade == before
+    }
+}
+
+test "a tap on the wheel takes the active zone there, and a scroll that starts on it changes nothing" {
+    let t = open_grading()?
+    t.send(.Look(.SetZone(.Midtones)))
+    let was = t.state().look.grade.clone()
+    t.send(.Look(.Down(at(120.0, 0.6))))
+    t.send(.Look(.Cancel))
+    t.send(.Look(.Up))
+    t.send(.Look(.Move(at(60.0, 0.9))))
+    assert t.state().look.grade == was
+    t.send(.Look(.Down(at(120.0, 0.6))))
+    t.send(.Look(.Up))
+    let k = t.state().look.tint()
+    assert std.f64.abs(k.hue - 120.0) < 1.0e-6 && std.f64.abs(k.amount - 0.6) < 1.0e-6
+}
+
+test "a small window says that there are more controls until the page moves" {
+    let t = open_grading()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let words = look_texts(lang)
+        assert !t.render_html().contains(words.down)
+        t.send(.Look(.Below(true)))
+        assert t.render_html().contains(words.down)
+        t.send(.Look(.Scrolled(true)))
+        assert !t.render_html().contains(words.down)
+        t.send(.Look(.Scrolled(false)))
+        assert t.render_html().contains(words.down)
+        t.send(.Look(.Below(false)))
     }
 }

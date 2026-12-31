@@ -641,7 +641,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.storage(LANG_KEY) { move text => .StoredLang(move text) }
     sub.storage(PRACTICE_KEY) { move text => .Practice(.Stored(move text)) }
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
-    listen_look(mut sub)
+    listen_look(s, mut sub)
 }
 
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {

@@ -27,6 +27,12 @@ pub struct Look {
     pub painter: Painter
     /// A repaint is already waiting for the next frame.
     pub queued: bool
+    /// Where the wheel was pressed, outside the marks, until it is known whether it is a tap or a scroll.
+    pub tap: Option<(f64, f64)>
+    /// The downloads are below what the window shows.
+    pub below: bool
+    /// The page is no longer at the top, so there is no need to say that it scrolls.
+    pub scrolled: bool
 }
 
 @derive(Copy)
@@ -42,11 +48,19 @@ pub enum LookMsg {
     Down(Touch)
     Move(Touch)
     Up
+    /// The browser took the gesture to scroll the page.
+    Cancel
     Split(f64)
     Map(bool)
     Reset
     Download
     Profile
+    Below(bool)
+    Scrolled(bool)
+    /// Moves the page until the downloads are in sight.
+    GoDown
+    /// The same for the text about other programs, which opens under the palette.
+    GoHelp
     /// The browser is about to draw a frame.
     Frame
     /// Whether the browser refused WebGL2.
@@ -58,6 +72,8 @@ pub const FRAME_KEY: str = "look"
 pub const GPU_KEY: str = "look-gpu"
 pub const SPLIT_MAX: u64 = 1000
 priv const LOOK_CANVAS: str = ".look__canvas"
+priv const LOOK_FILE: str = ".look__file"
+priv const LOOK_MORE: str = ".look__more"
 // Strength of a zone when it gets its first color.
 priv const FIRST_AMOUNT: f64 = 0.4
 // The hue of a low sun, for photos with no color of their own.
@@ -74,6 +90,9 @@ pub fn new_look() -> Look {
         shares: [0.0, 0.0, 0.0],
         painter: .Gpu,
         queued: false,
+        tap: .None,
+        below: false,
+        scrolled: false,
     }
 }
 
@@ -231,16 +250,23 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
                     s.look.grip = (mx - x, my - y)
                     if !s.look.map { return }
                 },
-                .None => { s.look.grip = (0.0, 0.0); move_tint(mut s.look, x, y, m) },
+                .None => { s.look.grip = (0.0, 0.0); s.look.tap = .Some((x, y)); return },
             }
         },
         .Move(t) => {
             if !s.look.held { c.skip_draw(); return }
             let (x, y) = on_wheel(t)
+            s.look.tap = .None
             let (dx, dy) = s.look.grip
             move_tint(mut s.look, x + dx, y + dy, m)
         },
-        .Up => { s.look.held = false; return },
+        .Up => {
+            s.look.held = false
+            let .Some((x, y)) = s.look.tap else { return }
+            s.look.tap = .None
+            move_tint(mut s.look, x, y, m)
+        },
+        .Cancel => { s.look.held = false; s.look.tap = .None; return },
         .Split(x) => { s.look.split = std.f64.round(bloodhue.unit(x) * SPLIT_MAX.to_f64()).to_u64(); return },
         .Map(on) => { s.look.map = on },
         .Reset => { s.look.grade = bloodhue.Grade {}; s.look.map = false },
@@ -251,6 +277,10 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
             c.skip_draw()
             return
         },
+        .Below(x) => { s.look.below = x; return },
+        .Scrolled(x) => { if x == s.look.scrolled { c.skip_draw() }; s.look.scrolled = x; return },
+        .GoDown => { c.scroll_into_view(.Select(LOOK_FILE)); c.skip_draw(); return },
+        .GoHelp => { c.scroll_into_view(.Select(LOOK_MORE)); c.skip_draw(); return },
         .Frame => {
             s.look.queued = false
             c.skip_draw()
@@ -267,7 +297,12 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
     repaint(mut s.look, mut c)
 }
 
-priv fn listen_look(mut sub: web.Subs<Msg>) {
+priv fn listen_look(s: State, mut sub: web.Subs<Msg>) {
+    // The margin leaves out the palette, which covers the bottom of the window.
+    if s.screen is .Grade && s.shot is .Ready(_) {
+        sub.intersect("look-file", .Select(LOOK_FILE), web.IntersectOptions { threshold: 0.5, root_margin: "0px 0px -13% 0px" }) { ev => .Look(.Below(!ev.visible)) }
+        sub.window_scroll() { ev => .Look(.Scrolled(ev.top > 24.0)) }
+    }
     sub.frame(FRAME_KEY) { _ => .Look(.Frame) }
     sub.measured(GPU_KEY) { found => .Look(.NoGpu(found is .Some(_))) }
     sub.gpu_context { move ev => if ev.lost { .Look(.NoGpu(false)) } else { .Look(.GpuBack) } }

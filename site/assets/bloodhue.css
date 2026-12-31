@@ -32,6 +32,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* What gets the focus or is scrolled to does not end up under the palette. */
+:root { scroll-padding-bottom: calc(var(--band) + 1rem); }
 body {
   margin: 0;
   background: var(--paper);
@@ -292,7 +294,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .stage {
   position: relative; grid-area: 1 / 1 / span 2;
   place-self: center; width: var(--wide); margin-bottom: var(--credit);
-  touch-action: none; cursor: crosshair;
+  /* A finger on the photo moves the page, and on a spot, the spot. */
+  touch-action: pan-y; cursor: crosshair;
 }
 .shot__canvas { display: block; width: 100%; }
 /* It shares the cell of the photo and leaves out the height of the photo, so it ends up right under it. */
@@ -384,11 +387,13 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .compare__side--before { clip-path: inset(0 calc(100% - var(--x)) 0 0); }
 .compare__side--after { justify-content: end; clip-path: inset(0 0 0 var(--x)); }
 .look { align-content: start; }
+.look .look__pick, .look .look__more { margin-top: -1.25rem; }
 .look__why { min-height: 5lh; text-wrap: pretty; }
 .look__colors::first-letter { text-transform: uppercase; }
 .look .look__wheel { justify-items: center; }
 .look .switch { display: flex; gap: .25rem 1.25rem; }
-.wheel--look { width: min(100%, 17rem); }
+.wheel--look { width: min(100%, 17rem); touch-action: pan-y; }
+.wheel__grip { position: absolute; width: 2.5rem; height: 2.5rem; border-radius: 50%; translate: -50% -50%; touch-action: none; }
 .mark__name { font-size: 12px; font-weight: 500; text-anchor: middle; dominant-baseline: central; }
 .mark__name.on-light { fill: #000; }
 .mark__name.on-dark { fill: #fff; }
@@ -397,7 +402,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .look .choice { margin: .25rem 0; }
 /* Downwards, so that the text above can be compared with the help. */
 .look .glyphs__option::after { position-area: bottom span-right; }
-.look__file { display: flex; flex-wrap: wrap; gap: .75rem; }
+.look .look__file { display: flex; flex-wrap: wrap; gap: .75rem; }
 .action[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .action:disabled, .action:disabled:hover { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
 .look__more { border-top: 1px solid var(--line); padding-top: 1rem; }
@@ -533,17 +538,82 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .answer > .range:first-child { margin-top: 0; }
 }
 
-/* On small screens the photo stays at the top while the controls scroll under it. */
-@media (max-width: 1080px) {
-  .photo--look { --tall: 38dvh; }
-  .compare { grid-area: auto; top: 0; z-index: 1; height: auto; padding-bottom: .75rem; background: var(--paper); }
+/* Two columns of controls, so that all of them are in sight, next to the photo or, on tablets, under it.
+   The spaces grow with the height of the window, and the palette gives up some of its own. */
+@media (min-width: 641px) {
+  :root:has(.photo--look) { --band: clamp(5rem, 12dvh, 8rem); }
+  .photo--look ~ .band .plane { padding-block: .6rem .75rem; }
+  .look {
+    --near: clamp(.35rem, 1.9dvh - .45rem, 1rem);
+    grid-template: "rule rule" "wheel zone" "pick pick" "file file" "more more" / minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(.6rem, 3.6dvh - .95rem, 2.5rem) 2rem;
+  }
+  .look > div { gap: var(--near); }
+  .look .look__rule { grid-area: rule; grid-template-columns: 1fr 17.5rem; column-gap: 1rem; align-items: center; }
+  .look .name { font-size: clamp(2rem, 4.2dvh, 2.75rem); }
+  .look .name--long { font-size: clamp(1.6rem, 3.4dvh, 1.85rem); }
+  .look .glyphs { margin-block: 0; }
+  .look__why { grid-area: 2 / 1 / auto / -1; min-height: 3lh; }
+  .look__why p + p { display: inline; }
+  .look__why p + p + p::before { content: " "; }
+  .look .look__wheel { grid-area: wheel; align-content: center; }
+  .wheel--look { width: min(100%, clamp(14.25rem, 100dvh - var(--head) - var(--band) - 28rem, 18.5rem)); }
+  .look__zone { grid-area: zone; }
+  .look .ranges { gap: var(--near); }
+  .look .look__pick { grid-area: pick; grid-template-columns: subgrid; column-gap: 2rem; align-items: center; margin: 0; }
+  .look__pick .action { grid-column: 2; }
+  .look .choice { grid-template-columns: auto 1fr; gap: .75rem; margin: 0; }
+  .look .choice__option { width: 2rem; height: 2rem; }
+  .look .look__file { grid-area: file; gap: .75rem; }
+  .look .look__more { grid-area: more; align-self: end; margin: 0; }
+}
+@media (min-width: 641px) and (max-height: 900px) {
+  .photo--look ~ .band .plane__n { inset: .7rem 1rem auto auto; }
+}
+/* Short windows: each slider takes a single line. */
+@media (min-width: 641px) and (max-height: 700px) {
+  .look .range { grid-template-columns: 5.25rem 1fr 3rem; align-items: center; column-gap: .5rem; }
+  .look .range__value { order: 1; text-align: right; }
+  .look .range__input { grid-column: auto; }
+  .wheel--look { width: 11.25rem; }
+}
+@media (min-width: 1241px) {
+  .photo--look {
+    --tall: calc(100dvh - var(--head) - var(--band) - 2rem);
+    grid-template: 1fr auto / minmax(0, 1fr) 39rem; padding-bottom: 1.25rem;
+  }
+  /* The photo picker takes the free corner of the last row of controls. */
+  .look { grid-area: 1 / 2 / span 2; align-content: space-between; }
+  .photo--look > :is(.pick--small, .examples--small) { z-index: 1; place-self: end; margin: 0; }
+  .photo--look > .pick--small { margin-right: 11.75rem; }
+  .photo--look > .examples--small { margin-bottom: .35rem; }
+  .look .look__more:not([open]) { width: calc(100% - 25.25rem); padding-block: .5rem .55rem; }
+  .look .look__more[open] { padding-bottom: 4rem; }
+}
+
+/* In smaller windows the photo stays at the top while the controls scroll under it. */
+@media (max-width: 1240px) {
+  .photo--look { --tall: 38dvh; grid-template: none / minmax(0, 1fr); row-gap: 1.75rem; align-content: start; }
+  .photo--look > * { grid-area: auto; }
+  .photo--look > .pick--small { order: 1; margin: 0; }
+  .photo--look > .examples--small { order: 1; place-self: stretch; }
+  .compare { top: 0; z-index: 1; height: auto; padding-bottom: .75rem; background: var(--paper); }
+}
+@media (max-width: 640px) {
   .look__why, .look__about { min-height: 0; }
 }
-/* Tablets have room for two columns: the wheel next to the rules, and the file next to the sliders. */
-@media (min-width: 641px) and (max-width: 1080px) {
-  .look { grid-template-columns: 1fr 1fr; gap: 1.5rem clamp(2rem, 6vw, 4rem); align-items: start; }
-  .look > :nth-child(2) { grid-area: 1 / 2 / span 2; }
-  .look > :nth-child(3) { grid-area: 2 / 1 / span 2; }
+
+/* Where the downloads do not fit, the controls fade out over the palette and a button goes to the rest. */
+.look__down {
+  position: fixed; z-index: 1; inset: auto 0 var(--band); height: 6.5rem; padding-bottom: .9rem;
+  display: grid; place-items: end center; pointer-events: none;
+  background: linear-gradient(transparent, var(--paper) 85%);
+}
+.look__down .action { display: flex; align-items: center; gap: .6rem; pointer-events: auto; background: var(--paper); place-self: end center; }
+.look__down .action:hover { background: var(--ink); }
+.look__down .action::after { content: ""; width: .5rem; height: .5rem; margin-top: -.25rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+@media (min-width: 1241px) {
+  .look__down { left: auto; right: var(--side); width: 39rem; }
 }
 
 /* La cabecera pasa a dos filas, y «Acerca de», al botón «?». */
@@ -618,6 +688,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 
 @media (max-width: 359px) {
+  .name--long { font-size: 1.75rem; }
   .head__name { font-size: 1.1rem; }
   .head__screen { font-size: .9375rem; }
   .head__tools { gap: 0; font-size: .8125rem; }
