@@ -77,7 +77,7 @@ pub fn daily_texts(l: Lang) -> DailyTexts {
             round_now: "Round {n}, {name}: the current one",
             round_later: "Round {n}, {name}: still to come",
             see_result: "See result",
-            over: "You finished the challenge of {date}.",
+            over: "You finished the {date} challenge.",
             tomorrow: "There will be another one tomorrow.",
             already: "Today's is ready.",
             open_today: "Start today's",
@@ -89,7 +89,7 @@ pub fn daily_texts(l: Lang) -> DailyTexts {
             tip_days: "Days you finished the challenge without skipping any",
             tip_best: "The most days in a row you have kept it up",
             tip_precision: "Average of your last ten daily challenges",
-            shared: "Bloodhue, challenge of {date}",
+            shared: "Bloodhue, {date} challenge",
             shared_days: "{n} days in a row",
         },
     }

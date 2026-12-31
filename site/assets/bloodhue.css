@@ -500,7 +500,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .map__n { fill: currentColor; font-size: 11px; text-anchor: middle; dominant-baseline: central; }
 /* To the side, where they do not cover the header or the next row. */
 .progress .marks [data-tip]::after { position-area: left; margin: 0 .75rem; }
-.setting { display: grid; gap: .25rem; }
+.setting { display: grid; align-content: start; gap: .25rem; }
 /* The daily challenge: a moon for each round, which grows with its points. It is light on dark whatever the
    ground, like the ones in the message that is shared. */
 .moon { display: block; width: 2rem; border-radius: 50%; }
@@ -907,7 +907,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 
 @media (max-width: 359px) {
-  .planes:has(:nth-child(5)) .plane { padding-inline: .25rem; }
+  .planes { font-size: .9375rem; }
+  .planes .plane { padding-inline: .25rem; }
   .name--long { font-size: 1.75rem; }
   .head__name { font-size: 1.1rem; }
   .head__screen { font-size: .8125rem; }

@@ -78,7 +78,7 @@ test "five right answers get 100 points and the message says so" {
     for q in bloodhue.daily_questions(DATE) { assert html.contains(">${bloodhue.daily_color(q).to_rgb().hex()}<") }
     let result = t.state().practice.daily.result()
     assert daily_message(.Es, result, 2) == "Bloodhue, reto del 1 de enero\n🌕🌕🌕🌕🌕 100 de 100\n2 días seguidos\nhttps://bloodhue.com/#daily"
-    assert daily_message(.En, result, 1) == "Bloodhue, challenge of January 1\n🌕🌕🌕🌕🌕 100 out of 100\nhttps://bloodhue.com/#daily"
+    assert daily_message(.En, result, 1) == "Bloodhue, January 1 challenge\n🌕🌕🌕🌕🌕 100 out of 100\nhttps://bloodhue.com/#daily"
 }
 
 test "the message gives away no color, no name and no kind of color vision" {
