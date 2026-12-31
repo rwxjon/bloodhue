@@ -52,15 +52,12 @@ jobs:
           blood test --engine native
 
       - name: Compilar la web
-        run: |
-          ./build.sh
-          mkdir -p target/pages
-          cp dist/Bloodhue.html target/pages/index.html
+        run: ./build.sh
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'
         with:
-          path: target/pages
+          path: dist/web
 
   deploy:
     if: github.ref == 'refs/heads/main'
