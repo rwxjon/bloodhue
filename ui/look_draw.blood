@@ -3,6 +3,7 @@ namespace bloodhue.ui
 
 // Below this part of the photo a zone hardly shows.
 priv const FAINT_SHARE: f64 = 0.05
+priv const FAINT_TINT: f64 = 0.1
 
 /// Everyday name of a hue, without light or dark variants.
 priv fn hue_name(l: Lang, hue: f64) -> str { color_name(l, bloodhue.Hsl { h: hue, s: 0.9, l: 0.5 }.to_rgb()) }
@@ -12,9 +13,12 @@ pub fn look_summary(k: Look, l: Lang, t: LookTexts) -> str {
     let g = k.grade
     let tints = tint_summary(g, l, t)
     if g.saturation == -1.0 { return if tints.is_empty() { t.gray.clone() } else { t.gray_toned.replace("{tints}", tints) } }
-    if !tints.is_empty() { return tints }
+    if !tints.is_empty() && !(g.saturation != 0.0 && is_faint(g)) { return tints }
     if g.saturation > 0.0 { t.vivid.clone() } else if g.saturation < 0.0 { t.muted.clone() } else { t.only_light.clone() }
 }
+
+/// Whether its tints are too weak to be what one sees first.
+priv fn is_faint(g: bloodhue.Grade) -> bool { !bloodhue.ZONES.any({ z => g.tint(z).amount >= FAINT_TINT }) }
 
 /// Which colors the grade adds and where. Empty if it adds none.
 priv fn tint_summary(g: bloodhue.Grade, l: Lang, t: LookTexts) -> str {

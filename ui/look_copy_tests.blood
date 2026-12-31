@@ -175,6 +175,13 @@ test "the line under the title names what changes" {
     k.grade.saturation = -1.0
     k.grade.shadows = bloodhue.Tint { hue: 30.0, amount: 0.4, light: 0.0 }
     assert look_summary(k, .Es, t) == "Blanco y negro, con naranja solo en las sombras."
+    // With a weak tint, what one sees is the change in saturation.
+    k.grade.saturation = -0.4
+    assert look_summary(k, .Es, t) == "naranja solo en las sombras."
+    k.grade.shadows.amount = 0.05
+    assert look_summary(k, .Es, t) == t.muted
+    k.grade.saturation = 0.0
+    assert look_summary(k, .Es, t) == "naranja solo en las sombras."
 }
 
 test "a file that is not a photo is explained, and the grade stays" {

@@ -430,6 +430,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .styles .example__photo { height: 3rem; }
 .source { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
 .source__pick { position: relative; border-radius: 99px; }
+.source__pick .action { display: block; }
 .source--ready { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1rem; }
 .source__photo { grid-area: 1 / 1 / span 2; border-radius: 2px; }
 .source__canvas { display: block; width: 7rem; height: 4.75rem; object-fit: cover; }
@@ -770,7 +771,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Where there is less height, the figures go next to the title. */
 @media (min-width: 641px) and (max-height: 1119px), (min-width: 641px) and (max-width: 1240px) {
   .look { --near: clamp(.35rem, 1.9dvh - .45rem, .75rem); row-gap: clamp(.35rem, 3.6dvh - 1.2rem, var(--group)); }
-  .look .look__rule { grid-template-columns: 1fr 15.5rem; gap: .5rem 1rem; align-items: start; }
+  .look .look__rule { grid-template-columns: 1fr 14.5rem; gap: .5rem 1rem; align-items: start; }
   .look .glyphs { grid-template-columns: repeat(6, 1fr); }
   .look__why, .source { grid-column: 1 / -1; }
   .styles .example__photo { height: 2.4rem; }
@@ -917,6 +918,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .head__screen { font-size: .875rem; }
   .head__tools { gap: .5rem; font-size: .875rem; }
   .choice { grid-template-columns: 4rem 1fr; }
+  .source__canvas { width: 5.25rem; }
   .plane__hex { font-size: .8125rem; }
 }
 

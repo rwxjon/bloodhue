@@ -30,7 +30,7 @@ pub struct LookTexts {
     pub tip_saturation: str
     /// What the other photo has in the active zone. `{color}` is a color name.
     pub cast: str
-    /// The same, when the open photo already has that color.
+    /// The same, when the open photo already has enough of that color.
     pub cast_same: str
     pub cast_none: str
     /// `{zone}` is the active zone.
@@ -196,7 +196,7 @@ priv fn es_look() -> LookTexts {
         tip_strength: "Cuánto se copia. Con un 0 %, tu foto se queda como estaba",
         tip_saturation: "Aviva o apaga los colores de tu foto. En el mínimo queda en blanco y negro",
         cast: "En la otra foto tiran a {color}",
-        cast_same: "En la otra foto tiran a {color}, como en la tuya",
+        cast_same: "En la otra foto tiran a {color}, que ya abunda en la tuya",
         cast_none: "En la otra foto apenas tienen color",
         zone_missing: "La otra foto casi no tiene {zone}: aquí va el color que más manda en ella.",
         gray: "Tu foto, en blanco y negro.",
@@ -264,7 +264,7 @@ priv fn en_look() -> LookTexts {
         style_note: "A photo whose mood you like. It does not leave your browser.",
         style_how: "It measures which color rules in the shadows, midtones and highlights of another photo, how light they are and how vivid it all is, and brings yours closer. It does not change what is in the photo: a bright day does not turn into night.",
         styles_label: "Sample styles",
-        choose_style: "Choose a style photo",
+        choose_style: "Choose style photo",
         copied_title: "Copied style",
         copied_alike: "Both photos are already alike: there is hardly anything to copy.",
         copy_again: "Copy the style of this photo again, without your changes",
@@ -272,7 +272,7 @@ priv fn en_look() -> LookTexts {
         tip_strength: "How much is copied. At 0%, your photo stays as it was",
         tip_saturation: "Makes the colors of your photo more vivid or more muted. At the lowest, it is black and white",
         cast: "In the other photo they lean towards {color}",
-        cast_same: "In the other photo they lean towards {color}, as in yours",
+        cast_same: "In the other photo they lean towards {color}, which yours has plenty of",
         cast_none: "In the other photo they have almost no color",
         zone_missing: "The other photo has almost no {zone}: this is the color that rules in it.",
         gray: "Your photo, in black and white.",

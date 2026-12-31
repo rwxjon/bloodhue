@@ -85,10 +85,13 @@ pub fn style_about(k: Look, r: Reference, l: Lang, t: LookTexts, z: ZoneTexts) -
     if r.style.shares[at] < FAINT_SHARE { return t.zone_missing.replace("{zone}", z.bare) }
     let cast = r.style.casts[at]
     let given = k.copied.tint(k.zone)
-    let color = if cast.amount < FAINT_CAST { t.cast_none.clone() }
-        else { (if given.amount == 0.0 { t.cast_same } else { t.cast }).replace("{color}", hue_name(l, cast.hue)) }
     let light = if given.light > FAINT_LIGHT { z.lighter.clone() } else if given.light < -FAINT_LIGHT { z.darker.clone() } else { "" }
-    "$color$light."
+    if cast.amount < FAINT_CAST { return "${t.cast_none}$light." }
+    let color = hue_name(l, cast.hue)
+    if given.amount > 0.0 { return "${t.cast.replace("{color}", color)}$light." }
+    // A comma closes the clause about the open photo.
+    let pause = if light.is_empty() { "" } else { "," }
+    "${t.cast_same.replace("{color}", color)}$pause$light."
 }
 
 /// The title of the panel and the line under it.
