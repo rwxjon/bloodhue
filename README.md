@@ -15,13 +15,15 @@ Learn color theory with a color wheel and your own photos. Bloodhue is a test pr
 
 ## What it does
 
-There are three screens (Wheel, Photo and Legibility), and the palette always stays at the bottom. What you change in one shows up in all of them.
+There are four screens (Wheel, Photo, Grading and Legibility), and the palette always stays at the bottom. What you change in one shows up in all of them.
 
 <img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Sliders and codes.** HSL, HSB and RGB controls. Copy as HEX, RGB, HSL, HSB or OKLCH.
 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights.
+
+<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, starting from the harmony the photo already follows, and explains what each change does. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
 
@@ -48,7 +50,15 @@ The RYB wheel is a piecewise approximation (`PAINT_KNOTS` in `core/wheel.blood`)
 
 The colors shown are always real pixels of that 960 px copy. The "Colorful" mood is tuned to resemble the one in Adobe Color. Color blindness is simulated with the matrices by Machado, Oliveira and Fernandes (2009) in linear light, and is an approximation.
 
-Known limits:
+## How it grades a photo
+
+1. It splits the photo by tone into shadows, midtones and highlights that blend into each other and always add up to 100%.
+2. It multiplies each zone by a tinted light, in linear RGB, and then restores the luminance, so tinting does not lighten or darken. Near the limits of sRGB the tint fades out, so black and white never move and no channel is clipped.
+3. It writes the result to a 33-point 3D table. The preview draws that same table, so the exported file looks like what is on screen.
+
+The LUT takes sRGB values, with their gamma, and returns sRGB. It is not meant for LOG footage or RAW files that have not been developed. The tests read the exported file with an independent reader, and it matches the preview to within one level out of 255. Programs with tetrahedral interpolation, such as DaVinci Resolve, can differ by a few levels.
+
+## Known limits
 
 - It opens JPG, PNG, WebP, GIF, BMP and TIFF, but not HEIC (iPhone) or RAW.
 - There is no CMYK: without the printer's profile, the values would be misleading.
@@ -60,7 +70,7 @@ Known limits:
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood` and `ui/look_text.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon and font |
 
@@ -77,7 +87,7 @@ blood test --engine native
 ./build.sh        # on Windows: .\build.ps1
 ```
 
-The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `build.ps1` has not been tested on a real Windows machine yet.
+The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `dist/web/` has the website as it is published: the page plus the files in `site/public/`. `build.ps1` has not been tested on a real Windows machine yet.
 
 Every change on `main` is checked, tested and published to GitHub Pages by [`pages.yml`](.github/workflows/pages.yml).
 
@@ -87,7 +97,7 @@ The text of these licenses is also inside the built page.
 
 - [Jost](https://github.com/indestructible-type/Jost) typeface, OFL 1.1 license (`site/assets/jost-OFL.txt`).
 - Blood and blood-web, MIT license (`site/assets/vendor/blood-web-LICENSE.txt`). The built page contains parts of their libraries, and with them the code listed in `blood-THIRD-PARTY-NOTICES.md`.
-- `blood-canvas2d.min.js` is the only piece of blood-web copied by hand, because its `web.runtime` package does not include it. When updating blood-web, copy it from the same commit.
+- `blood-canvas2d.min.js` and `blood-gpu.min.js` are the only pieces of blood-web copied by hand, because its `web.runtime` package does not include them. When updating blood-web, copy them from the same commit.
 
 ## License
 

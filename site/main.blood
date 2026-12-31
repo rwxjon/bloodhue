@@ -1,7 +1,9 @@
 /// Genera la web en un único archivo HTML: WebAssembly, runtime, estilos y fuente van dentro, así
 /// que se abre con doble clic, sin servidor y sin conexión.
 ///
-/// Uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <salida.html>
+/// Uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <carpeta de salida>
+///
+/// The output folder gets the single file and, in `web/`, the pages of the website.
 namespace bloodhue.site
 
 priv fn data_url(mime: str, bytes: [u8]) -> str {
@@ -44,7 +46,67 @@ pub struct Assets {
 
 priv const ICON_LINK: str = "<link rel=\"icon\">"
 
-pub fn render(a: Assets) -> str fails { std.NotFound } {
+pub const SITE_URL: str = "https://bloodhue.com/"
+/// The single file that opens with a double click.
+pub const STANDALONE: str = "Bloodhue.html"
+
+/// One of the HTML files that this program writes.
+pub struct Page {
+    /// Path inside the output folder.
+    pub file: str
+    /// The address that search engines and link previews show for it.
+    pub url: str
+    pub title: str
+    pub description: str
+}
+
+/// Pages of the website can use other files next to them. The single file has to carry everything.
+pub fn Page.hosted(p: Page) -> bool { p.file != STANDALONE }
+
+/// The app picks its language in the browser, so this text has to work for both.
+priv fn home(file: str) -> Page {
+    Page {
+        file: file.clone(),
+        url: SITE_URL,
+        title: "Bloodhue: teoría del color · color theory",
+        description: "Aprende con una rueda y con tus fotos. Learn with a wheel and your own photos.",
+    }
+}
+
+pub fn pages() -> Vec<Page> { [home(STANDALONE), home("web/index.html")] }
+
+/// What the head of a page says only on the website, where there are other files to link to.
+priv fn website_tags() -> Vec<web.Head.Tag> {
+    [
+        // Google shows this one in its results. It does not read SVG icons.
+        web.Head.Tag.link("icon", "/icon-96.png").attr("type", "image/png").attr("sizes", "96x96"),
+    ]
+}
+
+/// What messaging apps and social networks show when someone shares the link. They take the title, the
+/// description and the address from the head of the page.
+priv fn link_preview() -> web.Social {
+    web.Social {
+        card: .LargeImage,
+        site_name: "Bloodhue",
+        // They only accept a full address.
+        image: "${SITE_URL}link-preview.png",
+        image_width: 1200,
+        image_height: 630,
+        image_alt: "Bloodhue. Aprende teoría del color con tus fotos. Learn color theory with your own photos.",
+    }
+}
+
+/// Moves the metadata ahead of the styles and scripts. Link previews and search engines may read only
+/// the start of a page, and without this the start is the font.
+pub fn metadata_first(html: str) -> str fails { std.NotFound } {
+    let styles = html.find("<style>")?
+    let metadata = html.find_from("<meta name=\"description\"", styles)?
+    let end = html.find_from("</head>", metadata)?
+    "${html[0..styles]}${html[metadata..end]}${html[styles..metadata]}${html[end..]}"
+}
+
+pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     let t = bloodhue.ui.texts(.Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
@@ -53,21 +115,27 @@ pub fn render(a: Assets) -> str fails { std.NotFound } {
     // The same goes for the WebGL2 one, which paints the Grading screen.
     let gpu = a.gpu.clone()
     let boot = inline_modules(web.runtime.BOOT_PROD_JS)?
+    let more: Vec<web.Head.Tag> = if page.hosted() { website_tags() } else { [] }
+    for tag in [
+        web.Head.Tag { kind: "meta", attrs: [("name", "author"), ("content", "rwxjon")], body: "" },
+        web.Head.Tag { kind: "link", attrs: [("rel", "icon")], body: "" },
+        web.Head.Tag { kind: "script", attrs: [("type", "text/plain")], body: a.licenses.clone() },
+        web.Head.Tag { kind: "style", attrs: [], body: move css },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move gpu },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
+    ] {
+        more.push(tag.clone())
+    }
     let head = web.Head {
-        title: t.page_title,
-        description: t.page_description,
+        title: page.title,
+        description: page.description,
         lang: t.html_lang,
+        canonical: page.url,
         color_scheme: "light dark",
         theme_color: "#f7f7f7",
-        more: [
-            web.Head.Tag { kind: "meta", attrs: [("name", "author"), ("content", "rwxjon")], body: "" },
-            web.Head.Tag { kind: "link", attrs: [("rel", "icon")], body: "" },
-            web.Head.Tag { kind: "script", attrs: [("type", "text/plain")], body: a.licenses.clone() },
-            web.Head.Tag { kind: "style", attrs: [], body: move css },
-            web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
-            web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move gpu },
-            web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
-        ],
+        social: link_preview(),
+        more: move more,
     }
     let html = web.page(head) { v =>
         v.mount(bloodhue.ui.app(), src: data_url("application/wasm", a.wasm))
@@ -75,23 +143,23 @@ pub fn render(a: Assets) -> str fails { std.NotFound } {
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
     let icon = data_url("image/svg+xml", a.icon)
-    html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">")
+    metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
     if args.len() != 3 {
-        std.sys.Stdio.eprintln("uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <salida.html>")
+        std.sys.Stdio.eprintln("uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <carpeta de salida>")
         return 2
     }
-    let done = try {
+    try {
         let dir = args[1]
         let mit = std.sys.Fs.read_text("$dir/vendor/blood-web-LICENSE.txt")?
         // El WebAssembly lleva dentro parte de la biblioteca de Blood, que a su vez usa código de otros.
         let notices = std.sys.Fs.read_text("$dir/vendor/blood-THIRD-PARTY-NOTICES.md")?
         let unicode = std.sys.Fs.read_text("$dir/vendor/blood-UNICODE-LICENSE.txt")?
         let ofl = std.sys.Fs.read_text("$dir/jost-OFL.txt")?
-        let html = render(Assets {
+        let assets = Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
             canvas: std.sys.Fs.read_text("$dir/vendor/blood-canvas2d.min.js")?,
@@ -99,9 +167,13 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             font: std.sys.Fs.read("$dir/jost.woff2")?,
             icon: std.sys.Fs.read("$dir/icon.svg")?,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nJost\n\n$ofl",
-        })?
-        std.sys.write_text(args[2], html)?
-        html.len()
+        }
+        for page in pages() {
+            let html = render(assets, page)?
+            let path = "${args[2]}/${page.file}"
+            std.sys.write_text(path, html)?
+            std.sys.Stdio.eprintln("$path: ${html.len() / 1024} KB")
+        }
     } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("no se pudo leer o escribir: $path")
@@ -116,6 +188,5 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             return 1
         },
     }
-    std.sys.Stdio.eprintln("${args[2]}: ${done / 1024} KB")
     0
 }

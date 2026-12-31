@@ -15,13 +15,15 @@ Un proyecto para probar WebAssembly con Blood. Aprende teoría del color con una
 
 ## Qué hace
 
-Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. Lo que se cambia en una se ve en todas.
+Hay cuatro pantallas (Rueda, Foto, Grading y Legibilidad) y la paleta está siempre abajo. Lo que se cambia en una se ve en todas.
 
 <img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. La foto se procesa en el navegador y no se envía a ningún sitio.
+
+<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, a partir de la armonía que la foto ya sigue, y explica qué hace cada cambio. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
@@ -54,7 +56,15 @@ Los cinco colores de cada ambiente se eligen en Oklab, según viveza, luminosida
 
 El daltonismo se simula con las matrices de Machado, Oliveira y Fernandes (2009) sobre luz lineal, y es una aproximación.
 
-Límites conocidos:
+## Cómo hace el grading
+
+1. Reparte la foto por tonos en sombras, medios y luces, que se funden entre sí y siempre suman el 100 %.
+2. Multiplica cada zona por una luz teñida, en RGB lineal, y después recupera la luminancia, así que teñir no aclara ni oscurece. Cerca de los límites de sRGB el tinte se desvanece: el negro y el blanco no se mueven y ningún canal se recorta.
+3. Escribe el resultado en una tabla 3D de 33 puntos por lado. La vista previa dibuja esa misma tabla, así que el archivo exportado se ve como en pantalla.
+
+La LUT espera valores sRGB, con su gamma, y devuelve sRGB. No está pensada para vídeo LOG ni para RAW sin revelar. Los tests leen el archivo exportado con un lector independiente y coincide con la vista previa con un nivel de diferencia, sobre 255, como máximo. Los programas con interpolación tetraédrica, como DaVinci Resolve, pueden variar unos pocos niveles.
+
+## Límites conocidos
 
 - Abre JPG, PNG, WebP, GIF, BMP y TIFF. No abre HEIC (iPhone) ni RAW.
 - No hay CMYK: sin el perfil de la imprenta, los valores engañarían.
@@ -66,7 +76,7 @@ Límites conocidos:
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` y `ui/look_text.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
 | `site/` | Generador de la página única, estilos, icono y fuente |
 
@@ -81,7 +91,7 @@ blood test --engine native
 ./build.sh        # en Windows: .\build.ps1
 ```
 
-El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. `build.ps1` todavía no se ha probado en un Windows real.
+El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. En `dist/web/` queda la web tal como se publica: la página y los archivos de `site/public/`. `build.ps1` todavía no se ha probado en un Windows real.
 
 Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [`pages.yml`](.github/workflows/pages.yml).
 
@@ -91,7 +101,7 @@ Los textos de estas licencias van también dentro de la página compilada.
 
 - Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
 - Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
-- `blood-canvas2d.min.js` es la única pieza de blood-web copiada a mano, porque su paquete `web.runtime` no la incluye. Al actualizar blood-web hay que copiarla del mismo commit.
+- `blood-canvas2d.min.js` y `blood-gpu.min.js` son las únicas piezas de blood-web copiadas a mano, porque su paquete `web.runtime` no las incluye. Al actualizar blood-web hay que copiarlas del mismo commit.
 
 ## Licencia
 
