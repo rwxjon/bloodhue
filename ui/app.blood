@@ -407,6 +407,8 @@ priv fn set_lang(mut s: State, lang: Lang, mut c: web.Cmds<Msg>) {
 priv fn set_ground(mut s: State, dark: bool, mut c: web.Cmds<Msg>) {
     s.dark = dark
     c.set_doc_attr("data-ground", if dark { "dark" } else { "light" })
+    // The bar of the installed app, and of some mobile browsers, takes this color.
+    c.set_attr(.Doc("meta[name=theme-color]"), "content", if dark { "#1b1b1b" } else { "#f7f7f7" })
 }
 
 priv fn download(s: State, f: File, mut c: web.Cmds<Msg>) {
