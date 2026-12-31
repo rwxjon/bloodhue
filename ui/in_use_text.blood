@@ -92,7 +92,7 @@ pub fn use_texts(l: Lang) -> UseTexts {
             open: "See it in use",
             open_short: "In use",
             tip_open: "Your palette in a real room and on a real poster",
-            back: "Go back",
+            back: "Back",
             places_label: "Where",
             room: "Living room",
             poster: "Poster",

@@ -71,8 +71,8 @@ pub enum UseMsg {
 
 priv const SMALL_CANVAS: str = ".use-button__canvas"
 priv const CANVASES: [str; 2] = [".place__canvas--even", ".place__canvas--odd"]
-/// What everything is painted with when there is no color. A white wall does not send back all the light.
-priv const BARE: bloodhue.Rgb8 = bloodhue.Rgb8 { r: 222, g: 222, b: 222 }
+/// What everything is painted with when there is no color: a white that leaves room for the highlights.
+priv const BARE: bloodhue.Rgb8 = bloodhue.Rgb8 { r: 204, g: 204, b: 204 }
 
 pub fn new_use(small: [u8]) -> InUse {
     InUse {
