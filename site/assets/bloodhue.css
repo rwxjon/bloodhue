@@ -609,7 +609,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .portions { grid-row: 2; display: flex; gap: 3px; min-width: 0; padding-top: .625rem; }
 .portion {
   display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .2rem; flex-basis: 0; min-width: max-content;
-  text-align: left; font-size: .9375rem; line-height: 1.25; transition: opacity .3s;
+  text-align: left; font-size: .9375rem; line-height: 1.25;
 }
 .portions__bar { display: none; }
 .portion__shades, .portions__bar > span { display: flex; }
@@ -617,7 +617,9 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .portion__name { padding-right: .5rem; white-space: nowrap; }
 .portion__name::first-letter { text-transform: uppercase; }
 .portion__share { color: var(--soft); }
-.portions--picked .portion:not([aria-pressed="true"]) { opacity: .4; }
+/* Only the colors step back: the names can still be read. */
+.portion__shades { transition: opacity .3s; }
+.portions--picked .portion:not([aria-pressed="true"]) .portion__shades { opacity: .3; }
 .portion[aria-pressed="true"] .portion__shades { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
 .portion:is(button):hover .portion__name { text-decoration: underline; text-underline-offset: .2em; }
 
@@ -793,10 +795,13 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .portions { flex-wrap: wrap; align-content: start; gap: .5rem 1rem; }
   .portions__bar { display: flex; flex: 0 0 100%; gap: 3px; height: 2.25rem; }
   .portions__bar > span { transition: opacity .3s; }
-  .portions--picked .portions__bar > :not(.portions__on) { opacity: .4; }
+  .portions--picked .portions__bar > :not(.portions__on) { opacity: .3; }
   .portion { flex: 0 0 auto !important; grid-template: auto / auto auto; align-items: center; gap: .4rem; min-height: 1.5rem; }
   .portion__shades { overflow: hidden; width: 1rem; height: 1rem; border-radius: 50%; }
   .portion__name { padding: 0; }
+  .portions__on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
+  .portion[aria-pressed="true"] .portion__shades { box-shadow: none; }
+  .portion[aria-pressed="true"] .portion__name { text-decoration: underline; text-underline-offset: .2em; }
   .work--loose .compare__side { padding: .3rem; font-size: .8125rem; }
   .work--loose .compare__side span { padding-inline: .4rem; }
 }

@@ -122,6 +122,15 @@ test "the screen asks for a picture when it is shown, and only for the one that 
     assert t.pending_fetches().len() == 1
 }
 
+test "a picture that arrives when another screen is open waits for its turn" {
+    let t = learning(.Harmony(.Triad), 0)?
+    t.send(.Show(.Wheel))
+    deliver(mut t, [RUST, AZURE])?
+    assert t.state().learn.view is .Ready(_)
+    t.send(.Show(.Learn))
+    assert t.pending_fetches().is_empty() && t.render_html().contains("class=\"portions\"")
+}
+
 test "a picture that does not arrive says so and can be asked for again" {
     for l in [Lang.Es, Lang.En] {
         let t = learning(.Topic(.Light), 0)?

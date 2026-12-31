@@ -191,7 +191,8 @@ priv fn on_learn(mut s: State, move msg: LearnMsg, mut c: web.Cmds<Msg>) {
                 },
                 _ => .Failed,
             }
-            if s.learn.view is .Ready(_) { show_picture(mut s, mut c) }
+            // Without the screen there is no canvas. It is painted when the screen opens again.
+            if s.learn.view is .Ready(_) && s.screen is .Learn { show_picture(mut s, mut c) }
         },
         .Retry => fetch_picture(mut s, mut c),
         .TryIt => try_on_wheel(mut s, mut c),
