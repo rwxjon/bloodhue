@@ -1,0 +1,125 @@
+namespace bloodhue
+
+/// Colors spread over sRGB, with black, white, the grays and the limits of each channel.
+priv fn samples() -> Vec<u8> {
+    let out: Vec<u8> = []
+    for r in 0u64..18u64 { for g in 0u64..18u64 { for b in 0u64..18u64 {
+        out.push((r * 15).to_u8()); out.push((g * 15).to_u8()); out.push((b * 15).to_u8()); out.push(255)
+    } } }
+    for i in 0u64..256u64 { for _k in 0u64..3u64 { out.push(i.to_u8()) }; out.push((255 - i).to_u8()) }
+    out
+}
+
+priv fn looks() -> Vec<Grade> {
+    let out: Vec<Grade> = [Grade {}]
+    for rule in [Harmony.Mono, Harmony.Analogous, Harmony.Complementary, Harmony.Split, Harmony.Triad] {
+        for lead in [35.0f64, 210.0] {
+            let g = Grade {}
+            g.follow(rule, lead, .Light)
+            out.push(g.clone())
+            g.set(.Shadows, Tint { light: 0.6, ..g.shadows })
+            g.set(.Highlights, Tint { light: -0.5, ..g.highlights })
+            out.push(g)
+        }
+    }
+    out
+}
+
+priv fn gap(a: u8, b: u8) -> u64 { if a > b { (a - b).to_u64() } else { (b - a).to_u64() } }
+
+priv fn part(x: u8) -> f32 { (x.to_f64() / 255.0).to_f32() }
+
+priv fn byte(x: f32) -> u8 { std.f64.round(unit(x.to_f64()) * 255.0).to_u8() }
+
+test "the neutral table returns every pixel untouched" {
+    let px = samples()
+    assert Grade {}.lut().apply(px) == px
+}
+
+test "another reader of .cube files gets the same colors as the preview" {
+    let px = samples()
+    for g in looks() {
+        let lut = g.lut()
+        let shown = lut.apply(px)
+        let file = color.CubeLut.parse(std.text.from_utf8(lut.cube())?)?
+        for i in 0u64..(px.len() / 4) {
+            let c = file.sample(color.Rgb.new(part(px[i * 4]), part(px[i * 4 + 1]), part(px[i * 4 + 2])), .Trilinear)
+            // Six decimals can round to the next 8-bit value.
+            assert gap(byte(c.r), shown[i * 4]) <= 1 && gap(byte(c.g), shown[i * 4 + 1]) <= 1 && gap(byte(c.b), shown[i * 4 + 2]) <= 1
+        }
+    }
+}
+
+test "editors with tetrahedral interpolation get almost the same colors" {
+    let px = samples()
+    for g in looks() {
+        let lut = g.lut()
+        let shown = lut.apply(px)
+        let file = color.CubeLut.parse(std.text.from_utf8(lut.cube())?)?
+        for i in 0u64..(px.len() / 4) {
+            let c = file.sample(color.Rgb.new(part(px[i * 4]), part(px[i * 4 + 1]), part(px[i * 4 + 2])), .Tetrahedral)
+            assert gap(byte(c.r), shown[i * 4]) <= 4 && gap(byte(c.g), shown[i * 4 + 1]) <= 4 && gap(byte(c.b), shown[i * 4 + 2]) <= 4
+        }
+    }
+}
+
+test "33 points are enough: the table is within 4 levels of the exact formula" {
+    let px = samples()
+    for g in looks() {
+        let f = g.filter()
+        let shown = g.lut().apply(px)
+        for i in 0u64..(px.len() / 4) {
+            let c = f.apply(Rgb8 { r: px[i * 4], g: px[i * 4 + 1], b: px[i * 4 + 2] }.to_linear())
+            assert gap(color.to_srgb_u8_f64(c.r), shown[i * 4]) <= 4
+            assert gap(color.to_srgb_u8_f64(c.g), shown[i * 4 + 1]) <= 4
+            assert gap(color.to_srgb_u8_f64(c.b), shown[i * 4 + 2]) <= 4
+        }
+    }
+}
+
+test "the .cube file has the header, the size and the order that editors expect" {
+    let text = std.text.from_utf8(Grade {}.lut().cube())?
+    assert text.starts_with("# ") && text.contains("Input: sRGB") && text.contains("Output: sRGB")
+    assert text.contains("\nTITLE \"Bloodhue\"\nLUT_3D_SIZE 33\n0.000000 0.000000 0.000000\n")
+    let rows: Vec<str> = []
+    for line in text.lines() { if line.starts_with("0.") || line.starts_with("1.") { rows.push(line.clone()) } }
+    assert rows.len() == 33 * 33 * 33
+    // Red changes first.
+    assert rows[0] == "0.000000 0.000000 0.000000" && rows[1] == "0.031250 0.000000 0.000000"
+    assert rows[33] == "0.000000 0.031250 0.000000" && rows[33 * 33] == "0.000000 0.000000 0.031250"
+    assert rows[rows.len() - 1] == "1.000000 1.000000 1.000000"
+}
+
+test "alpha passes through and a cut pixel is ignored" {
+    let g = Grade {}
+    g.follow(.Complementary, 30.0, .Light)
+    let out = g.lut().apply([90u8, 80u8, 70u8, 13u8, 255u8, 255u8, 255u8, 0u8, 1u8, 2u8])
+    assert out.len() == 8 && out[3] == 13 && out[7] == 0
+}
+
+test "the texture for the graphics card holds the same table with 16 bits" {
+    let g = Grade {}
+    g.follow(.Triad, 30.0, .Light)
+    let lut = g.lut()
+    let tex = lut.texels()
+    assert tex.len() == LUT_WIDE.to_u64() * LUT_TALL.to_u64() * 4
+    let half = tex.len() / 2
+    for b in [0u64, 7u64, 32u64] { for gr in [0u64, 15u64, 32u64] { for r in [0u64, 21u64, 32u64] {
+        for k in 0u64..3u64 {
+            let at = (gr * 1089 + b * 33 + r) * 4 + k
+            let value = (tex[at].to_f64() * 256.0 + tex[half + at].to_f64()) / 65535.0
+            assert std.f64.abs(value - lut.values[((b * 33 + gr) * 33 + r) * 3 + k]) < 1.0e-5
+        }
+    } } }
+}
+
+test "the zone map is white in its own tones and black in the others" {
+    let px = [0u8, 0u8, 0u8, 255u8, 128u8, 128u8, 128u8, 255u8, 255u8, 255u8, 255u8, 255u8]
+    let expected: [(Zone, u8, u8, u8); 3] = [(.Shadows, 255, 0, 0), (.Midtones, 0, 255, 0), (.Highlights, 0, 0, 255)]
+    for x in expected {
+        let (zone, dark, middle, light) = x
+        let out = zone.map().apply(px)
+        assert gap(out[0], dark) <= 1 && gap(out[4], middle) <= 2 && gap(out[8], light) <= 1
+        assert out[4] == out[5] && out[5] == out[6]
+    }
+}

@@ -127,6 +127,7 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
         v.nav(class: "head__nav", label: t.nav_label) { v =>
             for x in [
                 (Screen.Wheel, t.nav_wheel.clone(), t.tip_nav_wheel.clone()), (Screen.Photo, t.nav_photo.clone(), t.drop.clone()),
+                (Screen.Grade, look_texts(s.lang).nav, look_texts(s.lang).tip_nav),
                 (Screen.Check, t.nav_check.clone(), t.tip_nav_check.clone()),
                 (Screen.Practice, practice_texts(s.lang).nav, practice_texts(s.lang).tip_nav),
             ] {
@@ -236,6 +237,7 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
             out.push((t.spread.clone(), t.tip_spread.clone()))
         },
         .Photo => for m in bloodhue.MOODS { out.push((mood_name(s.lang, m), mood_tip(s.lang, m))) },
+        .Grade => return look_help(s, t),
         .Check => {
             out.push((t.contrast_title.clone(), t.tip_contrast.clone()))
             out.push((t.normal_text.clone(), t.tip_normal.clone()))
@@ -462,7 +464,7 @@ priv fn draw_picker(s: State, t: Texts, mut v: web.View<Msg>) {
             v.on(web.CHANGE) { _ => .Some(.PhotoChosen) }
         }
         if ready { v.span(class: "pick__button") { v => v.text(t.choose_other) }; return }
-        v.span(class: "pick__title") { v => v.text(if s.shot is .Reading { t.reading } else { t.drop }) }
+        v.span(class: "pick__title") { v => v.text(if s.shot is .Reading { t.reading } else if s.screen is .Grade { look_texts(s.lang).tip_nav } else { t.drop }) }
         v.span(class: "pick__button") { v => v.text(t.choose) }
         v.span(class: "quiet") { v => v.text(t.privacy) }
     }
@@ -593,6 +595,17 @@ pub fn photo_size(p: bloodhue.Photo) -> str {
     if small { "--ratio:${p.w}/${p.h};--own:${p.w}px" } else { "--ratio:${p.w}/${p.h}" }
 }
 
+priv fn draw_photo_fault(e: PhotoFault, t: Texts, mut v: web.View<Msg>) {
+    v.p(key: "failed", class: "photo__error", role: "alert") { v =>
+        v.text(match e {
+            .Unsupported => t.err_unsupported,
+            .Damaged => t.err_damaged,
+            .TooLarge => t.err_too_large,
+            .Unreadable => t.err_read,
+        })
+    }
+}
+
 priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
     v.main(key: "photo", class: if ready { "photo photo--ready" } else { "photo" }) { v =>
@@ -616,14 +629,7 @@ priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
                     draw_gradient(s, t, mut v)
                 }
             },
-            .Failed(e) => v.p(key: "failed", class: "photo__error", role: "alert") { v =>
-                v.text(match e {
-                    .Unsupported => t.err_unsupported,
-                    .Damaged => t.err_damaged,
-                    .TooLarge => t.err_too_large,
-                    .Unreadable => t.err_read,
-                })
-            },
+            .Failed(e) => draw_photo_fault(e, t, mut v),
             .Reading | .Empty => {},
         }
     }
@@ -814,6 +820,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 draw_harmony(s, t, mut v)
             },
             .Photo => draw_photo(s, t, mut v),
+            .Grade => draw_look(s, t, mut v),
             .Check => v.main(key: "check", class: "check") { v =>
                 draw_contrast(s, t, mut v)
                 draw_vision(s, t, mut v)

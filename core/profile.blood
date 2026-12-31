@@ -1,0 +1,112 @@
+/// The look as a color profile for Adobe Lightroom and Camera Raw, which cannot open a `.cube`.
+///
+/// It is an XMP file with the table inside: packed in binary, compressed with zlib and written in base 85.
+/// Adobe does not document it in one place; the layout is the RGB table of its DNG SDK, checked against
+/// a profile that another tool made.
+namespace bloodhue
+
+/// Points per side. A profile cannot hold more.
+pub const PROFILE_SIDE: u64 = 32
+
+/// Digits for base 85, from 0 to 84. None of them needs escaping inside an XML attribute in double quotes.
+priv const DIGITS: str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`'|()[]{}@%$#"
+
+/// Every 4 bytes are a little-endian number that takes 5 digits, the least significant first. If the last
+/// group has fewer bytes, it takes one digit more than it has bytes.
+priv fn push_base85(mut out: std.bytes.Bytes, data: [u8]) {
+    let digits = std.bytes.of_str(DIGITS)
+    let at: u64 = 0
+    while at < data.len() {
+        let size = std.num.min(data.len() - at, 4)
+        let n: u64 = 0
+        for k in 0u64..size { n += data[at + k].to_u64() << (8 * k) }
+        for _k in 0u64..(size + 1) {
+            out.push_byte(digits[n % 85])
+            n = n / 85
+        }
+        at += size
+    }
+}
+
+/// What a table that changes nothing holds at a point of the grid, with 16 bits.
+priv fn neutral(i: u64) -> u64 { (i * 65535 + PROFILE_SIDE / 2) / (PROFILE_SIDE - 1) }
+
+/// The table in binary. Each value is stored as its distance to the neutral one, so a soft look
+/// compresses better. Unlike in a `.cube`, blue changes fastest and red last.
+priv fn pack(values: [f64]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(values.len() * 2 + 44)
+    // Type (RGB table), version, dimensions and points per side.
+    for x in [1u32, 1u32, 3u32, PROFILE_SIDE.to_u32()] { out.push_u32_le(x) }
+    for r in 0u64..PROFILE_SIDE { for g in 0u64..PROFILE_SIDE { for b in 0u64..PROFILE_SIDE {
+        let at = ((b * PROFILE_SIDE + g) * PROFILE_SIDE + r) * 3
+        let own = [r, g, b]
+        for k in 0u64..3u64 {
+            let value = std.f64.round(values[at + k] * 65535.0).to_u64()
+            out.push_u16_le(((value + 65536 - neutral(own[k])) % 65536).to_u16())
+        }
+    } } }
+    // sRGB primaries, sRGB gamma and results cut to the range.
+    for x in [0u32, 1u32, 0u32] { out.push_u32_le(x) }
+    // Limits of the Amount slider: from nothing to 150 %.
+    for x in [0.0f64, 1.5f64] { out.push_u64_le(std.f64.to_bits(x)) }
+    out
+}
+
+/// What every profile says about itself: it is a look, its strength can be changed, and it works with any
+/// photo, camera and version since 2018, when Lightroom started to read these files.
+priv const FIELDS: [(str, str); 16] = [
+    ("PresetType", "Look"), ("Cluster", ""), ("Version", "14.0"), ("ProcessVersion", "11.0"),
+    ("SupportsAmount", "True"), ("SupportsColor", "True"), ("SupportsMonochrome", "True"),
+    ("SupportsHighDynamicRange", "True"), ("SupportsNormalDynamicRange", "True"),
+    ("SupportsSceneReferred", "True"), ("SupportsOutputReferred", "True"),
+    ("CameraModelRestriction", ""), ("Copyright", ""), ("ContactInfo", ""),
+    ("ConvertToGrayscale", "False"), ("HasSettings", "True"),
+]
+
+/// The file until its fields, and from the last one to the end.
+priv const HEAD: str = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"Bloodhue\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n  <rdf:Description rdf:about=\"\"\n    xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\""
+priv const TAIL: str = "  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n"
+
+priv fn push_field(mut out: std.bytes.Bytes, field: str, value: str) {
+    out.push_str("\n   crs:$field=\"$value\"")
+}
+
+/// The texts go as a list with one language.
+priv fn push_text(mut out: std.bytes.Bytes, field: str, text: str) {
+    out.push_str("   <crs:$field>\n    <rdf:Alt>\n     <rdf:li xml:lang=\"x-default\">$text</rdf:li>\n    </rdf:Alt>\n   </crs:$field>\n")
+}
+
+/// A file ready to import. Its name carries a code taken from the look, because Lightroom lists the
+/// profiles by name: this way two looks can be told apart, and the same one is always the same profile.
+@derive(Eq, Show)
+pub struct Profile { pub file: str, pub xmp: Vec<u8> }
+
+pub fn Grade.profile(g: Grade) -> Profile {
+    let f = g.filter()
+    let raw = pack(table(PROFILE_SIDE, { c => f.apply(c) }))
+    let sum = std.crypto.md5(raw)
+    // Lightroom finds the table by the MD5 of its bytes. The profile needs an identifier of its own.
+    let id = std.enc.hex_str_in(sum, .Upper)
+    let own = std.enc.hex_str_in(std.crypto.md5(sum), .Upper)
+    let code = id[0..6]
+
+    let packed: Vec<u8> = []
+    packed.push_u32_le(raw.len().to_u32())
+    std.compress.deflate.deflate_zlib_into(raw, mut packed)
+
+    let out = std.bytes.Bytes.with_capacity(packed.len() * 5 / 4 + 3000)
+    out.push_str(HEAD)
+    for x in FIELDS { push_field(mut out, x.0, x.1) }
+    push_field(mut out, "UUID", own)
+    push_field(mut out, "RGBTable", id)
+    out.push_str("\n   crs:Table_$id=\"")
+    push_base85(mut out, packed)
+    out.push_str("\">\n")
+    push_text(mut out, "Name", "Bloodhue $code")
+    push_text(mut out, "ShortName", "")
+    push_text(mut out, "SortName", "")
+    push_text(mut out, "Group", "Bloodhue")
+    push_text(mut out, "Description", "")
+    out.push_str(TAIL)
+    Profile { file: "bloodhue-${code}.xmp", xmp: std.bytes.Bytes.into_vec(move out) }
+}

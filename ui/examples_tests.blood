@@ -117,3 +117,22 @@ test "nobody is credited for a photo of one's own" {
     t.send(.OpenShare)
     assert !t.render_html().contains("class=\"credit") && card_note(t.state()).is_empty()
 }
+
+test "the grading screen offers the samples too and names the author of the open one" {
+    let t = with_examples()?
+    t.send(.Show(.Grade))
+    let e = examples()[2]
+    assert t.render_html().contains("example__photo--${e.file}") && !t.render_html().contains("class=\"credit")
+    t.send(.OpenExample(2))
+    let html = t.render_html()
+    assert html.contains("look__canvas")
+    // What follows the mark of the credit is its author and the address of the photo.
+    let credit = html.split("class=\"credit")[1][0..300]
+    assert credit.contains(e.author) && credit.contains(e.source)
+    // The look stays when another photo opens, and the author changes.
+    t.send(.Look(.SetRule(.Complementary)))
+    let look = t.state().look.grade.clone()
+    t.send(.OpenExample(3))
+    assert t.state().look.grade == look
+    assert t.render_html().split("class=\"credit")[1][0..300].contains(examples()[3].author)
+}

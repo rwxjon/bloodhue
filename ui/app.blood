@@ -50,7 +50,7 @@ pub enum Mode { Hsl, Hsb, Rgb }
 /// Las tres formas de trabajar con la paleta, que está siempre a la vista.
 /// Practice shows the colors of its own questions instead.
 @derive(Copy, Eq, Show)
-pub enum Screen { Wheel, Photo, Check, Practice }
+pub enum Screen { Wheel, Photo, Grade, Check, Practice }
 
 /// Qué se está arrastrando.
 @derive(Copy, Eq, Show)
@@ -96,6 +96,7 @@ pub struct State {
     pub sample: Sample
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
+    pub look: Look
     pub practice: Practice
     pub share: Share
     pub arrival: Arrival
@@ -185,6 +186,7 @@ pub enum Msg {
     DragEnd
     UseTheme
     SeeOnWheel
+    Look(LookMsg)
     Practice(PracticeMsg)
     OpenShare
     SetShare(Share)
@@ -235,6 +237,7 @@ pub fn init(move p: Props) -> State {
         sample: Sample { mood: .Colorful, spots: [], steps: 5, gradient: [] },
         saved: [],
         edit: .None,
+        look: new_look(),
         practice: Practice.new(0),
         share: .Closed,
         arrival: .None,
@@ -374,12 +377,21 @@ priv fn paint_photo(p: bloodhue.Photo, mut c: web.Cmds<Msg>) {
     c.canvas2d(".shot__canvas", g.to_vec())
 }
 
+/// Paints the photo on the screens that show it.
+priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
+    match s.screen {
+        .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } },
+        .Grade => open_look(mut s, mut c),
+        .Wheel | .Check | .Practice => {},
+    }
+}
+
 /// Shows a photo that was just opened, with its palette and its gradient.
 priv fn show_shot(mut s: State, move opened: PhotoState, mut c: web.Cmds<Msg>) {
     s.shot = move opened
     take_theme(mut s)
     take_gradient(mut s)
-    if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) }
+    paint_shot(mut s, mut c)
 }
 
 /// Empieza a trabajar con otra paleta.
@@ -449,7 +461,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Show(screen) => {
             s.screen = screen
             // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
-            if screen is .Photo { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } }
+            paint_shot(mut s, mut c)
         },
         .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
         .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
@@ -468,6 +480,8 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             // Al cambiar de rueda se mueven las parejas, no el color que se está ajustando.
             s.palette.set(at, keep)
             refresh(mut s)
+            s.look.grade.relink(m)
+            if s.screen is .Grade { repaint(mut s.look, mut c) }
         },
         .SetHarmony(h) => { s.palette.set_rule(h); refresh(mut s) },
         .SetSpread(x) => { s.palette.set_spread(x); refresh(mut s) },
@@ -587,6 +601,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             if !s.from_photo() { s.active = 0; use_spots(mut s) }
             s.screen = .Wheel
         },
+        .Look(x) => on_look(mut s, x, mut c),
         .Practice(x) => on_practice(mut s, move x, mut c),
         .OpenShare => open_share(mut s, mut c),
         .SetShare(x) => { s.share = x; show_card(s, mut c) },
@@ -626,6 +641,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.storage(LANG_KEY) { move text => .StoredLang(move text) }
     sub.storage(PRACTICE_KEY) { move text => .Practice(.Stored(move text)) }
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
+    listen_look(mut sub)
 }
 
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {

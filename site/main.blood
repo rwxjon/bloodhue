@@ -37,6 +37,7 @@ pub struct Assets {
     pub wasm: Vec<u8>
     pub css: str
     pub canvas: str
+    pub gpu: str
     pub share: str
     pub font: Vec<u8>
     pub icon: Vec<u8>
@@ -202,6 +203,8 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     css.push(thumb_styles(a.thumbs))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
     let canvas = a.canvas.clone()
+    // The same goes for the WebGL2 one, which paints the Grading screen.
+    let gpu = a.gpu.clone()
     let boot = inline_modules(web.runtime.BOOT_PROD_JS)?
     let more: Vec<web.Head.Tag> = if page.hosted() { website_tags() } else { [] }
     for tag in [
@@ -211,6 +214,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         web.Head.Tag { kind: "style", attrs: [], body: move css },
         web.Head.Tag { kind: "script", attrs: [], body: first_paint(page) },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move gpu },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: a.share.clone() },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
     ] {
@@ -261,6 +265,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
             canvas: std.sys.Fs.read_text("$dir/vendor/blood-canvas2d.min.js")?,
+            gpu: std.sys.Fs.read_text("$dir/vendor/blood-gpu.min.js")?,
             share: std.sys.Fs.read_text("$dir/share.js")?,
             font: std.sys.Fs.read("$dir/jost.woff2")?,
             icon: std.sys.Fs.read("$dir/icon.svg")?,

@@ -1,0 +1,143 @@
+namespace bloodhue
+
+/// Reads base 85 back, as Lightroom has to.
+priv fn from_base85(text: str) -> Vec<u8> {
+    let digits = std.bytes.of_str(DIGITS)
+    let value: Vec<u64> = Vec.filled(256, 85u64)
+    for i in 0u64..digits.len() { value[digits[i].to_u64()] = i }
+    let data = std.bytes.of_str(text)
+    let out: Vec<u8> = []
+    let at: u64 = 0
+    while at < data.len() {
+        let size = std.num.min(data.len() - at, 5)
+        let n: u64 = 0
+        let scale: u64 = 1
+        for k in 0u64..size {
+            let digit = value[data[at + k].to_u64()]
+            assert digit < 85
+            n += digit * scale
+            scale *= 85
+        }
+        for k in 0u64..(size - 1) { out.push(((n >> (8 * k)) & 255).to_u8()) }
+        at += size
+    }
+    out
+}
+
+priv fn base85(data: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(16)
+    push_base85(mut out, data)
+    std.text.from_utf8_lossy(std.bytes.Bytes.into_vec(move out))
+}
+
+/// The value of a field of the file.
+priv fn field(xmp: str, name: str) -> str fails { std.NotFound } {
+    let mark = "crs:$name=\""
+    let rest = xmp[(xmp.find(mark)? + mark.len())..]
+    rest[0..rest.find("\"")?].clone()
+}
+
+priv fn u32_at(d: [u8], at: u64) -> u64 {
+    d[at].to_u64() + (d[at + 1].to_u64() << 8) + (d[at + 2].to_u64() << 16) + (d[at + 3].to_u64() << 24)
+}
+
+/// The binary table inside the file.
+priv fn unpack(p: Profile) -> Vec<u8> fails { std.NotFound, std.compress.deflate.Error } {
+    let xmp = std.text.from_utf8_lossy(p.xmp)
+    let id = field(xmp, "RGBTable")?
+    let data = from_base85(field(xmp, "Table_$id")?)
+    let raw = std.compress.deflate.inflate_zlib(data[4..], .default())?
+    assert raw.len() == u32_at(data, 0)
+    raw
+}
+
+/// A value of the table, from 0 to 65535.
+priv fn stored(raw: [u8], r: u64, g: u64, b: u64, k: u64) -> u64 {
+    let at = 16 + (((r * 32 + g) * 32 + b) * 3 + k) * 2
+    let own = [r, g, b]
+    (raw[at].to_u64() + (raw[at + 1].to_u64() << 8) + (own[k] * 65535 + 16) / 31) % 65536
+}
+
+/// The light at a point of the grid.
+priv fn light(i: u64) -> f64 { color.Transfer.Srgb.decode(i.to_f64() / 31.0) }
+
+test "base 85 writes what Adobe writes" {
+    // The start of a table published in a profile: its length, 92, and the header of zlib.
+    assert base85([0x5Cu8, 0u8, 0u8, 0u8, 0x78u8, 0x9Cu8, 0x63u8, 0x64u8]) == "71000OcImw"
+    assert base85([]) == "" && base85([0u8]) == "00"
+    // 65535 = 0 + 6 x 85 + 9 x 85 x 85.
+    assert base85([255u8, 255u8]) == "069"
+    assert base85([255u8, 255u8, 255u8, 255u8]).len() == 5
+}
+
+test "base 85 gives back any bytes, also when they are not a multiple of 4" {
+    for size in 0u64..40u64 {
+        let data: Vec<u8> = []
+        for i in 0u64..size { data.push(((i * 151 + size * 37) % 256).to_u8()) }
+        assert from_base85(base85(data)) == data
+    }
+}
+
+test "the 85 digits are different and safe inside an XML attribute" {
+    let digits = std.bytes.of_str(DIGITS)
+    assert digits.len() == 85
+    for i in 0u64..85u64 {
+        for j in 0u64..i { assert digits[i] != digits[j] }
+        for bad in std.bytes.of_str("\"&<> \n") { assert digits[i] != bad }
+    }
+}
+
+test "the table has the size, the header and the ending that Lightroom expects" {
+    let raw = unpack(Grade {}.profile())?
+    assert raw.len() == 16 + 32 * 32 * 32 * 6 + 28
+    assert u32_at(raw, 0) == 1 && u32_at(raw, 4) == 1 && u32_at(raw, 8) == 3 && u32_at(raw, 12) == 32
+    let end = raw.len() - 28
+    assert u32_at(raw, end) == 0 && u32_at(raw, end + 4) == 1 && u32_at(raw, end + 8) == 0
+    // 0.0 and 1.5 as 64-bit numbers.
+    assert raw[(end + 12)..] == [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0xF8u8, 0x3Fu8]
+}
+
+test "a neutral look stores no change, also at black, white and the grays" {
+    let raw = unpack(Grade {}.profile())?
+    for i in 16u64..(16 + 32 * 32 * 32 * 6) {
+        // The curve is read from a table of its own, so the last of the 16 bits can move by one.
+        if i % 2 == 0 {
+            let x = raw[i].to_u64() + (raw[i + 1].to_u64() << 8)
+            assert x <= 1 || x == 65535
+        }
+    }
+    for k in 0u64..3u64 { assert stored(raw, 0, 0, 0, k) == 0 && stored(raw, 31, 31, 31, k) == 65535 }
+}
+
+test "the profile stores the colors of the exact formula" {
+    for g in looks() {
+        let f = g.filter()
+        let raw = unpack(g.profile())?
+        for r in [0u64, 5u64, 16u64, 30u64, 31u64] { for gr in [0u64, 9u64, 21u64, 31u64] { for b in [0u64, 13u64, 28u64, 31u64] {
+            let c = f.apply(Linear { r: light(r), g: light(gr), b: light(b) })
+            let want = [c.r, c.g, c.b]
+            for k in 0u64..3u64 {
+                let x = color.Transfer.Srgb.encode(unit(want[k])) * 65535.0
+                assert std.f64.abs(stored(raw, r, gr, b, k).to_f64() - x) < 2.0
+            }
+        } } }
+    }
+}
+
+test "the file names its table by its MD5 and each look gets its own name" {
+    let g = Grade {}
+    g.follow(.Complementary, 30.0, .Light)
+    let one = g.profile()
+    let xmp = std.text.from_utf8(one.xmp)?
+    let id = field(xmp, "RGBTable")?
+    assert id == std.enc.hex_str_in(std.crypto.md5(unpack(one)?), .Upper)
+    assert one.file == "bloodhue-${id[0..6]}.xmp" && xmp.contains(">Bloodhue ${id[0..6]}</rdf:li>")
+    let own = field(xmp, "UUID")?
+    assert own.len() == 32 && own != id
+    assert field(xmp, "PresetType")? == "Look" && field(xmp, "SupportsAmount")? == "True"
+
+    assert g.profile() == one
+    g.set(.Shadows, Tint { light: 0.2, ..g.shadows })
+    let other = g.profile()
+    assert other.file != one.file && field(std.text.from_utf8(other.xmp)?, "UUID")? != own
+}
