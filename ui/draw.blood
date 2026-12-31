@@ -128,6 +128,7 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
             for x in [
                 (Screen.Wheel, t.nav_wheel.clone(), t.tip_nav_wheel.clone()), (Screen.Photo, t.nav_photo.clone(), t.drop.clone()),
                 (Screen.Check, t.nav_check.clone(), t.tip_nav_check.clone()),
+                (Screen.Practice, practice_texts(s.lang).nav, practice_texts(s.lang).tip_nav),
             ] {
                 let (screen, name, about) = x
                 v.el("button", key: name, class: "head__screen") { v =>
@@ -243,6 +244,7 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
             out.push((t.vision_title.clone(), t.tip_vision.clone()))
             for x in bloodhue.VISIONS { out.push((vision_name(s.lang, x), vision_tip(s.lang, x))) }
         },
+        .Practice => practice_help(s.lang, mut out),
     }
     out
 }
@@ -718,9 +720,13 @@ priv fn draw_band(s: State, t: Texts, mut v: web.View<Msg>) {
                 v.div(class: "plane__copy") { v => draw_copy(s, t, hex, mut v, "", "plane__hex") }
             }
         }
-        v.p(class: "visually-hidden", role: "status") { v =>
-            v.text(copy_status(s, t))
-        }
+        draw_copy_status(s, t, mut v)
+    }
+}
+
+priv fn draw_copy_status(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.p(key: "copy-status", class: "visually-hidden", role: "status") { v =>
+        v.text(copy_status(s, t))
     }
 }
 
@@ -743,9 +749,13 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 draw_contrast(s, t, mut v)
                 draw_vision(s, t, mut v)
             },
+            .Practice => draw_practice(s, t, mut v),
         }
-        draw_band(s, t, mut v)
-        draw_arrival(s, mut v)
+        // Practice does not show the palette, so what talks about it waits.
+        if !(s.screen is .Practice) {
+            draw_band(s, t, mut v)
+            draw_arrival(s, mut v)
+        }
         draw_share(s, t, mut v)
     }
 }
