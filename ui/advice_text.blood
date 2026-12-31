@@ -1,0 +1,178 @@
+/// The phrases about the palette on the Wheel screen, in both languages.
+///
+/// `{1}` to `{5}` are the names of the colors by their place in the palette, and `{wheel}`, the wheel.
+namespace bloodhue.ui
+
+pub struct AdviceTexts {
+    pub title: str
+    pub tip_title: str
+    /// When the first and the last neighbor have the same name. `{a}` is that name.
+    pub same_name: str
+    pub gray: str
+    /// `{a}` and `{b}` are color names.
+    pub one_hue: str
+    pub chain: str
+    pub opposites: str
+    pub apart: str
+    /// `{n}` is the number of colors in `{list}`, in words.
+    pub families: str
+    pub flat: (str, str)
+    /// `{a}` is the color that leads and `{b}` the one that competes.
+    pub rival: (str, str)
+    /// `{list}` are the colors that compete.
+    pub rivals: (str, str)
+    pub buzz: (str, str)
+    pub twins: (str, str)
+    pub fine: str
+    pub lead: str
+    pub lead_warm: str
+    pub lead_cool: str
+    pub calm: str
+    /// `{a}` is the lightest color and `{b}` the darkest one.
+    pub range: str
+    pub fix: str
+    pub tip_fix: str
+    pub done: str
+    /// `{list}` are the colors, with their number.
+    pub muted: str
+    pub lighter: str
+    pub darker: str
+    /// What the fix achieved. `{a}` is the color that leads.
+    pub now_leads: str
+    pub now_ranged: str
+    pub now_apart: str
+    pub compare: str
+    pub before: str
+    pub after: str
+    pub undo: str
+    pub tip_undo: str
+    pub leaves_photo: str
+    pub left_photo: str
+    pub in_a_photo: str
+}
+
+pub fn advice_texts(l: Lang) -> AdviceTexts { match l { .Es => es_advice(), .En => en_advice() } }
+
+/// Why the colors of a harmony go together.
+pub fn rule_reason(l: Lang, h: bloodhue.Harmony) -> str {
+    match l {
+        .Es => match h {
+            .Mono => "Todo sale del mismo {1}, así que los matices no compiten. La diferencia la ponen la luz y la saturación.",
+            .Shades => "Es el mismo {1} con más o menos luz. Los matices no compiten, y la luz ordena la paleta.",
+            .Analogous => "Del {3} al {2}, todos son vecinos en la rueda de {wheel}. El ojo pasa de uno a otro sin saltos.",
+            .Complementary => "El {1} y el {2} están enfrentados en la rueda de {wheel}. Juntos, cada uno hace que el otro parezca más intenso.",
+            .Split => "Enfrente del {1}, en la rueda de {wheel}, quedan el {2} y el {3}, a los lados de su opuesto. Contrastan sin un choque frontal.",
+            .DoubleSplit => "En la rueda de {wheel}, el {1} tiene al lado el {2} y el {3}, y enfrente, el {4} y el {5}. Hay variedad y un eje claro.",
+            .Triad => "El {1}, el {2} y el {3} están a la misma distancia en la rueda de {wheel}. El contraste se reparte entre los tres.",
+            .Square => "El {1}, el {2}, el {3} y el {4} están a la misma distancia en la rueda de {wheel}. Son dos parejas de opuestos.",
+            .Tetrad => "En la rueda de {wheel} hay dos parejas de opuestos: {1} con {2}, y {3} con {4}. Dan mucha variedad.",
+            .Compound => "En la rueda de {wheel}, el {1} y el {2} son vecinos, y el {3} queda casi enfrente. Hay calma a un lado y contraste al otro.",
+            .Custom => "",
+        },
+        .En => match h {
+            .Mono => "It all comes from the same {1}, so hues do not compete. Light and saturation make the difference.",
+            .Shades => "It is the same {1} with more or less light. Hues do not compete, and light orders the palette.",
+            .Analogous => "From {3} to {2}, they are all neighbors on the {wheel} wheel. The eye moves between them without jumps.",
+            .Complementary => "The {1} and the {2} sit opposite each other on the {wheel} wheel. Together, each one makes the other look more intense.",
+            .Split => "Across from the {1}, on the {wheel} wheel, are the {2} and the {3}, on both sides of its opposite. They contrast without clashing head-on.",
+            .DoubleSplit => "On the {wheel} wheel, the {1} has the {2} and the {3} next to it, and the {4} and the {5} across. There is variety and a clear axis.",
+            .Triad => "The {1}, the {2} and the {3} are the same distance apart on the {wheel} wheel. The contrast is shared by all three.",
+            .Square => "The {1}, the {2}, the {3} and the {4} are the same distance apart on the {wheel} wheel. They are two pairs of opposites.",
+            .Tetrad => "On the {wheel} wheel there are two pairs of opposites: {1} with {2}, and {3} with {4}. They give a lot of variety.",
+            .Compound => "On the {wheel} wheel, the {1} and the {2} are neighbors, and the {3} sits almost across. One side is calm and the other contrasts.",
+            .Custom => "",
+        },
+    }
+}
+
+/// A number of colors, in words.
+pub fn count_word(l: Lang, n: u64) -> str {
+    match l {
+        .Es => match n { 3 => "tres", 4 => "cuatro", _ => "cinco" },
+        .En => match n { 3 => "three", 4 => "four", _ => "five" },
+    }
+}
+
+priv fn es_advice() -> AdviceTexts {
+    AdviceTexts {
+        title: "¿Por qué funciona?",
+        tip_title: "Los matices se comparan en la rueda elegida, y la luz y la viveza, como las ve el ojo (OKLCH). Es una guía: también cuentan el gusto, la cultura y el uso",
+        same_name: "Son versiones vecinas del {a} en la rueda de {wheel}. El ojo pasa de una a otra sin saltos.",
+        gray: "Son grises, y un gris no tiene matiz. Aquí todo lo hace la luz.",
+        one_hue: "Todo gira alrededor del {a}, así que los matices no compiten. La diferencia la ponen la luz y la saturación.",
+        chain: "Del {a} al {b}, cada color es vecino del siguiente en la rueda de {wheel}. El ojo pasa de uno a otro sin saltos.",
+        opposites: "El {a} y el {b} están casi enfrentados en la rueda de {wheel}. Juntos, cada uno hace que el otro parezca más intenso.",
+        apart: "El {a} y el {b} quedan lejos en la rueda de {wheel}, pero no enfrentados. Se distinguen bien sin ser opuestos.",
+        families: "Hay {n} familias en la rueda de {wheel}: {list}. No necesitan formar una armonía clásica para gustar.",
+        flat: ("Todos tienen casi la misma luz.", "En blanco y negro apenas se distinguirían. Aclara uno y oscurece otro para dar orden."),
+        rival: ("Dos colores piden la misma atención.", "El {a} y el {b} son muy vivos. Apaga el {b} y mandará el {a}."),
+        rivals: ("Varios colores piden la misma atención.", "Con el {a} compiten {list}, también muy vivos. Apágalos y mandará uno solo."),
+        buzz: ("El borde entre dos colores parece vibrar.", "El {a} y el {b} son muy distintos de matiz, muy vivos y casi igual de claros. Apaga el {b} y se calmará."),
+        twins: ("Dos colores son casi iguales.", "El {a} y el {b} apenas se distinguen. Cambia la luz de uno y ganarás un color."),
+        fine: "No hay nada que corregir.",
+        lead: "El {a} es el más vivo y lleva la mirada. Los demás lo acompañan.",
+        lead_warm: "El {a} es el más vivo y el único cálido entre fríos, así que lleva la mirada.",
+        lead_cool: "El {a} es el más vivo y el único frío entre cálidos, así que lleva la mirada.",
+        calm: "Todos son apagados y el conjunto resulta tranquilo. Para que algo destaque, sube la saturación de uno.",
+        range: "Entre el {a} y el {b} hay bastante diferencia de luz, y eso ordena la paleta hasta en blanco y negro.",
+        fix: "Arréglalo",
+        tip_fix: "Cambia lo mínimo, sin tocar tu color principal ni tus paletas guardadas. Se puede deshacer",
+        done: "Hecho.",
+        muted: "He apagado {list}.",
+        lighter: "He aclarado {list}.",
+        darker: "He oscurecido {list}.",
+        now_leads: "Ahora manda el {a}.",
+        now_ranged: "Ahora hay un claro y un oscuro que dan orden.",
+        now_apart: "Ahora se distinguen mejor.",
+        compare: "Comparar",
+        before: "Antes",
+        after: "Después",
+        undo: "Deshacer",
+        tip_undo: "Vuelve a la paleta de antes",
+        leaves_photo: "Dejarán de ser los colores exactos de tu foto.",
+        left_photo: "Ya no son los colores exactos de tu foto.",
+        in_a_photo: "En una foto",
+    }
+}
+
+priv fn en_advice() -> AdviceTexts {
+    AdviceTexts {
+        title: "Why does it work?",
+        tip_title: "Hues are compared on the chosen wheel, and light and vividness, as the eye sees them (OKLCH). It is a guide: taste, culture and use count too",
+        same_name: "They are neighboring versions of {a} on the {wheel} wheel. The eye moves between them without jumps.",
+        gray: "They are grays, and a gray has no hue. Light does all the work here.",
+        one_hue: "Everything revolves around the {a}, so hues do not compete. Light and saturation make the difference.",
+        chain: "From {a} to {b}, each color is a neighbor of the next one on the {wheel} wheel. The eye moves between them without jumps.",
+        opposites: "The {a} and the {b} sit almost opposite each other on the {wheel} wheel. Together, each one makes the other look more intense.",
+        apart: "The {a} and the {b} are far apart on the {wheel} wheel, but not opposite. They are easy to tell apart without being opposites.",
+        families: "There are {n} families on the {wheel} wheel: {list}. They do not need to form a classic harmony to be liked.",
+        flat: ("They all have almost the same light.", "In black and white you could hardly tell them apart. Lighten one and darken another to give them order."),
+        rival: ("Two colors ask for the same attention.", "The {a} and the {b} are both very vivid. Mute the {b} and the {a} will lead."),
+        rivals: ("Several colors ask for the same attention.", "The {a} competes with {list}, which are very vivid too. Mute them and a single color will lead."),
+        buzz: ("The border between two colors seems to vibrate.", "The {a} and the {b} are very different in hue, very vivid and almost as light. Mute the {b} and it will settle."),
+        twins: ("Two colors are almost the same.", "The {a} and the {b} are hard to tell apart. Change the light of one and you gain a color."),
+        fine: "There is nothing to fix.",
+        lead: "The {a} is the most vivid and draws the eye. The rest go along with it.",
+        lead_warm: "The {a} is the most vivid and the only warm one among cool colors, so it draws the eye.",
+        lead_cool: "The {a} is the most vivid and the only cool one among warm colors, so it draws the eye.",
+        calm: "They are all muted and feel calm together. To make something stand out, raise the saturation of one.",
+        range: "There is quite a difference in light between the {a} and the {b}, which orders the palette even in black and white.",
+        fix: "Fix it",
+        tip_fix: "Changes as little as possible and leaves your main color and saved palettes alone. You can undo it",
+        done: "Done.",
+        muted: "I muted {list}.",
+        lighter: "I lightened {list}.",
+        darker: "I darkened {list}.",
+        now_leads: "Now the {a} leads.",
+        now_ranged: "Now a light and a dark color give them order.",
+        now_apart: "Now they are easier to tell apart.",
+        compare: "Compare",
+        before: "Before",
+        after: "After",
+        undo: "Undo",
+        tip_undo: "Go back to the palette from before",
+        leaves_photo: "They will no longer be the exact colors of your photo.",
+        left_photo: "They are no longer the exact colors of your photo.",
+        in_a_photo: "In a photo",
+    }
+}

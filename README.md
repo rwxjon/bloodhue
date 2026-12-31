@@ -11,13 +11,13 @@ Learn color theory with a color wheel and your own photos. Bloodhue is a test pr
 
 **[Open Bloodhue](https://rwxjon.github.io/bloodhue/)**. There is nothing to install, and your photos never leave the browser.
 
-![The wheel screen: sliders for the active color, a color wheel with five linked points, the explanation of the harmony, and the palette along the bottom](docs/wheel.png)
+![The wheel screen: sliders for the active color, a color wheel with five linked points, the harmony with the reasons why the palette works, and the palette along the bottom](docs/wheel.png)
 
 ## What it does
 
 There are five screens. Wheel, Photo, Grading and Legibility work on the same palette, which always stays at the bottom: what you change in one shows up in all of them. Practice has its own colors.
 
-<img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
+<img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. "Why does it work?" explains the palette on screen as you change it and says what matters most about it. If something could work better, a button makes the smallest change that does it, compares before and after, and can be undone.
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Sliders and codes.** HSL, HSB and RGB controls. Copy as HEX, RGB, HSL, HSB or OKLCH.
 
@@ -45,6 +45,16 @@ Harmonies change with the wheel, so there are two and the app always says which 
 | Paint (RYB) | Green | The traditional pigment wheel |
 
 The RYB wheel is a piecewise approximation (`PAINT_KNOTS` in `core/wheel.blood`), because there is no official conversion. Saturation and lightness are those of HSL, which is easy to grasp but not perceptual: at the same value, a yellow looks lighter than a blue.
+
+## How it explains a palette
+
+1. It looks at how the hues relate on the wheel in use, and says which wheel that is.
+2. It looks for the first of three things that could work better: all the colors are about as light, several vivid hues ask for the same attention, or two colors look the same. If there is none, it says what holds the palette together. "Nothing to fix" is a valid answer.
+3. "Fix it" changes only what the text says. The main color and all the hues stay, so the harmony does too, and the same advice does not come back right after. Saved palettes are never touched.
+
+Lightness and vividness are compared in Oklab, because HSL gives a yellow and a blue the same lightness when the eye does not. The limits are in `core/advice.blood`. They were chosen by eye, and they are guides, not rules.
+
+The advice follows what studies of color preference agree on: differences of lightness help, and too many vivid hues or near duplicates do not ([Schloss and Palmer, 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3037488/); [O'Donovan, Agarwala and Hertzmann, 2011](https://www.dgp.toronto.edu/~donovan/color/)). Those studies found no proof that classic harmonies are liked more than other combinations, so not following one is never a fault.
 
 ## How it reads a photo
 
@@ -90,7 +100,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/advice_text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon, font, sample photos and `share.js`, the little that blood-web can't do yet for sharing |
 

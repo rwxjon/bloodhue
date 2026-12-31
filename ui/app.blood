@@ -96,6 +96,7 @@ pub struct State {
     pub sample: Sample
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
+    pub fix: Option<Fix>
     pub look: Look
     pub practice: Practice
     pub share: Share
@@ -168,6 +169,9 @@ pub enum Msg {
     SetText(u64)
     SetBack(u64)
     FixContrast
+    Improve
+    SeeMoment(Moment)
+    UndoFix
     Save
     Saved(Option<str>)
     OpenSaved(u64)
@@ -237,6 +241,7 @@ pub fn init(move p: Props) -> State {
         sample: Sample { mood: .Colorful, spots: [], steps: 5, gradient: [] },
         saved: [],
         edit: .None,
+        fix: .None,
         look: new_look(),
         practice: Practice.new(0),
         share: .Closed,
@@ -248,9 +253,7 @@ pub fn init(move p: Props) -> State {
 pub fn State.pick(s: State) -> bloodhue.Hsl { s.palette.colors()[s.active] }
 
 /// Un gris no tiene matiz, así que no se le puede buscar armonía.
-pub fn State.is_gray(s: State) -> bool {
-    !(s.palette.rule is .Custom) && s.palette.base.to_rgb().to_lab().chroma() < bloodhue.NEUTRAL_CHROMA
-}
+pub fn State.is_gray(s: State) -> bool { s.palette.is_gray() }
 
 /// Pone el campo del código al día y olvida el último «copiado».
 priv fn refresh(mut s: State) {
@@ -525,6 +528,9 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .SetText(i) => { s.text_at = i },
         .SetBack(i) => { s.back_at = i },
         .FixContrast => fix_contrast(mut s),
+        .Improve => improve(mut s),
+        .SeeMoment(x) => see_moment(mut s, x),
+        .UndoFix => undo_fix(mut s),
         .Save => { let p = s.palette.rgb(); edit_saved(mut s, .Add(move p), mut c) },
         .Saved(text) => apply_saved(mut s, text, mut c),
         .OpenSaved(i) => {

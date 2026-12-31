@@ -11,13 +11,13 @@ Un proyecto para probar WebAssembly con Blood. Aprende teoría del color con una
 
 **[Abrir Bloodhue](https://rwxjon.github.io/bloodhue/)**. No hay que instalar nada y tus fotos no salen del navegador.
 
-![Pantalla de la rueda: controles del color activo, rueda con cinco puntos enlazados, explicación de la armonía y la paleta abajo](docs/wheel.png)
+![Pantalla de la rueda: controles del color activo, rueda con cinco puntos enlazados, la armonía con los motivos por los que funciona la paleta, y la paleta abajo](docs/wheel.png)
 
 ## Qué hace
 
 Hay cinco pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma paleta, que está siempre abajo: lo que se cambia en una se ve en todas. Práctica usa sus propios colores.
 
-<img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
+<img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. «¿Por qué funciona?» explica la paleta que hay en pantalla mientras la cambias y dice lo que más importa de ella. Si algo puede funcionar mejor, un botón hace el cambio más pequeño que lo consigue, compara el antes y el después, y se puede deshacer.
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
 
@@ -49,6 +49,16 @@ Las armonías cambian según la rueda, así que hay dos y siempre se indica cuá
 | Pintura (RYB) | Verde | La rueda tradicional de pigmentos |
 
 La rueda RYB es una aproximación por tramos (`PAINT_KNOTS`, en `core/wheel.blood`); no existe una conversión oficial. La saturación y la luminosidad son las de HSL, que es fácil de entender pero no perceptual: con el mismo valor, un amarillo se ve más claro que un azul. La paleta de la foto sí se agrupa en Oklab, que se parece más a cómo ve el ojo.
+
+## Cómo explica una paleta
+
+1. Mira cómo se relacionan los matices en la rueda que está en uso, y dice cuál es.
+2. Busca la primera de tres cosas que podrían funcionar mejor: que todos los colores sean casi igual de claros, que varios matices vivos pidan la misma atención o que dos colores se vean iguales. Si no hay ninguna, dice qué sostiene la paleta. «No hay nada que corregir» es una respuesta válida.
+3. «Arréglalo» cambia solo lo que dice el texto. El color principal y todos los matices se quedan, y con ellos la armonía, y el mismo consejo no vuelve a salir justo después. Las paletas guardadas no se tocan nunca.
+
+La luz y la viveza se comparan en Oklab, porque HSL da la misma luminosidad a un amarillo y a un azul que el ojo no ve igual de claros. Los límites están en `core/advice.blood`. Se eligieron a ojo y son guías, no reglas.
+
+Los consejos siguen lo que coinciden en decir los estudios sobre preferencia de color: la diferencia de luz ayuda, y demasiados matices vivos o colores casi repetidos no ([Schloss y Palmer, 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3037488/); [O'Donovan, Agarwala y Hertzmann, 2011](https://www.dgp.toronto.edu/~donovan/color/)). Esos estudios no encontraron pruebas de que las armonías clásicas gusten más que otras combinaciones, así que no seguir una nunca es un defecto.
 
 ## Cómo lee una foto
 
@@ -96,7 +106,7 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/advice_text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
 | `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
 

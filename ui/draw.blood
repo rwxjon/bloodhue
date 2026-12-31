@@ -235,6 +235,9 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
             out.push((t.saturation.clone(), t.tip_saturation.clone()))
             out.push((t.lightness.clone(), t.tip_lightness.clone()))
             out.push((t.spread.clone(), t.tip_spread.clone()))
+            let w = advice_texts(s.lang)
+            out.push((w.title.clone(), w.tip_title.clone()))
+            out.push((w.fix.clone(), w.tip_fix.clone()))
         },
         .Photo => for m in bloodhue.MOODS { out.push((mood_name(s.lang, m), mood_tip(s.lang, m))) },
         .Grade => return look_help(s, t),
@@ -416,7 +419,7 @@ priv fn draw_center(s: State, t: Texts, mut v: web.View<Msg>) {
     }
 }
 
-/// La armonía: qué es, por qué funciona y las demás para elegir.
+/// La armonía: qué es, por qué funciona la paleta y las demás para elegir.
 priv fn draw_harmony(s: State, t: Texts, mut v: web.View<Msg>) {
     let rule = s.palette.rule
     let l = lesson(s.lang, rule)
@@ -446,9 +449,8 @@ priv fn draw_harmony(s: State, t: Texts, mut v: web.View<Msg>) {
                 shown: "${std.f64.round(deg).to_u64()}°",
             }, mut v) { n => .SetSpread(n) }
         }
-        v.p(key: "why") { v => v.text(l.why) }
-        v.p(key: "photo", class: "quiet") { v => v.text(l.photo) }
-        if !(rule is .Custom) { v.p(key: "guide", class: "quiet") { v => v.text(t.guide) } }
+        draw_advice(s, t, mut v)
+        draw_uses(s.lang, rule, t, mut v)
     }
 }
 
