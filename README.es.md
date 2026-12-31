@@ -27,7 +27,9 @@ Hay cuatro pantallas. Rueda, Foto y Legibilidad trabajan con la misma paleta, qu
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Práctica.** Retos cortos para entrenar el ojo: igualar un color, encontrar su complementario o reconocer la armonía de una paleta. Cada respuesta enseña lo cerca que estaba, por qué y dónde cae todo en la rueda. Las rachas y los resultados se quedan en el navegador.
 
-<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
+<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar, compartir y exportar.** Las paletas guardadas se quedan en el navegador. Se comparten con un enlace o con una imagen que lleva la foto y sus colores, y se exportan a CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG.
+
+<img src="docs/icons/install.svg" width="20" align="top" alt=""> **Se puede instalar.** El navegador puede instalar la web como aplicación, en el móvil o en el ordenador, y se abre sin conexión. Las versiones nuevas llegan solas.
 
 <img src="docs/icons/language.svg" width="20" align="top" alt=""> **Español e inglés.** Empieza en el idioma del navegador (en inglés si no es español) y recuerda el que se elija.
 
@@ -69,14 +71,22 @@ La diferencia entre tu color y el correcto se mide con CIEDE2000 (ΔE), la fórm
 
 Cada reto dice qué rueda usa, porque la respuesta correcta depende de ella. Los colores llevan siempre su nombre y, si eres daltónico, puedes pedir que la diferencia se mida como la verías tú, con la misma simulación que en Legibilidad.
 
+## Cómo se comparte
+
+No hay servidor, así que el enlace lleva la paleta en la parte de la dirección que va detrás de `#`, que los navegadores no envían a la web. Contiene los cinco códigos de color y, detrás, la armonía, la rueda y el color base, para que se pueda seguir jugando con la paleta. Si esa segunda parte falta o no cuadra, mandan los cinco códigos. Abrir un enlace nunca toca las paletas guardadas. El formato está descrito en `core/share.blood`.
+
+La foto no va en el enlace. Solo va en la imagen, un PNG que se crea en el navegador y conserva los píxeles de la copia de 960 px.
+
+Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como Brave, o Firefox en ventanas privadas. En ellos, los colores de una imagen guardada pueden variar un paso.
+
 ## Código
 
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` y `ui/practice_text.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/practice_text.blood` y `ui/share_text.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
-| `site/` | Generador de la página única, estilos, icono y fuente |
+| `site/` | Generador de la página única, estilos, icono, fuente y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
 
 ## Compilar y probar
 
@@ -89,7 +99,7 @@ blood test --engine native
 ./build.sh        # en Windows: .\build.ps1
 ```
 
-El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. En `dist/web/` queda la web tal como se publica: la página y los archivos de `site/public/`. `build.ps1` todavía no se ha probado en un Windows real.
+El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. En `dist/web/` queda la web tal como se publica: la página, otra para cada idioma (`/es/` y `/en/`, que los buscadores necesitan para mostrar los dos) y los archivos de `site/public/`. `build.ps1` todavía no se ha probado en un Windows real.
 
 Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [`pages.yml`](.github/workflows/pages.yml).
 

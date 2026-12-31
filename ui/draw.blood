@@ -141,7 +141,7 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
         }
         v.div(class: "head__tools") { v =>
             draw_popover_button(t.saved_title, "saved", t.tip_saved, mut v)
-            draw_popover_button(t.export_title, "export", t.tip_export, mut v)
+            draw_share_button(s.lang, mut v)
             draw_popover_button(t.about_title, "about", t.tip_about, mut v)
             let (code, other): (str, Lang) = match s.lang { .Es => ("EN", .En), .En => ("ES", .Es) }
             v.el("button", key: "lang", class: "tool", label: t.other_lang) { v =>
@@ -165,11 +165,10 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
             }
         }
         draw_saved(s, t, mut v)
-        draw_export(s, t, mut v)
         draw_help(s, t, mut v)
         v.div(key: "about", id: "about", class: "pop", label: t.about_title) { v =>
             v.attr("popover", "auto")
-            draw_about(t, mut v)
+            draw_about(s, t, mut v)
         }
     }
 }
@@ -200,8 +199,9 @@ priv fn draw_saved(s: State, t: Texts, mut v: web.View<Msg>) {
 
 priv fn draw_export(s: State, t: Texts, mut v: web.View<Msg>) {
     let colors = s.palette.rgb()
-    v.div(key: "export", id: "export", class: "pop", label: t.export_title) { v =>
-        v.attr("popover", "auto")
+    v.details(key: "export", class: "more share__export") { v =>
+        v.summary { v => v.h3 { v => v.text(t.export_title) } }
+        v.p(class: "quiet") { v => v.text(t.tip_export) }
         v.div(role: "group", label: t.copy_title) { v =>
             v.p(class: "pop__title") { v => v.text(t.copy_title) }
             draw_copy(s, t, bloodhue.as_list(colors), mut v, t.copy_list, "row")
@@ -260,7 +260,7 @@ priv fn draw_help(s: State, t: Texts, mut v: web.View<Msg>) {
             }
         }
         // En el móvil no cabe un botón aparte, así que «Acerca de» va aquí.
-        draw_about(t, mut v)
+        draw_about(s, t, mut v)
     }
 }
 
@@ -278,7 +278,7 @@ priv fn draw_link(name: str, href: str, mut v: web.View<Msg>) {
 
 /// Qué es la aplicación y qué hace con los datos. Si algún día se guarda o se envía algo más, hay que
 /// decirlo aquí.
-priv fn draw_about(t: Texts, mut v: web.View<Msg>) {
+priv fn draw_about(s: State, t: Texts, mut v: web.View<Msg>) {
     v.div(key: "about", class: "about") { v =>
         v.p { v =>
             v.text(t.about_by)
@@ -287,7 +287,10 @@ priv fn draw_about(t: Texts, mut v: web.View<Msg>) {
             v.text(t.about_what)
         }
         v.h2 { v => v.text(t.about_data) }
-        for x in [t.about_photos.clone(), t.about_saved.clone(), t.about_tracking.clone(), t.about_terms.clone()] {
+        for x in [
+            t.about_photos.clone(), t.about_saved.clone(), share_texts(s.lang).about, t.about_offline.clone(),
+            t.about_tracking.clone(), t.about_terms.clone(),
+        ] {
             v.p(class: "quiet") { v => v.text(x) }
         }
         v.p(class: "about__links") { v =>
@@ -493,13 +496,17 @@ priv fn draw_verdict(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View<Ms
         }
         v.h2(class: "name") { v => v.text(title) }
         v.p { v => v.text(note) }
-        draw_action("see", t.see_on_wheel, t.tip_see, .SeeOnWheel, mut v)
+        v.div(class: "verdict__actions") { v =>
+            draw_action("see", t.see_on_wheel, t.tip_see, .SeeOnWheel, mut v)
+            let w = share_texts(s.lang)
+            draw_action("share", w.from_photo, w.tip_from_photo, .OpenShare, mut v)
+        }
     }
 }
 
 priv fn draw_gradient(s: State, t: Texts, mut v: web.View<Msg>) {
     let css = bloodhue.as_gradient(s.sample.gradient)
-    v.details(class: "gradient") { v =>
+    v.details(class: "more gradient") { v =>
         v.summary { v =>
             v.span { v => v.text(t.gradient_title) }
             v.span(class: "gradient__band") { v => v.attr("style", "background:$css") }
@@ -719,8 +726,12 @@ priv fn draw_band(s: State, t: Texts, mut v: web.View<Msg>) {
 
 priv fn draw_copy_status(s: State, t: Texts, mut v: web.View<Msg>) {
     v.p(key: "copy-status", class: "visually-hidden", role: "status") { v =>
-        v.text(match s.copy { .Idle => "", .Done(_) => t.copied, .Failed => t.copy_failed })
+        v.text(copy_status(s, t))
     }
+}
+
+priv fn copy_status(s: State, t: Texts) -> str {
+    match s.copy { .Idle => "", .Done(_) => t.copied.clone(), .Failed => t.copy_failed.clone() }
 }
 
 pub fn draw(s: State, mut v: web.View<Msg>) {
@@ -738,8 +749,13 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 draw_contrast(s, t, mut v)
                 draw_vision(s, t, mut v)
             },
-            .Practice => { draw_practice(s, t, mut v); return },
+            .Practice => draw_practice(s, t, mut v),
         }
-        draw_band(s, t, mut v)
+        // Practice does not show the palette, so what talks about it waits.
+        if !(s.screen is .Practice) {
+            draw_band(s, t, mut v)
+            draw_arrival(s, mut v)
+        }
+        draw_share(s, t, mut v)
     }
 }

@@ -1,0 +1,189 @@
+namespace bloodhue.ui
+
+priv fn open_at(hash: str) -> web.TestApp<State, Msg> fails { std.NotFound } {
+    web.TestApp.new(app(), Props {}, web.Env { hash: hash.clone() })?
+}
+
+/// What someone else sees when they open the link of this palette.
+priv fn received(p: bloodhue.Palette) -> web.TestApp<State, Msg> fails { std.NotFound } {
+    let url = share_url(p)
+    let at = url.find("#")?
+    open_at(url[at..url.len()].clone())?
+}
+
+test "a shared link opens the same palette and says so" {
+    let t = open_app()?
+    t.send(.SetModel(.Paint))
+    t.send(.SetHarmony(.Tetrad))
+    t.send(.Select(2))
+    t.send(.TypeHex("#204060"))
+    let there = received(t.state().palette)?
+    assert there.state().palette.rgb() == t.state().palette.rgb()
+    assert there.state().palette.rule == .Tetrad && there.state().palette.model == .Paint
+    assert there.state().hex == there.state().pick().to_rgb().hex()
+    assert there.state().arrival == .Opened && there.render_html().contains(share_texts(.Es).opened)
+    // Changing the palette makes it one's own.
+    there.send(.SetHarmony(.Mono))
+    assert !there.render_html().contains(share_texts(.Es).opened)
+}
+
+test "links point to the public site wherever the app is open" {
+    let url = share_url(open_app()?.state().palette)
+    assert url.starts_with("https://bloodhue.com/#palette-e6a73c-")
+}
+
+test "opening a link leaves saved palettes alone until asked to keep it" {
+    let t = received(bloodhue.Palette.custom([bloodhue.Rgb8 { r: 1, g: 2, b: 3 }], .Light))?
+    let shared = t.state().palette.rgb()
+    let mine = init(Props {}).palette.rgb()
+    let store = bloodhue.write_saved([mine.clone()])
+    t.send(.Saved(.Some(store.clone())))
+    assert t.state().saved == [mine.clone()] && t.state().palette.rgb() == shared
+    t.send(.KeepArrival)
+    assert t.render_html().contains(share_texts(.Es).kept)
+    t.send(.Saved(.Some(store)))
+    assert t.state().saved == [shared, mine]
+}
+
+test "a damaged link explains itself and the app starts as usual" {
+    for hash in ["#palette", "#palette-e6a73c-3c7be6", "#palette-<img src=x onerror=alert(1)>", "#palette-%00-ñ"] {
+        let t = open_at(hash)?
+        assert t.state().palette == init(Props {}).palette
+        let html = t.render_html()
+        assert html.contains(share_texts(.Es).broken) && !html.contains("onerror")
+        t.send(.DismissArrival)
+        assert !t.render_html().contains(share_texts(.Es).broken)
+    }
+}
+
+test "an address without a palette says nothing" {
+    for hash in ["", "#", "#top", "palette-e6a73c"] {
+        assert open_at(hash)?.state() == init(Props {})
+    }
+}
+
+test "the share window has the link and everything the old export menu had" {
+    let t = open_app()?
+    assert !t.render_html().contains("https://bloodhue.com/#")
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        t.send(.OpenShare)
+        let html = t.render_html()
+        assert html.contains(share_url(t.state().palette)) && html.contains("class=\"card\"")
+        for word in [texts(lang).copy_list, texts(lang).copy_css, texts(lang).ase_for, texts(lang).gpl_for, texts(lang).svg_for] {
+            assert html.contains(word)
+        }
+        // Without a photo there is nothing to choose and nothing to warn about.
+        assert !html.contains(share_texts(lang).with_photo) && !html.contains(share_texts(lang).link_no_photo)
+        t.send(.SetShare(.Closed))
+    }
+    assert !t.render_html().contains("https://bloodhue.com/#")
+}
+
+test "the image starts with the photo only while the palette comes from it" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    t.send(.OpenShare)
+    assert t.state().share == .Photo
+    assert t.render_html().contains(share_texts(.Es).with_photo) && t.render_html().contains(share_texts(.Es).link_no_photo)
+    t.send(.SetShare(.Palette))
+    assert t.state().share == .Palette
+    t.send(.SetShare(.Closed))
+    t.send(.SetHarmony(.Triad))
+    t.send(.OpenShare)
+    assert t.state().share == .Palette
+    // The photo is still open, so it can be added back.
+    assert t.render_html().contains(share_texts(.Es).with_photo)
+}
+
+test "the About panel tells what sharing sends" {
+    let t = open_app()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        assert t.render_html().contains(share_texts(lang).about)
+    }
+}
+
+test "every piece of the image fits inside it and the colors leave no gaps" {
+    let sizes: [(u64, u64); 11] = [
+        (960, 640), (960, 540), (960, 960), (640, 960), (540, 960), (864, 960), (870, 960), (960, 1), (1, 960), (30, 20), (7, 9),
+    ]
+    for size in sizes {
+        let (w, h) = size
+        let l = photo_layout(w, h)
+        let .Some(p) = l.photo else { assert false; return }
+        assert p.w > 0 && p.h > 0 && p.x + p.w + MARGIN <= l.w && p.y + p.h + FOOT <= l.h
+        assert l.colors.len() == bloodhue.STOPS
+        let beside = l.colors[0].x > p.x
+        for i in 0u64..l.colors.len() {
+            let a = l.colors[i]
+            // Room for the code and a name in two lines.
+            assert a.w >= 190 && a.h >= 190 && a.x + a.w + MARGIN <= l.w && a.y + a.h + FOOT <= l.h
+            if i > 0 {
+                let b = l.colors[i - 1]
+                assert if beside { a.y == b.y + b.h && a.x == b.x } else { a.x == b.x + b.w && a.y == b.y }
+            }
+        }
+        // The colors and the photo end at the same edges.
+        let last = l.colors[bloodhue.STOPS - 1]
+        assert if beside { last.y + last.h == p.y + p.h } else { last.x + last.w == p.x + p.w }
+    }
+}
+
+test "a full-size photo is not resized and keeps its shape when it is smaller" {
+    let sizes: [(u64, u64); 3] = [(960, 640), (960, 960), (720, 960)]
+    for size in sizes {
+        let (w, h) = size
+        let .Some(p) = photo_layout(w, h).photo else { assert false; return }
+        assert p.w == w && p.h == h
+    }
+    let .Some(p) = photo_layout(480, 320).photo else { assert false; return }
+    assert p.w == 960 && p.h == 640
+}
+
+test "the palette image gives each color the space its harmony suggests" {
+    for h in bloodhue.HARMONIES {
+        let shares = h.shares()
+        let l = palette_layout(shares)
+        assert l.w == 1080 && l.h == 1350
+        for i in 0u64..bloodhue.STOPS {
+            assert l.colors[i].h >= 100
+            for j in 0u64..bloodhue.STOPS { if shares[i] > shares[j] { assert l.colors[i].h > l.colors[j].h } }
+        }
+    }
+}
+
+test "every color name fits in a small sample" {
+    // The narrowest one is a fifth of the content.
+    let room = letters_in(photo_layout(960, 640).colors[0])
+    for lang in [Lang.Es, Lang.En] {
+        for r in 0u64..18u64 { for g in 0u64..18u64 { for b in 0u64..18u64 {
+            let name = color_name(lang, bloodhue.Rgb8 { r: (r * 15).to_u8(), g: (g * 15).to_u8(), b: (b * 15).to_u8() })
+            for line in two_lines(name, room) { assert line.len() <= room }
+        } } }
+    }
+}
+
+test "the harmony on the image always names its wheel" {
+    let t = open_app()?
+    assert harmony_line(t.state()) == "Complementaria, rueda de luz (RGB)"
+    t.send(.SetModel(.Paint))
+    t.send(.SetLang(.En))
+    assert harmony_line(t.state()) == "Complementary, paint (RYB) wheel"
+    t.send(.TypeHex("#808080"))
+    assert harmony_line(t.state()) == ""
+    t.send(.SetHarmony(.Custom))
+    assert harmony_line(t.state()) == ""
+}
+
+test "the image can be drawn for any palette, ground and photo" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    for dark in [false, true] {
+        t.send(.SetDark(dark))
+        for share in [Share.Photo, Share.Palette] {
+            t.send(.SetShare(share))
+            assert !draw_card(t.state()).is_empty()
+        }
+    }
+}

@@ -27,7 +27,9 @@ There are four screens. Wheel, Photo and Legibility work on the same palette, wh
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. Streaks and results stay in your browser.
 
-<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save and export.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG. Saved palettes stay in your browser.
+<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save, share and export.** Saved palettes stay in your browser. Share one as a link or as an image with your photo and its colors, or export it as CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG.
+
+<img src="docs/icons/install.svg" width="20" align="top" alt=""> **Installable.** Your browser can install the website as an app, on a phone or a computer, and it opens without a connection. New versions arrive on their own.
 
 <img src="docs/icons/language.svg" width="20" align="top" alt=""> **English and Spanish.** It starts in your browser's language and remembers your choice.
 
@@ -63,16 +65,24 @@ The difference between your color and the right one is measured with CIEDE2000 (
 
 Every challenge says which wheel it uses, because the right answer depends on it. Colors are always named, and if you are color blind you can have the difference measured as you would see it, with the same simulation as in Legibility.
 
+## How sharing works
+
+There is no server, so a link carries the palette in the part of the address after `#`, which browsers don't send to the site. It holds the five color codes and, after them, the harmony, the wheel and the base color, so the palette can still be played with. If that second part is missing or doesn't match, the five codes win. Opening a link never touches saved palettes. The format is described in `core/share.blood`.
+
+The photo is not in the link. It only goes in the image, a PNG made in the browser, where it keeps the pixels of the 960 px copy.
+
+Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox in private windows. There, the colors of a saved image can be a step off.
+
 ## Code
 
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood` and `ui/practice_text.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/practice_text.blood` and `ui/share_text.blood` |
 | `wasm/` | WebAssembly entry point |
-| `site/` | Generator of the single page, styles, icon and font |
+| `site/` | Generator of the single page, styles, icon, font and `share.js`, the little that blood-web can't do yet for sharing |
 
-Older code comments are in Spanish and newer ones in English.
+New code comments are in English. Older ones are in Spanish.
 
 ## Build and test
 
@@ -85,7 +95,7 @@ blood test --engine native
 ./build.sh        # on Windows: .\build.ps1
 ```
 
-The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `dist/web/` has the website as it is published: the page plus the files in `site/public/`. `build.ps1` has not been tested on a real Windows machine yet.
+The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `dist/web/` has the website as it is published: the page, one more for each language (`/es/` and `/en/`, which search engines need to list both) and the files in `site/public/`. `build.ps1` has not been tested on a real Windows machine yet.
 
 Every change on `main` is checked, tested and published to GitHub Pages by [`pages.yml`](.github/workflows/pages.yml).
 

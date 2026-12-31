@@ -1,0 +1,94 @@
+/// The phrases for sharing, apart from `text.blood` because they are only used in `share.blood` and
+/// `card.blood`.
+namespace bloodhue.ui
+
+pub struct ShareTexts {
+    pub title: str
+    pub tip: str
+    pub close: str
+    pub image_title: str
+    /// What the image shows: the photo with its colors, or only the palette.
+    pub image_of: str
+    pub with_photo: str
+    pub only_palette: str
+    pub preview: str
+    pub send_image: str
+    pub save_image: str
+    pub image_note: str
+    /// The button next to an open photo.
+    pub from_photo: str
+    pub tip_from_photo: str
+    pub link_title: str
+    pub link_label: str
+    pub copy_link: str
+    pub link_note: str
+    /// Added when a photo is open, so nobody expects it to travel in the link.
+    pub link_no_photo: str
+    /// What the image says about its harmony. `{name}` is the harmony and `{wheel}` the wheel.
+    pub made_with: str
+    pub opened: str
+    pub keep: str
+    pub kept: str
+    pub broken: str
+    pub dismiss: str
+    pub about: str
+}
+
+pub fn share_texts(l: Lang) -> ShareTexts {
+    match l {
+        .Es => ShareTexts {
+            title: "Compartir",
+            tip: "Un enlace, una imagen o los colores para otros programas",
+            close: "Cerrar",
+            image_title: "Imagen",
+            image_of: "Qué lleva la imagen",
+            with_photo: "Foto y colores",
+            only_palette: "Solo la paleta",
+            preview: "Así quedará la imagen",
+            send_image: "Enviar imagen",
+            save_image: "Descargar imagen",
+            image_note: "Se crea en tu navegador. Nadie la ve hasta que tú la envías.",
+            from_photo: "Crear una imagen",
+            tip_from_photo: "La foto con sus colores, lista para compartir",
+            link_title: "Enlace",
+            link_label: "Enlace a esta paleta",
+            copy_link: "Copiar enlace",
+            link_note: "Abre estos mismos colores en cualquier navegador.",
+            link_no_photo: "La foto no va en el enlace.",
+            made_with: "{name}, rueda de {wheel}",
+            opened: "Has abierto una paleta compartida.",
+            keep: "Guardar",
+            kept: "Guardada en este navegador.",
+            broken: "Este enlace está incompleto. Pide que te lo envíen otra vez.",
+            dismiss: "Cerrar el aviso",
+            about: "Los enlaces para compartir llevan dentro los colores de la paleta, nunca la foto. Esa parte de la dirección no se envía a ningún servidor. Las imágenes se crean en tu navegador y solo salen de él si las envías tú.",
+        },
+        .En => ShareTexts {
+            title: "Share",
+            tip: "A link, an image or the colors for other apps",
+            close: "Close",
+            image_title: "Image",
+            image_of: "What the image shows",
+            with_photo: "Photo and colors",
+            only_palette: "Palette only",
+            preview: "How the image will look",
+            send_image: "Send image",
+            save_image: "Download image",
+            image_note: "It is made in your browser. Nobody sees it until you send it.",
+            from_photo: "Make an image",
+            tip_from_photo: "The photo with its colors, ready to share",
+            link_title: "Link",
+            link_label: "Link to this palette",
+            copy_link: "Copy link",
+            link_note: "Opens these same colors in any browser.",
+            link_no_photo: "The photo is not in the link.",
+            made_with: "{name}, {wheel} wheel",
+            opened: "You opened a shared palette.",
+            keep: "Save",
+            kept: "Saved in this browser.",
+            broken: "This link is incomplete. Ask for it to be sent again.",
+            dismiss: "Close the notice",
+            about: "Links you share carry the palette colors, never the photo. That part of the address is not sent to any server. Images are made in your browser and only leave it if you send them.",
+        },
+    }
+}

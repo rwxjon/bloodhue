@@ -219,3 +219,17 @@ test "a gray guess has no hue to correct" {
     t.send(.Practice(.Check))
     assert t.render_html().contains(practice_texts(.Es).no_hue)
 }
+
+test "sharing works from practice, and the notice of a shared link waits outside" {
+    let t = received(bloodhue.Palette.custom([bloodhue.Rgb8 { r: 1, g: 2, b: 3 }], .Light))?
+    let opened = share_texts(.Es).opened
+    t.send(.Show(.Practice))
+    // The notice talks about a palette that is not on this screen.
+    assert !t.render_html().contains(opened)
+    t.send(.OpenShare)
+    let html = t.render_html()
+    assert html.contains("<dialog") && html.contains(share_url(t.state().palette))
+    t.send(.SetShare(.Closed))
+    t.send(.Show(.Wheel))
+    assert t.render_html().contains(opened)
+}

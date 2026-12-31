@@ -1,0 +1,122 @@
+namespace bloodhue
+
+/// A palette with the given rule, spread and hand-made changes, as people leave it after playing.
+priv fn worked(h: Harmony, m: Model, base: Hsl) -> Palette {
+    let p = Palette.new(base, h, m)
+    p.set_spread(41.37)
+    p.set(2, Hsl { s: 0.314159, l: 0.271828, ..p.colors()[2] })
+    p.set(4, Hsl { s: 0.0, l: 0.987654, ..p.colors()[4] })
+    p
+}
+
+test "a link gives back the same colors, harmony and wheel" {
+    let bases = [
+        Hsl { h: 37.0588235294, s: 0.7727, l: 0.5686 }, Hsl { h: 359.99999, s: 1.0, l: 0.5 }, Hsl { h: 0.0, s: 0.0, l: 0.0 },
+        Hsl { h: 211.123456789, s: 0.0123456, l: 1.0 }, Hsl { h: 123.4, s: 0.0, l: 0.5 }, Hsl { h: 299.5, s: 0.333333, l: 0.666667 },
+    ]
+    for base in bases {
+        for h in HARMONIES {
+            for m in [Model.Light, Model.Paint] {
+                for p in [Palette.new(base, h, m), worked(h, m, base)] {
+                    let .Some(q) = read_link(as_link(p)) else { assert false; return }
+                    assert q.rgb() == p.rgb()
+                    assert q.rule == p.rule && q.model == p.model
+                }
+            }
+        }
+    }
+}
+
+test "the harmony of an opened link can still be played with" {
+    let p = worked(.Split, .Paint, Hsl { h: 20.0, s: 0.8, l: 0.5 })
+    let .Some(q) = read_link(as_link(p)) else { assert false; return }
+    p.turn_to(0, 200.0)
+    q.turn_to(0, 200.0)
+    // The link rounds the numbers behind the colors, so the angles match but not to the last decimal.
+    for i in 0u64..STOPS { assert hue_gap(q.angle(i), p.angle(i)) < 0.2 }
+}
+
+test "a link stays short and has nothing that chats or mail would escape" {
+    for h in HARMONIES {
+        let text = as_link(worked(h, .Paint, Hsl { h: 211.123456789, s: 0.55555, l: 0.44444 }))
+        assert text.len() < 150
+        for c in std.bytes.of_str(text) {
+            assert (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.'
+        }
+        assert !text.ends_with(".") && !text.ends_with("-")
+    }
+}
+
+test "the first five codes are the palette, whatever comes next" {
+    let codes = "palette-e6a73c-3c7be6-e0c9a0-2a4470-8f6420"
+    let want = ["#e6a73c", "#3c7be6", "#e0c9a0", "#2a4470", "#8f6420"]
+    for rest in [
+        "", "-", "-triad", "-triad-light", "-triad-light-1-2", "-triad-light-1-2-3", "-triad-light-nan-inf-1e999", "-nope-light-1-2-3",
+        "-triad-neon-1-2-3", "-triad-light--1-2-3", "-triad-light-1-2-3-9-9-9", "-split-light-1-2-3-999999", "-custom-light-zzz",
+        "-<script>alert(1)</script>", "-ñ-🎨-\u{0}",
+    ] {
+        let .Some(p) = read_link("$codes$rest") else { assert false; return }
+        assert p.rule == .Custom
+        let got = p.rgb()
+        for i in 0u64..STOPS { assert got[i].hex() == want[i] }
+    }
+}
+
+test "a cut or damaged link is refused instead of guessed" {
+    let long = "palette-e6a73c-3c7be6-e0c9a0-2a4470-8f6420"
+    while long.len() < 5000 { long.push("-8f6420") }
+    for text in [
+        "", "palette", "palette-", "palette-e6a73c", "palette-e6a73c-3c7be6-e0c9a0-2a4470-8f64", "palette-e6a73c-3c7be6-e0c9a0-2a4470",
+        "palette-e6a73c-3c7be6-e0c9a0-2a4470-8f642g", "palette-#e6a73-3c7be6-e0c9a0-2a4470-8f6420", "palette-   e6a-3c7be6-e0c9a0-2a4470-8f6420",
+        "other-e6a73c-3c7be6-e0c9a0-2a4470-8f6420", "palette-ñññ-3c7be6-e0c9a0-2a4470-8f6420", long,
+    ] {
+        assert read_link(text) is .None
+    }
+}
+
+test "codes in capitals open too" {
+    let .Some(p) = read_link("palette-E6A73C-3C7BE6-E0C9A0-2A4470-8F6420") else { assert false; return }
+    assert p.rgb()[0].hex() == "#e6a73c"
+}
+
+/// Next number of a repeatable sequence, from 0 up to `n`.
+priv fn draw_from(mut state: u64, n: u64) -> u64 {
+    state = (state * 48271) % 2147483647
+    state % n
+}
+
+test "any palette survives the trip" {
+    let seed: u64 = 20261231
+    for _i in 0u64..3000u64 {
+        let base = Hsl {
+            h: draw_from(mut seed, 3600000).to_f64() / 10000.0, s: draw_from(mut seed, 1000001).to_f64() / 1000000.0,
+            l: draw_from(mut seed, 1000001).to_f64() / 1000000.0,
+        }
+        let rule = HARMONIES[draw_from(mut seed, 11)]
+        let model: Model = if draw_from(mut seed, 2) == 0 { .Light } else { .Paint }
+        let p = if draw_from(mut seed, 2) == 0 { Palette.new(base, rule, model) } else { worked(rule, model, base) }
+        let .Some(q) = read_link(as_link(p)) else { assert false; return }
+        assert q.rgb() == p.rgb() && q.rule == p.rule && q.model == p.model
+    }
+}
+
+test "no damaged link can break the app" {
+    let seed: u64 = 7
+    let opened: u64 = 0
+    let junk = ["-", "", ".", "e", "nan", "-1", "99999999999999999999", "1e400", "ñ", "\u{1F3A8}", "%20", " ", "\n", "0x", "+5", "#", "palette"]
+    for _i in 0u64..3000u64 {
+        let words = as_link(worked(HARMONIES[draw_from(mut seed, 11)], .Light, Hsl { h: 200.0, s: 0.5, l: 0.5 })).split("-")
+        for _k in 0u64..(1 + draw_from(mut seed, 3)) {
+            let at = draw_from(mut seed, words.len())
+            words[at] = junk[draw_from(mut seed, junk.len())].clone()
+        }
+        // Either refused or a full palette with finite numbers.
+        if read_link(std.text.join(words, "-")) is .Some(p) {
+            opened += 1
+            assert p.colors().len() == STOPS
+            for c in p.colors() { assert c.h >= 0.0 && c.h < 360.0 && c.s >= 0.0 && c.s <= 1.0 && c.l >= 0.0 && c.l <= 1.0 }
+        }
+    }
+    // Damage after the codes doesn't matter and damage in them does, so there are plenty of both.
+    assert opened > 500 && opened < 2500
+}

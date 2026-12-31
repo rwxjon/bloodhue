@@ -1,9 +1,9 @@
 /// Estado y mensajes de Bloodhue.
 namespace bloodhue.ui
 
-/// La aplicación no necesita datos iniciales, pero `web.App` pide un tipo.
+/// The language of the page, when its address sets one, like `/en/`. Otherwise the browser decides.
 @derive(Copy, Eq, Show, Default, web.Wire)
-pub struct Props {}
+pub struct Props { pub lang: Option<Lang> = .None }
 
 /// Una foto abierta y lo que se leyó en ella.
 @derive(Eq, Show)
@@ -59,6 +59,8 @@ pub enum SavedEdit { None, Add(Vec<bloodhue.Rgb8>), Remove(Vec<bloodhue.Rgb8>) }
 @derive(Eq, Show)
 pub struct State {
     pub lang: Lang
+    /// The language of the address. See `Props`.
+    pub page_lang: Option<Lang>
     pub screen: Screen
     pub dark: bool
     pub palette: bloodhue.Palette
@@ -85,6 +87,8 @@ pub struct State {
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
     pub practice: Practice
+    pub share: Share
+    pub arrival: Arrival
 }
 
 /// `blood-web` guarda el estado solo para recargar en caliente durante el desarrollo. Se conservan
@@ -171,6 +175,11 @@ pub enum Msg {
     UseTheme
     SeeOnWheel
     Practice(PracticeMsg)
+    OpenShare
+    SetShare(Share)
+    CloseShare
+    KeepArrival
+    DismissArrival
 }
 
 /// Archivos que se pueden descargar.
@@ -188,10 +197,11 @@ priv const MAX_SAVED: u64 = 50
 priv const GRAB_MARK: f64 = 13.0
 priv const GRAB_SPOT: f64 = 24.0
 
-pub fn init(move _p: Props) -> State {
+pub fn init(move p: Props) -> State {
     let pick = bloodhue.Rgb8 { r: 230, g: 167, b: 60 }
     State {
-        lang: .Es,
+        lang: p.lang ?? .Es,
+        page_lang: p.lang,
         screen: .Wheel,
         dark: false,
         palette: bloodhue.Palette.new(pick.to_hsl(), .Complementary, .Light),
@@ -211,6 +221,8 @@ pub fn init(move _p: Props) -> State {
         saved: [],
         edit: .None,
         practice: Practice.new(0),
+        share: .Closed,
+        arrival: .None,
     }
 }
 
@@ -226,6 +238,7 @@ pub fn State.is_gray(s: State) -> bool {
 priv fn refresh(mut s: State) {
     s.hex = s.pick().to_rgb().hex()
     s.copy = .Idle
+    s.arrival = .None
 }
 
 /// Pone un color exacto en el puesto activo. Un gris conserva el matiz que ya había en la rueda.
@@ -396,6 +409,8 @@ priv fn set_lang(mut s: State, lang: Lang, mut c: web.Cmds<Msg>) {
 priv fn set_ground(mut s: State, dark: bool, mut c: web.Cmds<Msg>) {
     s.dark = dark
     c.set_doc_attr("data-ground", if dark { "dark" } else { "light" })
+    // The bar of the installed app, and of some mobile browsers, takes this color.
+    c.set_attr(.Doc("meta[name=theme-color]"), "content", if dark { "#1b1b1b" } else { "#f7f7f7" })
 }
 
 priv fn download(s: State, f: File, mut c: web.Cmds<Msg>) {
@@ -417,9 +432,10 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
         .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
         // Manda lo que se eligió a mano; si no hay nada, se pregunta al navegador.
-        .StoredLang(text) => match text {
-            .Some(code) => set_lang(mut s, lang_of(code), mut c),
-            .None => c.format_intl(LANG_KEY, []),
+        .StoredLang(text) => match (text, s.page_lang) {
+            (.Some(code), _) => set_lang(mut s, lang_of(code), mut c),
+            (.None, .Some(lang)) => set_lang(mut s, lang, mut c),
+            (.None, .None) => c.format_intl(LANG_KEY, []),
         },
         .BrowserLang(code) => set_lang(mut s, lang_of(code), mut c),
         .Ground(text) => set_ground(mut s, text == .Some("dark"), mut c),
@@ -543,6 +559,12 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             s.screen = .Wheel
         },
         .Practice(x) => on_practice(mut s, move x, mut c),
+        .OpenShare => open_share(mut s, mut c),
+        .SetShare(x) => { s.share = x; show_card(s, mut c) },
+        // The window tells back when it is closed, whichever way it happens.
+        .CloseShare => c.close_dialog(web.Id.root().child(SHARE_KEY)),
+        .KeepArrival => { let p = s.palette.rgb(); edit_saved(mut s, .Add(move p), mut c); s.arrival = .Kept },
+        .DismissArrival => { s.arrival = .None },
     }
 }
 
@@ -579,6 +601,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
 
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
     s.practice = Practice.new(env.seed.0)
+    arrive(mut s, env.hash)
     for key in [SAVED_KEY, GROUND_KEY, LANG_KEY, PRACTICE_KEY] { c.storage_get(key) }
 }
 
