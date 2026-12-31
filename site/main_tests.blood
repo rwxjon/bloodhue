@@ -14,6 +14,8 @@ priv fn sample_assets() -> Assets {
         photos: [[0xabu8, 0xcdu8]],
         thumbs: [[1u8, 2u8, 3u8]],
         styles: [[4u8, 5u8, 6u8]],
+        scenes: [[0x5au8, 0xb1u8, 0xe5u8, 0xc3u8], [0x9fu8, 0x07u8, 0xd4u8, 0x6bu8]],
+        small_scene: [0x3cu8, 0xe8u8, 0x71u8, 0xa6u8],
         licenses: "MIT License, SIL OPEN FONT LICENSE",
     }
 }
@@ -37,6 +39,35 @@ test "only the single file carries the HEIC decoder, after the text" {
     assert file.contains("${start}data:application/wasm;base64,AGFzbQ==</script></body></html>")
     assert website.contains("$start/heic.wasm</script></body></html>")
     for html in [file, website] { assert html.contains("/* heic */") }
+}
+
+test "only the single file carries the places to see the palette in use" {
+    let file = render(sample_assets(), home(STANDALONE))?
+    let website = render(sample_assets(), home("web/index.html"))?
+    for scene in ["5ab1e5c3", "9f07d46b"] { assert file.contains(scene) && !website.contains(scene) }
+    // Both have the small room, at the end of the palette.
+    for html in [file, website] { assert html.contains("3ce871a6") }
+}
+
+test "every place has all its parts and the shape that the styles expect" {
+    provide { std.sys.Host } {
+        let styles = std.sys.Fs.read_text("site/assets/bloodhue.css")?
+        for x in bloodhue.ui.SETTINGS {
+            let scene = bloodhue.open_scene(std.sys.Fs.read("site/assets/scenes/${x.file()}")?)?
+            assert styles.contains(".use { --ratio: ${scene.w} / ${scene.h};")
+            let parts = bloodhue.ui.part_names(x, bloodhue.ui.use_texts(.Es)).len()
+            for i in 0u64..bloodhue.SCENE_PARTS { std.r#test.assert_eq("${x.file()} $i", scene.shares[i] > 0.0, i < parts) }
+        }
+        let small = bloodhue.open_scene(std.sys.Fs.read("site/assets/scenes/${bloodhue.ui.SMALL_SCENE}")?)?
+        for share in small.shares { assert share > 0.0 }
+    }
+}
+
+test "the places also open without a connection" {
+    provide { std.sys.Host } {
+        let worker = std.sys.Fs.read_text("site/public/sw.js")?
+        for x in bloodhue.ui.SETTINGS { assert worker.contains("\"/${x.file()}\"") }
+    }
 }
 
 test "each sample photo gives the harmony that the app announces for it" {

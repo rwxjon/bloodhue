@@ -1,0 +1,128 @@
+/// The phrases for the palette in use, in both languages. They are only used in `in_use.blood`.
+namespace bloodhue.ui
+
+pub struct UseTexts {
+    pub title: str
+    /// The button at the end of the palette, long and short, and what it does.
+    pub open: str
+    pub open_short: str
+    pub tip_open: str
+    pub back: str
+    pub places_label: str
+    pub room: str
+    pub poster: str
+    pub room_line: str
+    pub poster_line: str
+    /// What the picture shows, for those who cannot see it.
+    pub room_canvas: str
+    pub poster_canvas: str
+    /// Wall, sofa, rug, armchair, low chair and lamp.
+    pub room_parts: [str; 6]
+    /// Ground, title, steps, handrail and shadows.
+    pub poster_parts: [str; 5]
+    pub hint: str
+    /// What a click on the picture does. `{part}`, `{n}` and `{color}` say which part and which color.
+    pub paint: str
+    pub painted: str
+    pub shuffle: str
+    pub tip_shuffle: str
+    pub bare: str
+    pub tip_bare: str
+    pub bare_note: str
+    /// `{n}`, `{color}` and `{share}` are the color that takes the most; `{m}`, `{other}` and `{least}`, the least.
+    pub lead: str
+    pub single: str
+    /// `{x}` is the contrast.
+    pub contrast: str
+    pub reads_all: str
+    pub reads_title: str
+    pub reads_poor: str
+    pub loading: str
+    pub failed: str
+    pub retry: str
+    /// Who made what the poster is made of.
+    pub staircase: str
+    pub wall: str
+    pub invented: str
+    /// Above their names in About.
+    pub sources: str
+}
+
+pub fn use_texts(l: Lang) -> UseTexts {
+    match l {
+        .Es => UseTexts {
+            title: "En uso",
+            open: "Ver en uso",
+            open_short: "En uso",
+            tip_open: "Tu paleta en un salón y en un cartel de verdad",
+            back: "Volver",
+            places_label: "Dónde",
+            room: "Salón",
+            poster: "Cartel",
+            room_line: "Tu paleta en un salón de verdad, con su luz y sus sombras.",
+            poster_line: "Tu paleta impresa en un cartel, colgado en una pared con sol.",
+            room_canvas: "Foto de un salón pintado con tu paleta",
+            poster_canvas: "Foto de un cartel impreso con tu paleta, colgado en una pared",
+            room_parts: ["Pared", "Sofá", "Alfombra", "Sillón", "Butaca", "Lámpara"],
+            poster_parts: ["Fondo", "Título", "Escalones", "Barandilla", "Sombras"],
+            hint: "Elige un color en la paleta y toca en la foto lo que quieras pintar.",
+            paint: "{part}: pintar de {n}, {color}",
+            painted: "{part}: ya es {n}, {color}",
+            shuffle: "Repartir de otra forma",
+            tip_shuffle: "Pasa el color que manda al siguiente de la paleta",
+            bare: "Sin color",
+            tip_bare: "Todo en blanco, para ver solo la luz",
+            bare_note: "Así es sin tu paleta: solo luz y sombras.",
+            lead: "Manda el {n}, {color}: ocupa el {share} de lo pintado. El {m}, {other}, solo un {least}. Cambia quién manda y será otra habitación.",
+            single: "Todo es {color}.",
+            contrast: "El título contrasta {x} a 1 con el fondo.",
+            reads_all: "Se lee bien, también la letra pequeña.",
+            reads_title: "Basta para el título, pero la letra pequeña pide 4,5.",
+            reads_poor: "Cuesta leerlo: un título pide al menos 3. Prueba con otro color.",
+            loading: "Abriendo la foto…",
+            failed: "No se ha podido abrir la foto. Comprueba la conexión.",
+            retry: "Probar otra vez",
+            staircase: "Escalera",
+            wall: "Pared",
+            invented: "La exposición es inventada.",
+            sources: "En uso. De Poly Haven y del WordPress Photo Directory, con licencia CC0.",
+        },
+        .En => UseTexts {
+            title: "In use",
+            open: "See it in use",
+            open_short: "In use",
+            tip_open: "Your palette in a real room and on a real poster",
+            back: "Go back",
+            places_label: "Where",
+            room: "Living room",
+            poster: "Poster",
+            room_line: "Your palette in a real living room, with its light and its shadows.",
+            poster_line: "Your palette printed on a poster, on a sunlit wall.",
+            room_canvas: "Photo of a living room painted with your palette",
+            poster_canvas: "Photo of a poster printed with your palette, on a wall",
+            room_parts: ["Wall", "Sofa", "Rug", "Armchair", "Low chair", "Lamp"],
+            poster_parts: ["Background", "Title", "Steps", "Handrail", "Shadows"],
+            hint: "Pick a color in the palette and tap whatever you want to paint in the photo.",
+            paint: "{part}: paint with {n}, {color}",
+            painted: "{part}: already {n}, {color}",
+            shuffle: "Try another split",
+            tip_shuffle: "The next color of the palette takes the lead",
+            bare: "No color",
+            tip_bare: "Everything in white, to see only the light",
+            bare_note: "This is it without your palette: only light and shadows.",
+            lead: "Color {n}, {color}, leads: it takes {share} of what is painted. Color {m}, {other}, takes only {least}. Let another one lead and it becomes another room.",
+            single: "Everything is {color}.",
+            contrast: "The title has a contrast of {x} to 1 with the background.",
+            reads_all: "It reads well, small type too.",
+            reads_title: "That is enough for the title, but small type needs 4.5.",
+            reads_poor: "It is hard to read: a title needs at least 3. Try another color.",
+            loading: "Opening the photo…",
+            failed: "The photo could not be opened. Check your connection.",
+            retry: "Try again",
+            staircase: "Staircase",
+            wall: "Wall",
+            invented: "The exhibition is made up.",
+            sources: "In use. From Poly Haven and the WordPress Photo Directory, under the CC0 license.",
+        },
+    }
+}

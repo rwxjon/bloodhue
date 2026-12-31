@@ -27,6 +27,8 @@ Hay seis pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma pal
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
+<img src="docs/icons/in-use.svg" width="20" align="top" alt=""> **En uso.** La paleta en un salón de verdad y en un cartel impreso, con su luz y sus sombras. Al final de la paleta hay un salón pequeño, siempre pintado con ella, que los abre. Eliges un color y tocas lo que quieras pintar, o dejas que mande otro, y ves cuál ocupa más o si el título se lee.
+
 <img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Aprende.** Seis lecciones de alrededor de un minuto: contraste, luz, saturación, temperatura, proporción y cultura. Cada una empieza con una pregunta y una imagen que se cambia con la mano, y la respuesta llega después de probar.
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Práctica.** Retos cortos para entrenar el ojo: igualar un color, encontrar su complementario o reconocer la armonía de una paleta. Cada respuesta enseña lo cerca que estaba, por qué y dónde cae todo en la rueda. El reto del día tiene cinco rondas, las mismas para todos, y su resultado se puede enviar sin desvelar los colores. Las rachas y los resultados se quedan en el navegador.
@@ -91,6 +93,18 @@ El estilo de una foto se convierte en un grading: tres tintes, su luz y la satur
 
 Los métodos habituales, que igualan medias o histogramas enteros, se probaron antes con fotos reales y cubren la piel y los blancos con un solo tono. Un grading no puede hacer eso, pero tiene sus propios límites: depende de lo claro que es un color, no de dónde está ni de qué es. No vuelve naranja un cielo azul ni convierte el día en noche, y entre fotos con poco en común el parecido es de ambiente. Una foto con un solo color muy vivo se lo da a todo.
 
+## Cómo pinta un sitio de verdad
+
+Un sitio es una foto en la que todo lo que se puede pintar se ha dejado en blanco, así que solo le queda su luz, y una máscara por cada parte, que dice cuánto de cada píxel le pertenece (`core/scene.blood`).
+
+1. Multiplica la luz de cada píxel por el color de su parte, en RGB lineal. Las sombras, los pliegues y los reflejos se quedan donde estaban, y los bordes entre dos partes mezclan los dos colores como lo hace la luz.
+2. Las luces se acercan al blanco poco a poco, en vez de cortarse. Con una luz media, cada parte enseña el código exacto de su color. Los muy claros se quedan un poco por debajo, para dejar sitio a las luces.
+3. Los colores se reparten en el orden de la paleta. En el salón, la lámpara lleva el que menos se parece a la pared. En el cartel, el título lleva el que mejor se lee sobre el fondo. Es un punto de partida: cualquier parte puede llevar cualquier color.
+
+Es una aproximación. Los objetos no se tiñen unos a otros, como haría una pared roja con un sofá blanco al lado, y cada material brilla como en la foto.
+
+La web pide cada sitio, de entre 140 y 240 KB, cuando alguien lo abre, y guarda una copia en segundo plano para funcionar sin conexión. El archivo único lleva los dos. Cómo están hechos los archivos se cuenta en [`site/assets/scenes/CREDITS.md`](site/assets/scenes/CREDITS.md).
+
 ## Límites conocidos
 
 - Los RAW solo se abren si llevan una vista previa de al menos 320 px. La búsqueda no depende de la marca, pero solo se ha probado con una vista previa real, de una Canon R6. Con las demás marcas se han usado cabeceras de archivos reales con una vista previa añadida.
@@ -136,9 +150,9 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
-| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
+| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, sitios que pintar, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
 | `heic/` | Descodificador de HEIC, en Rust. El resultado está en el repositorio (`site/assets/vendor/heic.wasm`), así que Rust solo hace falta para cambiarlo: `heic/build.sh` |
 
 ## Compilar y probar
@@ -162,6 +176,7 @@ Los textos de estas licencias van también dentro de la página compilada.
 
 - Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
 - Fotos de ejemplo de Sagar Ladani, Brandon Zhang, Raúl Castro Acuña, Milan Ivanović, Umesh Balayar, shirishpoudel07, Samuel Brooke y annezazu, del WordPress Photo Directory, licencia CC0 ([enlaces](site/assets/photos/CREDITS.md)).
+- Sitios para ver la paleta en uso, a partir de imágenes de Sergej Majboroda y Greg Zaal (Poly Haven) y de Estelle Henrion (WordPress Photo Directory), licencia CC0 ([enlaces](site/assets/scenes/CREDITS.md)). El cartel está compuesto en Archivo, licencia OFL 1.1.
 - Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
 - [heic-rs](https://crates.io/crates/heic-rs), licencia MIT, y la biblioteca estándar de Rust, dentro de `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC usa HEVC, un estándar con patentes, y estas licencias no las cubren.
 - `blood-canvas2d.min.js` y `blood-gpu.min.js` son las únicas piezas de blood-web copiadas a mano, porque su paquete `web.runtime` no las incluye. Al actualizar blood-web hay que copiarlas del mismo commit.
