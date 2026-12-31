@@ -86,6 +86,8 @@ pub struct State {
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
     pub look: Look
+    pub share: Share
+    pub arrival: Arrival
 }
 
 /// `blood-web` guarda el estado solo para recargar en caliente durante el desarrollo. Se conservan
@@ -172,6 +174,11 @@ pub enum Msg {
     UseTheme
     SeeOnWheel
     Look(LookMsg)
+    OpenShare
+    SetShare(Share)
+    CloseShare
+    KeepArrival
+    DismissArrival
 }
 
 /// Archivos que se pueden descargar.
@@ -213,6 +220,8 @@ pub fn init(move p: Props) -> State {
         saved: [],
         edit: .None,
         look: new_look(),
+        share: .Closed,
+        arrival: .None,
     }
 }
 
@@ -228,6 +237,7 @@ pub fn State.is_gray(s: State) -> bool {
 priv fn refresh(mut s: State) {
     s.hex = s.pick().to_rgb().hex()
     s.copy = .Idle
+    s.arrival = .None
 }
 
 /// Pone un color exacto en el puesto activo. Un gris conserva el matiz que ya había en la rueda.
@@ -557,6 +567,12 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             s.screen = .Wheel
         },
         .Look(x) => on_look(mut s, x, mut c),
+        .OpenShare => open_share(mut s, mut c),
+        .SetShare(x) => { s.share = x; show_card(s, mut c) },
+        // The window tells back when it is closed, whichever way it happens.
+        .CloseShare => c.close_dialog(web.Id.root().child(SHARE_KEY)),
+        .KeepArrival => { let p = s.palette.rgb(); edit_saved(mut s, .Add(move p), mut c); s.arrival = .Kept },
+        .DismissArrival => { s.arrival = .None },
     }
 }
 
@@ -591,7 +607,8 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     listen_look(mut sub)
 }
 
-priv fn mount(mut _s: State, _env: web.Env, mut c: web.Cmds<Msg>) {
+priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
+    arrive(mut s, env.hash)
     for key in [SAVED_KEY, GROUND_KEY, LANG_KEY] { c.storage_get(key) }
 }
 
