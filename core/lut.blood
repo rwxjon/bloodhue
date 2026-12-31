@@ -1,0 +1,141 @@
+/// A 3D LUT: a table with the result of a color change for a grid of colors. Whatever falls between
+/// two points of the grid is interpolated.
+///
+/// The preview draws this same table, so the exported file looks like what is on screen.
+namespace bloodhue
+
+/// Points per side. It is the usual size: every editor opens it and it weighs about 1 MB.
+pub const LUT_SIDE: u64 = 33
+
+/// Takes and returns sRGB values with their gamma, in `[0, 1]`: the ones a photo stores.
+@derive(Eq, Show)
+pub struct Lut {
+    /// Red, green and blue of each point. Red changes fastest, then green, then blue.
+    pub values: Vec<f64>
+}
+
+priv fn signal(linear: f64) -> f64 { unit(color.Transfer.Srgb.encode(linear)) }
+
+priv fn build(change: Linear -> Linear) -> Lut {
+    let steps: Vec<f64> = []
+    for i in 0u64..LUT_SIDE { steps.push(color.Transfer.Srgb.decode(i.to_f64() / (LUT_SIDE - 1).to_f64())) }
+    let values = Vec.with_capacity<f64>(LUT_SIDE * LUT_SIDE * LUT_SIDE * 3)
+    for b in steps {
+        for g in steps {
+            for r in steps {
+                let c = change(Linear { r, g, b })
+                values.push(signal(c.r))
+                values.push(signal(c.g))
+                values.push(signal(c.b))
+            }
+        }
+    }
+    Lut { values: move values }
+}
+
+pub fn Grade.lut(g: Grade) -> Lut {
+    let f = g.filter()
+    build({ c => f.apply(c) })
+}
+
+/// Shows how much of a zone each color has: white is all of it and black, nothing.
+pub fn Zone.map(z: Zone) -> Lut {
+    build { c =>
+        let light = color.Transfer.Srgb.decode(z.weight(std.f64.cbrt(c.luminance())))
+        Linear { r: light, g: light, b: light }
+    }
+}
+
+/// Where an 8-bit value falls in the grid: the point before it and how far it is towards the next.
+@derive(Copy)
+priv struct Place { at: u64, part: f64 }
+
+priv fn places() -> Vec<Place> {
+    let out: Vec<Place> = []
+    for i in 0u64..256u64 {
+        let x = i.to_f64() / 255.0 * (LUT_SIDE - 1).to_f64()
+        let at = std.num.min(x.to_u64(), LUT_SIDE - 2)
+        out.push(Place { at, part: x - at.to_f64() })
+    }
+    out
+}
+
+priv fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+/// Applies the table to RGBA pixels with trilinear interpolation. Alpha is kept.
+pub fn Lut.apply(l: Lut, rgba: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(rgba.len())
+    let table = places()
+    let v: [f64] = l.values
+    let up = LUT_SIDE * 3
+    let deep = LUT_SIDE * up
+    for i in 0u64..(rgba.len() / 4) {
+        let p = i * 4
+        let r = table[rgba[p].to_u64()]
+        let g = table[rgba[p + 1].to_u64()]
+        let b = table[rgba[p + 2].to_u64()]
+        let at = b.at * deep + g.at * up + r.at * 3
+        for k in 0u64..3u64 {
+            let q = at + k
+            let near = mix(mix(v[q], v[q + 3], r.part), mix(v[q + up], v[q + up + 3], r.part), g.part)
+            let far = mix(
+                mix(v[q + deep], v[q + deep + 3], r.part), mix(v[q + deep + up], v[q + deep + up + 3], r.part), g.part,
+            )
+            out.push(std.f64.round(mix(near, far, b.part) * 255.0).to_u8())
+        }
+        out.push(rgba[p + 3])
+    }
+    out
+}
+
+/// Size of `texels`: the blue slices of the table side by side, first with the high bytes and below
+/// them with the low bytes.
+pub const LUT_WIDE: u32 = 1089
+pub const LUT_TALL: u32 = 66
+
+/// The table as an RGBA image for the graphics card. Each value takes 16 bits, split in two pixels,
+/// because 8 would show steps in smooth skies.
+pub fn Lut.texels(l: Lut) -> Vec<u8> {
+    let half = LUT_SIDE * LUT_SIDE * LUT_SIDE * 4
+    let out: Vec<u8> = Vec.filled(half * 2, 255u8)
+    for b in 0u64..LUT_SIDE {
+        for g in 0u64..LUT_SIDE {
+            for r in 0u64..LUT_SIDE {
+                let from = ((b * LUT_SIDE + g) * LUT_SIDE + r) * 3
+                let to = ((g * LUT_SIDE + b) * LUT_SIDE + r) * 4
+                for k in 0u64..3u64 {
+                    let n = std.f64.round(l.values[from + k] * 65535.0).to_u64()
+                    out[to + k] = (n / 256).to_u8()
+                    out[half + to + k] = (n % 256).to_u8()
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A number in `[0, 1]` with six decimals.
+priv fn push_unit(mut out: std.bytes.Bytes, x: f64) {
+    let n = std.f64.round(unit(x) * 1_000_000.0).to_u64()
+    out.push_u64(n / 1_000_000)
+    out.push_byte('.')
+    let scale: u64 = 100_000
+    while scale > 0 {
+        out.push_byte((n / scale % 10).to_u8() + '0')
+        scale = scale / 10
+    }
+}
+
+/// The table in the `.cube` format. Adobe and DaVinci Resolve name the range of the input differently, so
+/// it is left out: both default to 0 to 1. The format has no field for the color space, so a comment says
+/// it, before the header because Resolve wants it there.
+pub fn Lut.cube(l: Lut) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(l.values.len() * 9 + 300)
+    out.push_str("# Bloodhue, https://bloodhue.com\n# Input: sRGB, with its gamma. Output: sRGB, with its gamma.\n")
+    out.push_str("TITLE \"Bloodhue\"\nLUT_3D_SIZE $LUT_SIDE\n")
+    for i in 0u64..l.values.len() {
+        push_unit(mut out, l.values[i])
+        out.push_byte(if i % 3 == 2 { '\n' } else { ' ' })
+    }
+    std.bytes.Bytes.into_vec(move out)
+}

@@ -1,0 +1,205 @@
+/// Color grading: a tint and a light change for the shadows, the midtones and the highlights.
+///
+/// The result depends only on the color of each pixel, never on where it is, so a whole grade fits in
+/// a LUT. All the mixing happens on linear light.
+namespace bloodhue
+
+/// Linear light of each sRGB channel, in `[0, 1]`.
+@derive(Copy, Eq, Show)
+pub struct Linear {
+    pub r: f64
+    pub g: f64
+    pub b: f64
+}
+
+/// Relative luminance (Rec. 709 primaries, the ones sRGB uses).
+pub fn Linear.luminance(c: Linear) -> f64 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+
+priv fn Linear.max(c: Linear) -> f64 { std.f64.max(c.r, std.f64.max(c.g, c.b)) }
+
+priv fn Linear.scale(c: Linear, k: f64) -> Linear { Linear { r: c.r * k, g: c.g * k, b: c.b * k } }
+
+@derive(Copy, Eq, Show)
+pub enum Zone { Shadows, Midtones, Highlights }
+
+pub const ZONES: [Zone; 3] = [.Shadows, .Midtones, .Highlights]
+
+/// What is done to one zone.
+@derive(Copy, Eq, Show)
+pub struct Tint {
+    /// RGB hue in degrees, as in `Hsl`. Kept while `amount` is 0, so that nothing jumps when it goes up.
+    pub hue: f64 = 0.0
+    /// How strongly it colors, in `[0, 1]`.
+    pub amount: f64 = 0.0
+    /// Darker or lighter, in `[-1, 1]`.
+    pub light: f64 = 0.0
+}
+
+/// Relations between the three hues that a grade can keep. A grade has three colors, not five, so the
+/// harmonies with four hues have no place here.
+pub const GRADE_RULES: [Harmony; 6] = [.Mono, .Analogous, .Complementary, .Split, .Triad, .Custom]
+
+@derive(Eq, Show)
+pub struct Grade {
+    pub rule: Harmony = Harmony.Custom
+    /// Which way around the wheel the shadows go when the rule allows both: 1 or -1.
+    pub side: f64 = 1.0
+    pub shadows: Tint = Tint {}
+    pub midtones: Tint = Tint {}
+    pub highlights: Tint = Tint {}
+}
+
+pub fn Grade.tint(g: Grade, z: Zone) -> Tint {
+    match z { .Shadows => g.shadows, .Midtones => g.midtones, .Highlights => g.highlights }
+}
+
+/// Replaces a zone without moving the others.
+pub fn Grade.set(mut g: Grade, z: Zone, t: Tint) {
+    let safe = Tint { hue: wrap(t.hue), amount: unit(t.amount), light: std.f64.max(-1.0, std.f64.min(1.0, t.light)) }
+    match z { .Shadows => { g.shadows = safe }, .Midtones => { g.midtones = safe }, .Highlights => { g.highlights = safe } }
+}
+
+/// Whether it leaves every photo as it was.
+pub fn Grade.is_neutral(g: Grade) -> bool {
+    for z in ZONES { let t = g.tint(z); if t.amount != 0.0 || t.light != 0.0 { return false } }
+    true
+}
+
+pub fn Grade.has_color(g: Grade) -> bool {
+    for z in ZONES { if g.tint(z).amount > 0.0 { return true } }
+    false
+}
+
+// Harmony
+
+/// Degrees on the wheel from the hue of the highlights to the hue of `z`.
+priv fn Grade.offset(g: Grade, z: Zone) -> f64 {
+    let (shadows, midtones): (f64, f64) = match g.rule {
+        .Analogous => (g.side * 60.0, g.side * 30.0),
+        // The midtones hold skin and most of the detail, so they stay with the highlights.
+        .Complementary => (180.0, 0.0),
+        .Split => (180.0 - g.side * 30.0, 180.0 + g.side * 30.0),
+        .Triad => (g.side * 120.0, g.side * -120.0),
+        _ => (0.0, 0.0),
+    }
+    match z { .Shadows => shadows, .Midtones => midtones, .Highlights => 0.0 }
+}
+
+/// Turns a zone to an angle of the wheel. With a rule, the other two follow to keep the harmony.
+pub fn Grade.turn_to(mut g: Grade, z: Zone, angle: f64, m: Model) {
+    if g.rule is .Custom { g.set(z, Tint { hue: m.hue_at(angle), ..g.tint(z) }); return }
+    let lead = angle - g.offset(z)
+    for other in ZONES { g.set(other, Tint { hue: m.hue_at(lead + g.offset(other)), ..g.tint(other) }) }
+}
+
+/// Moves the other hues so that they keep the rule on another wheel.
+pub fn Grade.relink(mut g: Grade, m: Model) { g.turn_to(.Highlights, m.angle_of(g.highlights.hue), m) }
+
+/// The side of the wheel that leads to blue by the shortest way. In daylight the shadows are lit by the
+/// sky, so they look colder than what the sun reaches.
+priv fn cold_side(angle: f64, m: Model) -> f64 { if wrap(m.angle_of(240.0) - angle) < 180.0 { 1.0 } else { -1.0 } }
+
+/// From green to violet.
+priv fn is_cold(hue: f64) -> bool { hue >= 90.0 && hue < 300.0 }
+
+/// Applies a harmony. A grade with no color yet starts from `lead`, the hue that rules in the photo:
+/// if the rule has opposites, a cold one goes to the shadows and a warm one to the highlights.
+pub fn Grade.follow(mut g: Grade, rule: Harmony, lead: f64, m: Model) {
+    let fresh = !g.has_color()
+    g.rule = rule
+    if rule is .Custom { return }
+    let angle = m.angle_of(if fresh { lead } else { g.highlights.hue })
+    let facing = rule is .Complementary | .Split | .Triad
+    if fresh && facing && is_cold(lead) {
+        g.side = cold_side(angle + 180.0, m)
+        g.turn_to(.Shadows, angle, m)
+    } else {
+        g.side = cold_side(angle, m)
+        g.turn_to(.Highlights, angle, m)
+    }
+    if !fresh { return }
+    // Enough to notice it without covering the colors of the photo.
+    g.shadows.amount = 0.5
+    g.midtones.amount = 0.15
+    g.highlights.amount = 0.4
+}
+
+// Light
+
+/// Smooth step from 0 at `a` to 1 at `b`.
+priv fn ramp(a: f64, b: f64, x: f64) -> f64 {
+    let t = unit((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How much of each zone a tone has. `tone` is the cube root of the luminance, which is the Oklab
+/// lightness of a gray: 0 is black, 0.6 the gray 128 of sRGB and 1 white. The three always add up to 1.
+pub fn Zone.weight(z: Zone, tone: f64) -> f64 {
+    let shadows = 1.0 - ramp(0.15, 0.6, tone)
+    let highlights = ramp(0.6, 1.0, tone)
+    match z { .Shadows => shadows, .Midtones => 1.0 - shadows - highlights, .Highlights => highlights }
+}
+
+// Oklab chroma of the strongest tint, measured at lightness 0.7. The cyans of sRGB end just above it, so
+// every hue can reach it and the same amount looks equally strong in all of them.
+priv const TINT_CHROMA: f64 = 0.11
+priv const TINT_LIGHTNESS: f64 = 0.7
+
+/// The color of the light that tints a zone, with luminance 1: multiplying a gray by it does not make it
+/// lighter or darker.
+pub fn Tint.gain(t: Tint) -> Linear {
+    let pure = Hsl { h: t.hue, s: 1.0, l: 0.5 }.to_rgb().to_lab()
+    let k = TINT_CHROMA * unit(t.amount) / pure.chroma()
+    let c = Lab { l: TINT_LIGHTNESS, a: pure.a * k, b: pure.b * k }.to_linear()
+    c.scale(1.0 / c.luminance())
+}
+
+// Largest change of tone. With more, opposite changes in two zones could swap which one is lighter.
+priv const LIGHT_REACH: f64 = 0.1
+
+/// A grade ready to be applied to many colors.
+pub struct Filter {
+    priv gains: [Linear; 3]
+    priv lights: [f64; 3]
+}
+
+pub fn Grade.filter(g: Grade) -> Filter {
+    Filter {
+        gains: [g.shadows.gain(), g.midtones.gain(), g.highlights.gain()],
+        lights: [g.shadows.light, g.midtones.light, g.highlights.light],
+    }
+}
+
+/// Applies the grade to one color. Black stays black, white stays white, and nothing leaves sRGB.
+pub fn Filter.apply(f: Filter, c: Linear) -> Linear {
+    let y = c.luminance()
+    if !(y > 0.0) { return Linear { r: 0.0, g: 0.0, b: 0.0 } }
+    let tone = std.f64.cbrt(y)
+    let red = 0.0
+    let green = 0.0
+    let blue = 0.0
+    let shift = 0.0
+    for i in 0u64..3u64 {
+        let w = ZONES[i].weight(tone)
+        red += w * f.gains[i].r
+        green += w * f.gains[i].g
+        blue += w * f.gains[i].b
+        shift += w * f.lights[i]
+    }
+    // The light change fades out at both ends, so black and white do not move.
+    let middle = (2.0 * tone - 1.0) * (2.0 * tone - 1.0)
+    let to = std.f64.max(0.0, tone + LIGHT_REACH * shift * (1.0 - middle * middle))
+    // Scaling the three channels alike keeps the hue. A color that is already at the limit of sRGB
+    // cannot get lighter without fading, so it stays.
+    let lit = c.scale(std.f64.min(to * to * to / y, 1.0 / c.max()))
+    // The tint also fades out near that limit. Clipping it there would change the hue.
+    let peak = lit.max()
+    let room = 1.0 - peak * peak * peak
+    let out = Linear {
+        r: lit.r * (1.0 + room * (red - 1.0)),
+        g: lit.g * (1.0 + room * (green - 1.0)),
+        b: lit.b * (1.0 + room * (blue - 1.0)),
+    }
+    let even = out.scale(lit.luminance() / out.luminance())
+    even.scale(1.0 / std.f64.max(1.0, even.max()))
+}
