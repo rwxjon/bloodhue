@@ -47,19 +47,26 @@ pub struct Assets {
     /// The sample photos, in the order of `bloodhue.ui.examples()`, and their small versions.
     pub photos: Vec<Vec<u8>>
     pub thumbs: Vec<Vec<u8>>
+    /// The photos to copy a style from, in the order of `bloodhue.ui.style_examples()`.
+    pub styles: Vec<Vec<u8>>
     /// Licencias de Blood, blood-web y la fuente, que tienen que ir con cada copia.
     pub licenses: str
 }
 
 /// Styles that show the small version of each sample photo. The app cannot do it on its own: blood-web
 /// drops `data:` URLs from images.
-priv fn thumb_styles(thumbs: [Vec<u8>]) -> str {
+priv fn thumb_styles(a: Assets) -> str {
     let out = ""
     let all = bloodhue.ui.examples()
-    for i in 0u64..std.num.min(all.len(), thumbs.len()) {
-        out.push(".example__photo--${all[i].file}{background-image:url(\"${data_url("image/webp", thumbs[i])}\")}\n")
-    }
+    for i in 0u64..std.num.min(all.len(), a.thumbs.len()) { out.push(thumb_style(all[i].file, a.thumbs[i])) }
+    // These are small already.
+    let styles = bloodhue.ui.style_examples()
+    for i in 0u64..std.num.min(styles.len(), a.styles.len()) { out.push(thumb_style(styles[i].file, a.styles[i])) }
     out
+}
+
+priv fn thumb_style(file: str, image: [u8]) -> str {
+    ".example__photo--$file{background-image:url(\"${data_url("image/webp", image)}\")}\n"
 }
 
 priv const ICON_LINK: str = "<link rel=\"icon\">"
@@ -206,7 +213,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     let t = bloodhue.ui.texts(page.lang ?? .Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
-    css.push(thumb_styles(a.thumbs))
+    css.push(thumb_styles(a))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
     let canvas = a.canvas.clone()
     // The same goes for the WebGL2 one, which paints the Grading screen.
@@ -241,7 +248,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         more: move more,
     }
     let html = web.page(head) { v =>
-        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang, examples: a.photos.clone() }))
+        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang, examples: a.photos.clone(), styles: a.styles.clone() }))
     }
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
@@ -271,6 +278,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             photos.push(std.sys.Fs.read("$dir/photos/${e.file}.webp")?)
             thumbs.push(std.sys.Fs.read("$dir/photos/${e.file}-thumb.webp")?)
         }
+        let styles: Vec<Vec<u8>> = []
+        for e in bloodhue.ui.style_examples() { styles.push(std.sys.Fs.read("$dir/photos/${e.file}.webp")?) }
         let assets = Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
@@ -283,6 +292,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             icon: std.sys.Fs.read("$dir/icon.svg")?,
             photos: move photos,
             thumbs: move thumbs,
+            styles: move styles,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nHEIC\n\n$decoder_licenses\n\nJost\n\n$ofl",
         }
         for page in pages() {

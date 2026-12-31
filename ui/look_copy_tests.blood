@@ -1,0 +1,230 @@
+namespace bloodhue.ui
+
+/// A PNG with a color in each half.
+priv fn two_tones(dark: [u8; 3], light: [u8; 3]) -> Vec<u8> fails { image.Error } {
+    let px: Vec<u8> = []
+    for i in 0u64..100u64 { for v in if i < 50 { dark } else { light } { px.push(v) }; px.push(255) }
+    image.png_encode(image.Image { w: 10, h: 10, pixels: move px })?
+}
+
+/// Blue shadows and orange highlights.
+priv fn cinema_file() -> Vec<u8> fails { image.Error } { two_tones([12u8, 24u8, 44u8], [240u8, 190u8, 140u8])? }
+priv fn gray_file() -> Vec<u8> fails { image.Error } { two_tones([30u8, 30u8, 30u8], [220u8, 220u8, 220u8])? }
+
+/// The Grading screen, ready to copy a style. The first sample is blue and orange and the rest are gray.
+priv fn open_copying() -> web.TestApp<State, Msg> fails { std.NotFound, image.Error } {
+    let files: Vec<Vec<u8>> = [cinema_file()?]
+    for _i in 1u64..style_examples().len() { files.push(gray_file()?) }
+    let t = web.TestApp.new(app(), Props { styles: move files }, web.Env {})?
+    t.send(.Show(.Grade))
+    t.send(.PhotoRead(.Ok([file(gray_file()?)])))
+    t.send(.Look(.SetStart(.Style)))
+    t
+}
+
+priv fn style_file(move bytes: Vec<u8>) -> Msg { .StyleRead(.Ok([file(move bytes)])) }
+
+test "copying a style is the other way to start, and it says what to do in both languages" {
+    let t = open_copying()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let words = look_texts(lang)
+        t.send(.Look(.SetStart(.Harmony)))
+        assert t.render_html().contains(words.by_style) && t.render_html().contains(words.rules_label)
+        assert !t.render_html().contains("source__input")
+        t.send(.Look(.SetStart(.Style)))
+        let html = t.render_html()
+        for phrase in [words.style_title, words.style_line, words.style_note, words.choose_style, words.style_how] { assert html.contains(phrase) }
+        for e in style_examples() {
+            assert html.contains("example__photo--${e.file}")
+            assert html.contains("aria-label=\"${subject_name(lang, e.subject)}. ${texts(lang).photo_by} ${e.author}\"")
+        }
+        assert !html.contains(words.rules_label) && t.state().look.grade.is_neutral()
+    }
+}
+
+test "a sample gives its colors to the marks and names its author" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    let g = t.state().look.grade
+    assert bloodhue.hue_gap(g.shadows.hue, 215.0) < 15.0 && bloodhue.hue_gap(g.highlights.hue, 30.0) < 15.0
+    assert g.shadows.amount > 0.05 && g.highlights.amount > 0.05
+    let html = t.render_html()
+    let words = look_texts(.Es)
+    assert html.contains(words.copied_title) && html.contains("zul en las sombras y naranja en las luces.")
+    assert html.contains("source__canvas") && html.contains("aria-current=\"true\"")
+    assert html.contains(">${style_examples()[0].author}</a>, CC0</p>")
+    // A place that does not exist changes nothing.
+    t.send(.Look(.OpenStyle(99)))
+    assert t.state().look.grade == g
+}
+
+test "a photo of one's own works the same way and nobody is credited for it" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    let sample = t.state().look.grade.clone()
+    let field = t.state().look.field
+    t.send(.Look(.StyleChosen))
+    // The browser still has to read the file from this field.
+    assert t.state().look.source is .Reading && t.state().look.field == field
+    assert t.render_html().contains(texts(.Es).reading)
+    t.send(style_file(cinema_file()?))
+    assert t.state().look.grade == sample
+    assert t.render_html().contains("source__canvas") && !t.render_html().contains("class=\"credit")
+}
+
+test "the copy is adjusted like any other grade, and can be made again" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    let given = t.state().look.grade.clone()
+    t.send(.Look(.SetStrength(0.4)))
+    t.send(.Look(.SetSaturation(-0.2)))
+    t.send(.Look(.SetZone(.Shadows)))
+    t.send(.Look(.SetAmount(0.9)))
+    let g = t.state().look.grade
+    assert g.strength == 0.4 && g.saturation == -0.2 && g.shadows.amount == 0.9 && g.highlights == given.highlights
+    assert t.render_html().contains("40 %") && t.render_html().contains("−20 %")
+    t.send(.Look(.CopyAgain))
+    assert t.state().look.grade == given
+    t.send(.Look(.Reset))
+    assert t.state().look.grade.is_neutral() && t.state().look.source == .Empty
+}
+
+test "with no style at all there is nothing to download" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    assert !t.render_html().contains("disabled")
+    t.send(.Look(.SetStrength(0.0)))
+    assert t.render_html().contains("disabled")
+}
+
+test "another photo gets its own copy, unless the grade was adjusted by hand" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    t.send(.Look(.SetStrength(0.5)))
+    let was = t.state().look.grade.clone()
+    // It is dark all over, so it needs something else to look like the sample.
+    let other = two_tones([20u8, 20u8, 20u8], [60u8, 60u8, 60u8])?
+    t.send(.PhotoRead(.Ok([file(other.clone())])))
+    let adapted = t.state().look.grade.clone()
+    assert adapted != was && adapted.strength == 0.5
+    t.send(.PhotoRead(.Ok([file(gray_file()?)])))
+    assert t.state().look.grade == was
+    t.send(.Look(.SetSaturation(0.3)))
+    let mine = t.state().look.grade.clone()
+    t.send(.PhotoRead(.Ok([file(other)])))
+    assert t.state().look.grade == mine
+    // Copying again fits the photo that is open now.
+    t.send(.Look(.CopyAgain))
+    assert t.state().look.grade == bloodhue.Grade { strength: 1.0, ..adapted }
+}
+
+test "a harmony can be put on top of a copied style" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    t.send(.Look(.SetStart(.Harmony)))
+    t.send(.Look(.SetRule(.Complementary)))
+    let g = t.state().look.grade
+    assert g.rule == .Complementary && std.f64.abs(bloodhue.hue_gap(g.shadows.hue, g.highlights.hue) - 180.0) < 1.0e-6
+    assert t.render_html().contains(rule_effect(.Es, .Complementary))
+}
+
+test "each zone says what the other photo has in it" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    for (lang, blue, orange) in [(Lang.Es, "azul", "naranja"), (Lang.En, "blue", "orange")] {
+        t.send(.SetLang(lang))
+        let words = look_texts(lang)
+        t.send(.Look(.SetZone(.Shadows)))
+        assert t.render_html().contains(words.cast.replace("{color}", blue))
+        t.send(.Look(.SetZone(.Highlights)))
+        assert t.render_html().contains(words.cast.replace("{color}", orange))
+        assert !t.render_html().contains("{")
+    }
+    // A photo of the same colors already has them.
+    t.send(.SetLang(.Es))
+    t.send(.PhotoRead(.Ok([file(cinema_file()?)])))
+    let words = look_texts(.Es)
+    assert t.render_html().contains(words.cast_same.replace("{color}", "naranja")) && t.render_html().contains(words.copied_alike)
+    // A photo without highlights has nothing to give to them.
+    t.send(.Look(.StyleChosen))
+    t.send(style_file(two_tones([10u8, 20u8, 40u8], [12u8, 24u8, 48u8])?))
+    assert t.render_html().contains(words.zone_missing.replace("{zone}", "luces"))
+}
+
+test "a photo in black and white takes the color away, and the text says so" {
+    let t = open_copying()?
+    // Two colors with the same light, so neither of them is just the tone of a zone.
+    t.send(.PhotoRead(.Ok([file(two_tones([170u8, 100u8, 50u8], [50u8, 115u8, 170u8])?)])))
+    t.send(.Look(.SetZone(.Midtones)))
+    t.send(.Look(.OpenStyle(4)))
+    assert t.state().look.grade.saturation == -1.0
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        assert t.render_html().contains(look_texts(lang).gray) && t.render_html().contains(look_texts(lang).cast_none)
+    }
+}
+
+test "the line under the title names what changes" {
+    let k = new_look()
+    let t = look_texts(.Es)
+    for (saturation, line) in [(-1.0f64, t.gray.clone()), (-0.3f64, t.muted.clone()), (0.0f64, t.only_light.clone()), (0.4f64, t.vivid.clone())] {
+        k.grade.saturation = saturation
+        assert look_summary(k, .Es, t) == line
+    }
+    k.grade.saturation = -1.0
+    k.grade.shadows = bloodhue.Tint { hue: 30.0, amount: 0.4, light: 0.0 }
+    assert look_summary(k, .Es, t) == "Blanco y negro, con naranja solo en las sombras."
+}
+
+test "a file that is not a photo is explained, and the grade stays" {
+    let t = open_copying()?
+    t.send(.Look(.OpenStyle(0)))
+    let was = t.state().look.grade.clone()
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        t.send(.Look(.StyleChosen))
+        t.send(style_file([1, 2, 3]))
+        assert t.render_html().contains(texts(lang).err_unsupported.replace("'", "&#39;")) && t.render_html().contains("source__input")
+        assert t.state().look.grade == was && t.state().shot is .Ready(_)
+    }
+    // Closing the window of the browser without choosing anything.
+    t.send(.Look(.StyleChosen))
+    t.send(.StyleRead(.Ok([])))
+    assert t.state().look.source == .Empty
+}
+
+test "a HEIC photo can also give its style" {
+    let t = open_copying()?
+    let shot = t.state().shot.clone()
+    t.send(.Look(.StyleChosen))
+    t.send(style_file(heic_start()))
+    assert t.state().look.source is .Reading
+    t.send(.PhotoDecoded)
+    t.send(style_file(decoded(0, 13)))
+    assert t.state().look.source is .Ready(_) && t.state().shot == shot
+}
+
+test "what is opened later wins over a photo that is still being read" {
+    let t = open_copying()?
+    t.send(.Look(.StyleChosen))
+    t.send(.Look(.OpenStyle(0)))
+    let was = t.state().look.grade.clone()
+    t.send(style_file(gray_file()?))
+    assert t.state().look.grade == was
+    // Opening another photo to work with leaves the style unread.
+    t.send(.Look(.StyleChosen))
+    t.send(.PhotoChosen)
+    assert t.state().look.source == .Empty
+    t.send(.PhotoDecoded)
+    t.send(.PhotoRead(.Ok([file(gray_file()?)])))
+    assert t.state().look.source == .Empty && t.state().shot is .Ready(_)
+}
+
+test "without samples in the page, a style can still be copied from a photo of one's own" {
+    let t = open_grading()?
+    t.send(.Look(.SetStart(.Style)))
+    assert !t.render_html().contains("class=\"styles\"") && t.render_html().contains("source__input")
+    t.send(.Look(.OpenStyle(0)))
+    assert t.state().look.source == .Empty
+}

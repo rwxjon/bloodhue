@@ -23,7 +23,7 @@ There are six screens. Wheel, Photo, Grading and Legibility work on the same pal
 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It opens JPG, HEIC (iPhone), PNG, WebP, GIF, BMP and TIFF, and the preview inside RAW files. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights. Without a photo at hand there are five samples, one for each harmony the app can recognize; they travel inside the page and work offline.
 
-<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, starting from the harmony the photo already follows, and explains what each change does. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo, and as an `.xmp` profile for Lightroom and Camera Raw.
+<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, and explains what each change does. It starts from a harmony or from the style of another photo: choose one you like, or one of the five samples, and its light and color go to yours, to adjust from there. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo, and as an `.xmp` profile for Lightroom and Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
 
@@ -73,6 +73,17 @@ RAW files are not developed. The app opens the largest JPG preview that the came
 The LUT takes sRGB values, with their gamma, and returns sRGB. It is not meant for LOG footage or RAW files that have not been developed. The tests read the exported file with an independent reader, and it matches the preview to within one level out of 255. Programs with tetrahedral interpolation, such as DaVinci Resolve, can differ by a few levels.
 
 Lightroom and Camera Raw do not open `.cube` files, so for them the app writes a color profile (`core/profile.blood`). It holds the same look in a table of 32 points per side, the most a profile takes, and cuts to sRGB the colors outside it. The tests decode the file and compare it with the exact formula. It has not been tested in Lightroom itself yet.
+
+### Copying the style of a photo
+
+The style of a photo becomes a grade: three tints, their light and the saturation, the same things the wheel and the sliders change (`core/style.blood`).
+
+1. In each zone it looks for the hue that rules, by area and vividness, in Oklab. It is never an average, because the average of a blue sky and an orange sun is a purple that is not in the photo.
+2. It compares both photos and adds only what yours lacks. A sunset does not get twice as orange, and copying a photo to itself changes nothing.
+3. It compares how light equal parts of both photos are (the darkest tenth of one with the darkest tenth of the other, and so on) and carries part of the difference.
+4. It brings the saturation closer, within limits. If the other photo is in black and white, yours becomes so, with its tone if it has one.
+
+The usual methods, which match averages or whole histograms, were tried first on real photos. They wash skin and whites with a single hue. A grade can't do that, but it has its own limits: it depends on how light a color is and not on where it is or what it belongs to. It does not turn a blue sky orange or day into night, and between photos with little in common the likeness is one of mood. A photo with a single vivid color gives it to everything.
 
 ## Known limits
 
@@ -138,7 +149,7 @@ Every change on `main` is checked, tested and published to GitHub Pages by [`pag
 The text of these licenses is also inside the built page.
 
 - [Jost](https://github.com/indestructible-type/Jost) typeface, OFL 1.1 license (`site/assets/jost-OFL.txt`).
-- Sample photos by Sagar Ladani, Brandon Zhang, Raúl Castro Acuña and Milan Ivanović, from the WordPress Photo Directory, CC0 ([links](site/assets/photos/CREDITS.md)).
+- Sample photos by Sagar Ladani, Brandon Zhang, Raúl Castro Acuña, Milan Ivanović, Umesh Balayar, shirishpoudel07, Samuel Brooke and annezazu, from the WordPress Photo Directory, CC0 ([links](site/assets/photos/CREDITS.md)).
 - Blood and blood-web, MIT license (`site/assets/vendor/blood-web-LICENSE.txt`). The built page contains parts of their libraries, and with them the code listed in `blood-THIRD-PARTY-NOTICES.md`.
 - [heic-rs](https://crates.io/crates/heic-rs), MIT license, and the Rust standard library, inside `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC uses HEVC, a patented standard, and these licenses do not cover its patents.
 - `blood-canvas2d.min.js` and `blood-gpu.min.js` are the only pieces of blood-web copied by hand, because its `web.runtime` package does not include them. When updating blood-web, copy them from the same commit.

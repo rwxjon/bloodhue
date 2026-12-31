@@ -9,6 +9,37 @@ pub struct LookTexts {
     /// `{name}` is the harmony of the photo.
     pub start_own: str
     pub start_gray: str
+    pub start_label: str
+    pub by_rule: str
+    pub tip_by_rule: str
+    pub by_style: str
+    pub tip_by_style: str
+    pub style_title: str
+    pub style_line: str
+    pub style_note: str
+    /// What copying a style does and what it cannot do.
+    pub style_how: str
+    pub styles_label: str
+    pub choose_style: str
+    pub copied_title: str
+    /// When both photos were already alike.
+    pub copied_alike: str
+    pub copy_again: str
+    pub strength: str
+    pub tip_strength: str
+    pub tip_saturation: str
+    /// What the other photo has in the active zone. `{color}` is a color name.
+    pub cast: str
+    /// The same, when the open photo already has that color.
+    pub cast_same: str
+    pub cast_none: str
+    /// `{zone}` is the active zone.
+    pub zone_missing: str
+    pub gray: str
+    /// `{tints}` is one of the sentences about colors.
+    pub gray_toned: str
+    pub vivid: str
+    pub muted: str
     pub rules_label: str
     /// `{shadows}` and `{highlights}` are color names.
     pub both: str
@@ -65,6 +96,9 @@ pub struct ZoneTexts {
     /// Without the article.
     pub bare: str
     pub about: str
+    /// How the zone of another photo compares with this one. They follow what its color is like.
+    pub darker: str
+    pub lighter: str
 }
 
 pub fn look_texts(l: Lang) -> LookTexts { match l { .Es => es_look(), .En => en_look() } }
@@ -75,28 +109,40 @@ pub fn zone_texts(l: Lang, z: bloodhue.Zone) -> ZoneTexts {
             .Shadows => ZoneTexts {
                 initial: "S", name: "Sombras", within: "las sombras", bare: "sombras",
                 about: "Lo más oscuro. Un tono frío suele dar distancia y uno cálido, un aire antiguo.",
+                darker: " y son más oscuras que las tuyas",
+                lighter: " y son más claras que las tuyas",
             },
             .Midtones => ZoneTexts {
                 initial: "M", name: "Medios", within: "los medios", bare: "medios",
                 about: "Casi todo el detalle, y a menudo la piel. Suele bastar con muy poco.",
+                darker: " y son más oscuros que los tuyos",
+                lighter: " y son más claros que los tuyos",
             },
             .Highlights => ZoneTexts {
                 initial: "L", name: "Luces", within: "las luces", bare: "luces",
                 about: "El cielo, los brillos y lo que recibe la luz. Un tono cálido recuerda al sol bajo.",
+                darker: " y son más oscuras que las tuyas",
+                lighter: " y son más claras que las tuyas",
             },
         },
         .En => match z {
             .Shadows => ZoneTexts {
                 initial: "S", name: "Shadows", within: "the shadows", bare: "shadows",
                 about: "The darkest parts. A cool hue tends to add distance, and a warm one an old-time feel.",
+                darker: " and are darker than yours",
+                lighter: " and are lighter than yours",
             },
             .Midtones => ZoneTexts {
                 initial: "M", name: "Midtones", within: "the midtones", bare: "midtones",
                 about: "Most of the detail, and often the skin. A little is usually enough.",
+                darker: " and are darker than yours",
+                lighter: " and are lighter than yours",
             },
             .Highlights => ZoneTexts {
                 initial: "H", name: "Highlights", within: "the highlights", bare: "highlights",
                 about: "The sky, the reflections and whatever the light hits. A warm hue recalls a low sun.",
+                darker: " and are darker than yours",
+                lighter: " and are lighter than yours",
             },
         },
     }
@@ -132,6 +178,31 @@ priv fn es_look() -> LookTexts {
         start: "Da un color a las sombras y otro a las luces. Empieza por una armonía.",
         start_own: "Da un color a las sombras y otro a las luces. Tu foto se acerca a la armonía {name}: refuérzala o prueba otra.",
         start_gray: "Tu foto casi no tiene color, así que admite cualquiera. Empieza por una armonía.",
+        start_label: "Punto de partida",
+        by_rule: "Armonía",
+        tip_by_rule: "Empezar por una relación entre tonos",
+        by_style: "Copiar estilo",
+        tip_by_style: "Empezar por la luz y el color de otra foto",
+        style_title: "Copiar un estilo",
+        style_line: "Lleva a tu foto la luz y el color de otra.",
+        style_note: "Una foto que te guste por su ambiente. No sale de tu navegador.",
+        style_how: "Mide qué color manda en las sombras, los medios y las luces de otra foto, cuánta luz tienen y lo vivo que es todo, y acerca la tuya. No cambia lo que hay en la foto: un día claro no se convierte en noche.",
+        styles_label: "Estilos de ejemplo",
+        choose_style: "Elegir foto de estilo",
+        copied_title: "Estilo copiado",
+        copied_alike: "Las dos fotos ya se parecen: no hay casi nada que llevar.",
+        copy_again: "Volver a copiar el estilo de esta foto, sin tus retoques",
+        strength: "Estilo",
+        tip_strength: "Cuánto se copia. Con un 0 %, tu foto se queda como estaba",
+        tip_saturation: "Aviva o apaga los colores de tu foto. En el mínimo queda en blanco y negro",
+        cast: "En la otra foto tiran a {color}",
+        cast_same: "En la otra foto tiran a {color}, como en la tuya",
+        cast_none: "En la otra foto apenas tienen color",
+        zone_missing: "La otra foto casi no tiene {zone}: aquí va el color que más manda en ella.",
+        gray: "Tu foto, en blanco y negro.",
+        gray_toned: "Blanco y negro, con {tints}",
+        vivid: "Los colores de tu foto, más vivos.",
+        muted: "Los colores de tu foto, más apagados.",
         rules_label: "Armonía entre sombras, medios y luces",
         both: "{shadows} en las sombras y {highlights} en las luces.",
         all_zones: "{color} en las sombras y en las luces.",
@@ -183,6 +254,31 @@ priv fn en_look() -> LookTexts {
         start: "Give the shadows one color and the highlights another. Start with a harmony.",
         start_own: "Give the shadows one color and the highlights another. Your photo is close to the {name} harmony: reinforce it or try another.",
         start_gray: "Your photo has almost no color, so any will do. Start with a harmony.",
+        start_label: "Starting point",
+        by_rule: "Harmony",
+        tip_by_rule: "Start from a relation between hues",
+        by_style: "Copy a style",
+        tip_by_style: "Start from the light and color of another photo",
+        style_title: "Copy a style",
+        style_line: "Give your photo the light and color of another.",
+        style_note: "A photo whose mood you like. It does not leave your browser.",
+        style_how: "It measures which color rules in the shadows, midtones and highlights of another photo, how light they are and how vivid it all is, and brings yours closer. It does not change what is in the photo: a bright day does not turn into night.",
+        styles_label: "Sample styles",
+        choose_style: "Choose a style photo",
+        copied_title: "Copied style",
+        copied_alike: "Both photos are already alike: there is hardly anything to copy.",
+        copy_again: "Copy the style of this photo again, without your changes",
+        strength: "Style",
+        tip_strength: "How much is copied. At 0%, your photo stays as it was",
+        tip_saturation: "Makes the colors of your photo more vivid or more muted. At the lowest, it is black and white",
+        cast: "In the other photo they lean towards {color}",
+        cast_same: "In the other photo they lean towards {color}, as in yours",
+        cast_none: "In the other photo they have almost no color",
+        zone_missing: "The other photo has almost no {zone}: this is the color that rules in it.",
+        gray: "Your photo, in black and white.",
+        gray_toned: "Black and white, with {tints}",
+        vivid: "The colors of your photo, more vivid.",
+        muted: "The colors of your photo, more muted.",
         rules_label: "Harmony between shadows, midtones and highlights",
         both: "{shadows} in the shadows and {highlights} in the highlights.",
         all_zones: "{color} in the shadows and the highlights.",

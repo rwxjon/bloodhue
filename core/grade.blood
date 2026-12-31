@@ -243,27 +243,3 @@ priv fn Filter.tint(f: Filter, c: Linear) -> Linear {
     let even = out.scale(lit.luminance() / out.luminance())
     even.scale(1.0 / std.f64.max(1.0, even.max()))
 }
-
-// Enough points to know the zones of a photo to within about one percent.
-priv const SHARE_POINTS: u64 = 20_000
-
-/// Which part of the photo belongs to each zone, in the order of `ZONES`. The three add up to 1, or to 0 if
-/// there is nothing to see.
-pub fn Photo.zone_shares(p: Photo) -> [f64; 3] {
-    let count = p.rgba.len() / 4
-    let step = count / SHARE_POINTS + 1
-    let sums: [f64; 3] = [0.0, 0.0, 0.0]
-    let total = 0.0f64
-    let i = 0u64
-    while i < count {
-        let at = i * 4
-        i += step
-        if p.rgba[at + 3] == 0 { continue }
-        let c = Rgb8 { r: p.rgba[at], g: p.rgba[at + 1], b: p.rgba[at + 2] }.to_linear()
-        let w = weights(std.f64.cbrt(c.luminance()))
-        for k in 0u64..3u64 { sums[k] += w[k] }
-        total += 1.0
-    }
-    if total > 0.0 { for k in 0u64..3u64 { sums[k] = sums[k] / total } }
-    sums
-}

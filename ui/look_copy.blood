@@ -1,0 +1,162 @@
+/// Copying the style of a photo, on the Grading screen.
+///
+/// The copy is a grade like any other (`Style.carry`, in the core): it leaves the marks and the sliders where
+/// the other photo would have them, and from there on they are adjusted as usual.
+namespace bloodhue.ui
+
+/// What a grade starts from.
+@derive(Copy, Eq, Show)
+pub enum Start { Harmony, Style }
+
+/// The photo to copy from.
+@derive(Eq, Show)
+pub enum Source {
+    Empty
+    Reading
+    Failed(PhotoFault)
+    Ready(Reference)
+}
+
+@derive(Eq, Show)
+pub struct Reference {
+    pub photo: bloodhue.Photo
+    pub style: bloodhue.Style
+    /// Its place in `style_examples()`. None if the photo is one's own.
+    pub example: Option<u64>
+}
+
+pub const STYLE_KEY: str = "style"
+priv const STYLE_FIELD: str = ".source__input"
+priv const STYLE_CANVAS: str = ".source__canvas"
+
+/// Paints the small copy of the photo the style comes from.
+priv fn paint_source(s: State, mut c: web.Cmds<Msg>) {
+    if !(s.screen is .Grade && s.look.start is .Style) { return }
+    if s.look.source is .Ready(r) { paint_photo(r.photo, STYLE_CANVAS, mut c) }
+}
+
+/// Takes the style of a photo to the open one.
+priv fn copy_style(mut s: State, move photo: bloodhue.Photo, example: Option<u64>, mut c: web.Cmds<Msg>) {
+    let style = photo.style()
+    s.look.copied = match s.look.own { .Some(own) => style.carry(own), .None => bloodhue.Grade {} }
+    s.look.grade = s.look.copied.clone()
+    s.look.map = false
+    s.look.source = .Ready(Reference { photo: move photo, style: move style, example })
+    paint_source(s, mut c)
+}
+
+/// Fits the copied style to the photo that was just opened. A grade adjusted by hand stays as it is.
+priv fn adapt_copy(mut k: Look, move own: bloodhue.Style) {
+    if k.source is .Ready(r) {
+        let copied = r.style.carry(own)
+        let strength = k.grade.strength
+        // The strength says how much of the style is wanted, whatever the photo is.
+        if (bloodhue.Grade { strength: 1.0, ..k.grade }) == k.copied { k.grade = bloodhue.Grade { strength, ..copied } }
+        k.copied = move copied
+    }
+    k.own = .Some(move own)
+}
+
+priv fn read_style(mut s: State, move r: Result<Vec<web.FileData>, web.FileError>, mut c: web.Cmds<Msg>) {
+    // Another photo was opened in the meantime.
+    if !(s.look.source is .Reading) { c.skip_draw(); return }
+    match move r {
+        .Err(e) => { s.look.source = .Failed(file_fault(e)) },
+        .Ok(files) => {
+            if files.is_empty() { s.look.source = .Empty; return }
+            if bloodhue.is_heic(files[0].bytes) { decode_heic(mut c); return }
+            match open_file(files[0].bytes) {
+                .Ok(photo) => { copy_style(mut s, move photo, .None, mut c); repaint(mut s.look, mut c) },
+                .Err(e) => { s.look.source = .Failed(e) },
+            }
+        },
+    }
+}
+
+// The view
+
+// Less than this is not worth a word.
+priv const FAINT_CAST: f64 = 0.05
+priv const FAINT_LIGHT: f64 = 0.05
+
+/// What the other photo has in the active zone, next to the same zone of the open one.
+pub fn style_about(k: Look, r: Reference, l: Lang, t: LookTexts, z: ZoneTexts) -> str {
+    let at = zone_place(k.zone)
+    if r.style.shares[at] < FAINT_SHARE { return t.zone_missing.replace("{zone}", z.bare) }
+    let cast = r.style.casts[at]
+    let given = k.copied.tint(k.zone)
+    let color = if cast.amount < FAINT_CAST { t.cast_none.clone() }
+        else { (if given.amount == 0.0 { t.cast_same } else { t.cast }).replace("{color}", hue_name(l, cast.hue)) }
+    let light = if given.light > FAINT_LIGHT { z.lighter.clone() } else if given.light < -FAINT_LIGHT { z.darker.clone() } else { "" }
+    "$color$light."
+}
+
+/// The title of the panel and the line under it.
+priv fn style_title(k: Look, l: Lang, t: LookTexts) -> (str, str) {
+    if !(k.source is .Ready(_)) { return (t.style_title.clone(), t.style_line.clone()) }
+    let alike = k.copied.is_neutral() && k.grade == k.copied
+    (t.copied_title.clone(), if alike { t.copied_alike.clone() } else { look_summary(k, l, t) })
+}
+
+/// The samples to copy from, where the other start has its harmonies.
+priv fn draw_styles(s: State, t: Texts, u: LookTexts, mut v: web.View<Msg>) {
+    if s.styles.is_empty() { return }
+    let now: Option<u64> = match s.look.source { .Ready(r) => r.example, _ => .None }
+    v.div(key: "styles", class: "styles", role: "group", label: u.styles_label) { v =>
+        let all = style_examples()
+        for i in 0u64..all.len() {
+            let e = all[i]
+            let label = "${subject_name(s.lang, e.subject)}. ${t.photo_by} ${e.author}"
+            v.el("button", key: e.file, class: "example", label: label) { v =>
+                v.attr("type", "button")
+                if now == .Some(i) { v.aria(.Current("true")) } else { v.attr("data-tip", label) }
+                v.on_click(.Look(.OpenStyle(i)))
+                v.span(class: "example__photo") { v => v.class("example__photo--${e.file}") }
+            }
+        }
+    }
+}
+
+/// The photo to copy from, and how much of it to take.
+priv fn draw_source(s: State, t: Texts, u: LookTexts, mut v: web.View<Msg>) {
+    let ready = s.look.source is .Ready(_)
+    v.div(key: "source", class: if ready { "source source--ready" } else { "source" }) { v =>
+        // Always the first one: if the field moved, the browser would lose the file.
+        v.label(key: "pick", class: "source__pick") { v =>
+            let key = "file${s.look.field}"
+            v.el("input", key: key, class: "source__input") { v =>
+                v.attr("type", "file"); v.attr("accept", PHOTO_FILES)
+                v.on(web.CHANGE) { _ => .Some(.Look(.StyleChosen)) }
+            }
+            v.span(class: "action") { v => v.text(u.choose_style) }
+        }
+        match s.look.source {
+            .Ready(r) => {
+                v.el("button", key: "photo", class: "source__photo", label: u.copy_again) { v =>
+                    v.attr("type", "button")
+                    v.attr("data-tip", u.copy_again)
+                    v.on_click(.Look(.CopyAgain))
+                    v.el("canvas", key: "canvas", class: "source__canvas") { _ => }
+                }
+                if r.example is .Some(i) { let e = style_examples()[i]; draw_credit(e.author, e.source, t, mut v) }
+                draw_source_ranges(s, t, u, mut v)
+            },
+            .Failed(e) => draw_photo_fault(e, t, mut v),
+            .Reading => v.p(key: "reading", class: "quiet", role: "status") { v => v.text(t.reading) },
+            .Empty => v.p(key: "note", class: "quiet") { v => v.text(u.style_note) },
+        }
+    }
+}
+
+priv fn draw_source_ranges(s: State, t: Texts, u: LookTexts, mut v: web.View<Msg>) {
+    let g = s.look.grade
+    v.div(key: "ranges", class: "ranges") { v =>
+        draw_range(Range {
+            key: "look-strength", tip: u.tip_strength.clone(), label: u.strength.clone(), value: g.strength * 100.0, shown: percent(s.lang, g.strength),
+        }, mut v) { x => .Look(.SetStrength(x / 100.0)) }
+        draw_range(Range {
+            key: "look-saturation", tip: u.tip_saturation.clone(), label: t.saturation.clone(), value: (g.saturation + 1.0) * 100.0, max: 200,
+            shown: signed(s.lang, g.saturation),
+        }, mut v) { x => .Look(.SetSaturation(x / 100.0 - 1.0)) }
+    }
+}

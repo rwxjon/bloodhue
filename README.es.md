@@ -23,7 +23,7 @@ Hay seis pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma pal
 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. Abre JPG, HEIC (iPhone), PNG, WebP, GIF, BMP y TIFF, y la vista previa que llevan dentro los RAW. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. Si no hay una foto a mano, trae cinco de ejemplo, una por cada armonía que reconoce; van dentro de la página y funcionan sin conexión. La foto se procesa en el navegador y no se envía a ningún sitio.
 
-<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, a partir de la armonía que la foto ya sigue, y explica qué hace cada cambio. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo, y como un perfil `.xmp` para Lightroom y Camera Raw.
+<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, y explica qué hace cada cambio. Se empieza por una armonía o por el estilo de otra foto: eliges una que te guste, o una de las cinco de ejemplo, y su luz y su color pasan a la tuya, para ajustarlos desde ahí. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo, y como un perfil `.xmp` para Lightroom y Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
@@ -79,6 +79,17 @@ Los RAW no se revelan. La app abre la vista previa JPG más grande que la cámar
 La LUT espera valores sRGB, con su gamma, y devuelve sRGB. No está pensada para vídeo LOG ni para RAW sin revelar. Los tests leen el archivo exportado con un lector independiente y coincide con la vista previa con un nivel de diferencia, sobre 255, como máximo. Los programas con interpolación tetraédrica, como DaVinci Resolve, pueden variar unos pocos niveles.
 
 Lightroom y Camera Raw no abren archivos `.cube`, así que para ellos la app escribe un perfil de color (`core/profile.blood`). Guarda el mismo ambiente en una tabla de 32 puntos por lado, el máximo que admite un perfil, y recorta a sRGB los colores que queden fuera. Los tests decodifican el archivo y lo comparan con la fórmula exacta. Todavía no se ha probado en Lightroom.
+
+### Copiar el estilo de una foto
+
+El estilo de una foto se convierte en un grading: tres tintes, su luz y la saturación, lo mismo que cambian la rueda y los controles (`core/style.blood`).
+
+1. En cada zona busca el matiz que manda, por superficie y viveza, en Oklab. Nunca es una media, porque la de un cielo azul y un sol naranja es un morado que no está en la foto.
+2. Compara las dos fotos y añade solo lo que a la tuya le falta. Un atardecer no se vuelve el doble de naranja, y copiar una foto sobre sí misma no cambia nada.
+3. Compara lo claras que son partes iguales de las dos fotos (la décima parte más oscura de una con la de la otra, y así hasta la más clara) y lleva una parte de la diferencia.
+4. Acerca la saturación, con límites. Si la otra foto está en blanco y negro, la tuya también queda así, con su tono si lo tiene.
+
+Los métodos habituales, que igualan medias o histogramas enteros, se probaron antes con fotos reales y cubren la piel y los blancos con un solo tono. Un grading no puede hacer eso, pero tiene sus propios límites: depende de lo claro que es un color, no de dónde está ni de qué es. No vuelve naranja un cielo azul ni convierte el día en noche, y entre fotos con poco en común el parecido es de ambiente. Una foto con un solo color muy vivo se lo da a todo.
 
 ## Límites conocidos
 
@@ -142,7 +153,7 @@ Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [
 Los textos de estas licencias van también dentro de la página compilada.
 
 - Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
-- Fotos de ejemplo de Sagar Ladani, Brandon Zhang, Raúl Castro Acuña y Milan Ivanović, del WordPress Photo Directory, licencia CC0 ([enlaces](site/assets/photos/CREDITS.md)).
+- Fotos de ejemplo de Sagar Ladani, Brandon Zhang, Raúl Castro Acuña, Milan Ivanović, Umesh Balayar, shirishpoudel07, Samuel Brooke y annezazu, del WordPress Photo Directory, licencia CC0 ([enlaces](site/assets/photos/CREDITS.md)).
 - Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
 - [heic-rs](https://crates.io/crates/heic-rs), licencia MIT, y la biblioteca estándar de Rust, dentro de `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC usa HEVC, un estándar con patentes, y estas licencias no las cubren.
 - `blood-canvas2d.min.js` y `blood-gpu.min.js` son las únicas piezas de blood-web copiadas a mano, porque su paquete `web.runtime` no las incluye. Al actualizar blood-web hay que copiarlas del mismo commit.

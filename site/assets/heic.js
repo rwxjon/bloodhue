@@ -41,7 +41,8 @@ const answer = async (file) => {
   field.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
-const isPicker = (element) => element.matches?.(".pick__input");
+// The fields for the photo to work with and for the one to copy a style from.
+const isPicker = (element) => element.matches?.(".pick__input, .source__input");
 
 addEventListener("change", ({ target }) => { if (isPicker(target)) chosen = target.files[0]; }, true);
 

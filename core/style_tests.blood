@@ -31,13 +31,10 @@ priv fn cinema() -> Grade {
 test "a photo has nothing to give to itself" {
     for p in [varied(), graded(varied(), cinema()), plain(Rgb8 { r: 200, g: 120, b: 40 })] {
         let g = p.style().carry(p.style())
-        for z in ZONES {
-            assert near(g.tint(z).amount, 0.0, 1.0e-9)
-            assert near(g.tint(z).light, 0.0, 0.02)
-        }
-        assert near(g.strength, 1.0, 0.0)
+        for z in ZONES { assert g.tint(z).amount == 0.0 && g.tint(z).light == 0.0 }
+        assert g.strength == 1.0
     }
-    assert near(varied().style().carry(varied().style()).saturation, 0.0, 1.0e-9)
+    assert varied().style().carry(varied().style()).is_neutral()
 }
 
 test "it finds the tints of a graded photo and carries them to the original" {
@@ -102,6 +99,11 @@ test "a black and white photo takes the color away, and a toned one gives its to
     assert toned.is_gray()
     let t = toned.carry(varied().style())
     assert t.saturation == -1.0 && hue_gap(t.midtones.hue, 35.0) < 10.0 && t.midtones.amount > 0.2
+    // Between two toned photos there is nothing to take away.
+    assert toned.carry(toned).is_neutral()
+    // Nor between two equal photos whose few colors are close to being one.
+    let few = graded(varied(), Grade { saturation: -0.75, ..Grade {} }).style()
+    assert few.variety > 0.05 && few.variety < 0.1 && few.carry(few).is_neutral()
     // Colors of its own are not a tone.
     assert !varied().style().is_gray() && !graded(varied(), cinema()).style().is_gray()
 }
