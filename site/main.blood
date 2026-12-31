@@ -41,6 +41,8 @@ pub struct Assets {
     pub licenses: str
 }
 
+priv const ICON_LINK: str = "<link rel=\"icon\">"
+
 pub fn render(a: Assets) -> str fails { std.NotFound } {
     let t = bloodhue.ui.texts(.Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
@@ -56,16 +58,20 @@ pub fn render(a: Assets) -> str fails { std.NotFound } {
         theme_color: "#f7f7f7",
         more: [
             web.Head.Tag { kind: "meta", attrs: [("name", "author"), ("content", "rwxjon")], body: "" },
-            web.Head.Tag.link("icon", data_url("image/svg+xml", a.icon)),
+            web.Head.Tag { kind: "link", attrs: [("rel", "icon")], body: "" },
             web.Head.Tag { kind: "script", attrs: [("type", "text/plain")], body: a.licenses.clone() },
             web.Head.Tag { kind: "style", attrs: [], body: move css },
             web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
             web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
         ],
     }
-    web.page(head) { v =>
+    let html = web.page(head) { v =>
         v.mount(bloodhue.ui.app(), src: data_url("application/wasm", a.wasm))
     }
+    // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
+    if !html.contains(ICON_LINK) { fail std.NotFound {} }
+    let icon = data_url("image/svg+xml", a.icon)
+    html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">")
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
