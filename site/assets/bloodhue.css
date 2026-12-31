@@ -2,6 +2,8 @@
   font-family: "Jost";
   src: url("jost.woff2") format("woff2");
   font-weight: 100 900;
+  /* All but the loose accent. This copy of the font has no ć, and browsers would build a broken one. */
+  unicode-range: U+0-300, U+302-10FFFF;
   font-display: block;
 }
 
@@ -128,11 +130,15 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   overflow: auto;
 }
 .pop:popover-open { display: grid; gap: 1.25rem; }
+/* Wider than the rest, so that all of it fits without scrolling on a laptop. */
+#about { width: min(27rem, 100vw - 2 * var(--side)); }
 .pop__title { margin-bottom: .25rem; color: var(--soft); }
 .about { display: grid; gap: .6rem; }
 .about h2 { margin-top: .75rem; }
 #help .about { display: none; }
-.about__links { display: flex; gap: 1.25rem; }
+.about .more > :not(summary) { margin-top: .6rem; }
+.about__links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+#about .about__links span { margin-left: auto; }
 .about a { color: inherit; text-underline-offset: .2em; }
 .about a:hover { text-decoration-thickness: 2px; }
 .guide-list { margin: 0; }
@@ -298,10 +304,10 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .verdict p { min-height: 3lh; }
 .verdict .action { margin-top: .25rem; }
 .gradient { border-top: 1px solid var(--line); padding-top: 1rem; }
-.gradient summary { display: grid; grid-template-columns: 1fr auto; gap: .5rem; cursor: pointer; list-style: none; }
-.gradient summary::-webkit-details-marker { display: none; }
-.gradient summary::after { content: "+" / ""; grid-area: 1 / 2; font-size: 1.375rem; line-height: 1; color: var(--soft); }
-.gradient[open] summary::after { content: "−" / ""; }
+.more summary { display: grid; grid-template-columns: 1fr auto; gap: .5rem; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: "+" / ""; grid-area: 1 / 2; font-size: 1.375rem; line-height: 1; color: var(--soft); }
+.more[open] summary::after { content: "−" / ""; }
 .gradient__band { grid-column: 1 / -1; height: 1.5rem; }
 .gradient[open] { display: grid; }
 .gradient > :not(summary) { margin-top: .75rem; }

@@ -1,7 +1,9 @@
 /// Genera la web en un único archivo HTML: WebAssembly, runtime, estilos y fuente van dentro, así
 /// que se abre con doble clic, sin servidor y sin conexión.
 ///
-/// Uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <salida.html>
+/// Uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <carpeta de salida>
+///
+/// The output folder gets the single file and, in `web/`, the pages of the website.
 namespace bloodhue.site
 
 priv fn data_url(mime: str, bytes: [u8]) -> str {
@@ -57,46 +59,188 @@ priv fn thumb_styles(thumbs: [Vec<u8>]) -> str {
 
 priv const ICON_LINK: str = "<link rel=\"icon\">"
 
-pub fn render(a: Assets) -> str fails { std.NotFound } {
-    let t = bloodhue.ui.texts(.Es)
+pub const SITE_URL: str = "https://bloodhue.com/"
+/// The single file that opens with a double click.
+pub const STANDALONE: str = "Bloodhue.html"
+
+/// One of the HTML files that this program writes.
+pub struct Page {
+    /// Path inside the output folder.
+    pub file: str
+    /// The address that search engines and link previews show for it.
+    pub url: str
+    pub title: str
+    pub description: str
+    /// The language it always opens in, unless the visitor chose another one before.
+    pub lang: Option<bloodhue.ui.Lang>
+}
+
+/// Pages of the website can use other files next to them. The single file has to carry everything.
+pub fn Page.hosted(p: Page) -> bool { p.file != STANDALONE }
+
+/// The app picks its language in the browser, so this text has to work for both.
+priv fn home(file: str) -> Page {
+    Page {
+        file: file.clone(),
+        url: SITE_URL,
+        title: "Bloodhue: teoría del color · color theory",
+        description: "Aprende con una rueda y con tus fotos. Learn with a wheel and your own photos.",
+        lang: .None,
+    }
+}
+
+/// The same app at an address of its own for each language, so that search engines can list both.
+priv fn in_language(lang: bloodhue.ui.Lang) -> Page {
+    let t = bloodhue.ui.texts(lang)
+    Page {
+        file: "web/${t.html_lang}/index.html",
+        url: "$SITE_URL${t.html_lang}/",
+        title: t.page_title,
+        description: t.page_description,
+        lang: .Some(lang),
+    }
+}
+
+pub fn pages() -> Vec<Page> {
+    [home(STANDALONE), home("web/index.html"), in_language(.Es), in_language(.En)]
+}
+
+/// What the head of a page says only on the website, where there are other files to link to.
+priv fn website_tags() -> Vec<web.Head.Tag> {
+    let out = [
+        // Google shows this one in its results. It does not read SVG icons.
+        web.Head.Tag.link("icon", "/icon-96.png").attr("type", "image/png").attr("sizes", "96x96"),
+    ]
+    // Every page has to name all of them, itself included, or search engines ignore the list.
+    for page in pages() {
+        if !page.hosted() { continue }
+        let code = match page.lang { .Some(lang) => bloodhue.ui.texts(lang).html_lang, .None => "x-default" }
+        out.push(web.Head.Tag.link("alternate", page.url).attr("hreflang", code))
+    }
+    out
+}
+
+/// The addresses that search engines should visit.
+pub fn sitemap() -> str {
+    let out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    for page in pages() { if page.hosted() { out.push("  <url><loc>${page.url}</loc></url>\n") } }
+    out.push("</urlset>\n")
+    out
+}
+
+/// The page can be read long before the app has loaded, drawn on a light ground and in the language of
+/// the page. This keeps it from changing in front of the visitor: a dark ground is there from the start,
+/// and those who will see another language wait for the app. `wanted` is that language if none was chosen.
+priv fn first_paint(page: Page) -> str {
+    let wanted = if page.lang is .None { "Intl.DateTimeFormat().resolvedOptions().locale" } else { "html.lang" }
+    """
+    (() => {
+      const html = document.documentElement
+      const kept = (key) => { try { return localStorage.getItem(key) } catch { return null } }
+      if (kept("${bloodhue.ui.GROUND_KEY}") === "dark") html.dataset.ground = "dark"
+      const lang = kept("${bloodhue.ui.LANG_KEY}") ?? $wanted
+      if (lang.startsWith("es") === (html.lang === "es")) return
+      const show = () => { html.style.visibility = "" }
+      html.style.visibility = "hidden"
+      new MutationObserver(show).observe(html, { attributeFilter: ["lang"] })
+      addEventListener("load", () => setTimeout(show, 3000))
+    })()
+    """
+}
+
+/// Puts the app at the end of the page. Google reads only the first 2 MB, and before this the app alone
+/// filled them and the text never got there. It also lets people read while the app loads. The scripts
+/// that start it are modules, which always run later than this one.
+///
+/// The props go with it, because they carry the sample photos. blood-web writes them in hexadecimal, so
+/// they need no escaping.
+pub fn app_last(html: str, wasm: [u8]) -> str fails { std.NotFound } {
+    let props = html.find(PROPS_ATTR)?
+    let value = props + PROPS_ATTR.len()
+    let close = html.find_from("\"", value)?
+    let end = html.find_from("</body></html>", close)?
+    let set = "e.setAttribute(\"data-bw-props\",\"${html[value..close]}\");e.setAttribute(\"data-bw-src\",\"${data_url("application/wasm", wasm)}\")"
+    "${html[0..props]}${html[close + 1..end]}<script>{const e=document.querySelector(\"[data-bw-island]\");$set}</script>${html[end..]}"
+}
+
+priv const PROPS_ATTR: str = " data-bw-props=\""
+
+/// What messaging apps and social networks show when someone shares the link. They take the title, the
+/// description and the address from the head of the page.
+priv fn link_preview() -> web.Social {
+    web.Social {
+        card: .LargeImage,
+        site_name: "Bloodhue",
+        // They only accept a full address.
+        image: "${SITE_URL}link-preview.png",
+        image_width: 1200,
+        image_height: 630,
+        image_alt: "Bloodhue. Aprende teoría del color con tus fotos. Learn color theory with your own photos.",
+    }
+}
+
+/// Moves the metadata ahead of the styles and scripts. Link previews and search engines may read only
+/// the start of a page, and without this the start is the font.
+pub fn metadata_first(html: str) -> str fails { std.NotFound } {
+    let styles = html.find("<style>")?
+    let metadata = html.find_from("<meta name=\"description\"", styles)?
+    let end = html.find_from("</head>", metadata)?
+    "${html[0..styles]}${html[metadata..end]}${html[styles..metadata]}${html[end..]}"
+}
+
+/// Starts the service worker that lets the website open without a connection. A page opened from a file
+/// cannot have one, and does not need it.
+priv const OFFLINE_JS: str = "if (\"serviceWorker\" in navigator) navigator.serviceWorker.register(\"/sw.js\").catch(() => {})"
+
+pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
+    let t = bloodhue.ui.texts(page.lang ?? .Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
     css.push(thumb_styles(a.thumbs))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
     let canvas = a.canvas.clone()
     let boot = inline_modules(web.runtime.BOOT_PROD_JS)?
+    let more: Vec<web.Head.Tag> = if page.hosted() { website_tags() } else { [] }
+    for tag in [
+        web.Head.Tag { kind: "meta", attrs: [("name", "author"), ("content", "rwxjon")], body: "" },
+        web.Head.Tag { kind: "link", attrs: [("rel", "icon")], body: "" },
+        web.Head.Tag { kind: "script", attrs: [("type", "text/plain")], body: a.licenses.clone() },
+        web.Head.Tag { kind: "style", attrs: [], body: move css },
+        web.Head.Tag { kind: "script", attrs: [], body: first_paint(page) },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
+    ] {
+        more.push(tag.clone())
+    }
+    if page.hosted() { more.push(web.Head.Tag { kind: "script", attrs: [("type", "module")], body: OFFLINE_JS }) }
     let head = web.Head {
-        title: t.page_title,
-        description: t.page_description,
+        title: page.title,
+        description: page.description,
         lang: t.html_lang,
+        manifest: if page.hosted() { "/manifest.webmanifest" } else { "" },
+        icons: web.Icons { apple: if page.hosted() { "/apple-touch-icon.png" } else { "" } },
+        canonical: page.url,
         color_scheme: "light dark",
         theme_color: "#f7f7f7",
-        more: [
-            web.Head.Tag { kind: "meta", attrs: [("name", "author"), ("content", "rwxjon")], body: "" },
-            web.Head.Tag { kind: "link", attrs: [("rel", "icon")], body: "" },
-            web.Head.Tag { kind: "script", attrs: [("type", "text/plain")], body: a.licenses.clone() },
-            web.Head.Tag { kind: "style", attrs: [], body: move css },
-            web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
-            web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
-        ],
+        social: link_preview(),
+        more: move more,
     }
     let html = web.page(head) { v =>
-        let props = bloodhue.ui.Props { examples: a.photos.clone() }
-        v.mount(bloodhue.ui.app().with(move props), src: data_url("application/wasm", a.wasm))
+        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang, examples: a.photos.clone() }))
     }
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
     let icon = data_url("image/svg+xml", a.icon)
-    html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">")
+    app_last(metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?, a.wasm)?
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
     if args.len() != 3 {
-        std.sys.Stdio.eprintln("uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <salida.html>")
+        std.sys.Stdio.eprintln("uso: bloodhue-site <bloodhue.wasm> <carpeta de recursos> <carpeta de salida>")
         return 2
     }
-    let done = try {
+    try {
         let dir = args[1]
         let mit = std.sys.Fs.read_text("$dir/vendor/blood-web-LICENSE.txt")?
         // El WebAssembly lleva dentro parte de la biblioteca de Blood, que a su vez usa código de otros.
@@ -109,7 +253,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             photos.push(std.sys.Fs.read("$dir/photos/${e.file}.webp")?)
             thumbs.push(std.sys.Fs.read("$dir/photos/${e.file}-thumb.webp")?)
         }
-        let html = render(Assets {
+        let assets = Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
             canvas: std.sys.Fs.read_text("$dir/vendor/blood-canvas2d.min.js")?,
@@ -118,9 +262,15 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             photos: move photos,
             thumbs: move thumbs,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nJost\n\n$ofl",
-        })?
-        std.sys.write_text(args[2], html)?
-        html.len()
+        }
+        for page in pages() {
+            let html = render(assets, page)?
+            let path = "${args[2]}/${page.file}"
+            std.sys.Fs.make_dir_all(std.path.parent(path)?)?
+            std.sys.write_text(path, html)?
+            std.sys.Stdio.eprintln("$path: ${html.len() / 1024} KB")
+        }
+        std.sys.write_text("${args[2]}/web/sitemap.xml", sitemap())?
     } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("no se pudo leer o escribir: $path")
@@ -135,6 +285,5 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             return 1
         },
     }
-    std.sys.Stdio.eprintln("${args[2]}: ${done / 1024} KB")
     0
 }

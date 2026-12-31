@@ -1,7 +1,7 @@
 namespace bloodhue.site
 
-test "la página lleva todo dentro y no carga nada de fuera" {
-    let html = render(Assets {
+priv fn sample_assets() -> Assets {
+    Assets {
         wasm: [0u8, 97u8, 115u8, 109u8],
         css: "@font-face{src:url(\"jost.woff2\")}",
         canvas: "",
@@ -10,12 +10,15 @@ test "la página lleva todo dentro y no carga nada de fuera" {
         photos: [[0xabu8, 0xcdu8]],
         thumbs: [[1u8, 2u8, 3u8]],
         licenses: "MIT License, SIL OPEN FONT LICENSE",
-    })?
-    assert html.contains("data-bw-src=\"data:application/wasm;base64,AGFzbQ==\"")
+    }
+}
+
+test "la página lleva todo dentro y no carga nada de fuera" {
+    let html = render(sample_assets(), home(STANDALONE))?
+    assert html.contains("\"data-bw-src\",\"data:application/wasm;base64,AGFzbQ==\"")
     assert html.contains("data:font/woff2;base64,AQID")
     assert html.contains("<link rel=\"icon\" href=\"data:image/svg+xml;base64,PHN2Zz4=\">")
     assert html.contains(".example__photo--flamingos{background-image:url(\"data:image/webp;base64,AQID\")}")
-    assert html.contains("data-bw-props=\"") && html.contains("abcd")
     assert html.contains("lang=\"es\"")
     assert !html.contains("import(\"./")
     assert html.contains("MIT License, SIL OPEN FONT LICENSE")
@@ -41,4 +44,31 @@ test "the sample photos fill the work size, so they are neither enlarged nor res
             assert std.num.max(photo.w, photo.h) == bloodhue.PHOTO_SIDE
         }
     }
+}
+
+test "every page puts its metadata before the styles and scripts" {
+    for page in pages() {
+        let html = render(sample_assets(), page)?
+        let styles = html.find("<style>")?
+        for tag in [
+            "<title>${page.title}</title>", "<meta name=\"description\" content=\"${page.description}\">",
+            "<link rel=\"canonical\" href=\"${page.url}\">",
+        ] {
+            assert html.find(tag)? < styles
+        }
+        assert html.find("<script type=\"module\">")? > styles
+        assert html.ends_with("</body></html>")
+    }
+}
+
+test "moving the metadata keeps the rest of the page as it was" {
+    let html = "<head><title>T</title><style>a{}</style><script>b</script><meta name=\"description\" content=\"d\"></head><body>c</body>"
+    let moved = "<head><title>T</title><meta name=\"description\" content=\"d\"><style>a{}</style><script>b</script></head><body>c</body>"
+    assert metadata_first(html)? == moved
+}
+
+test "only the website links to other files" {
+    let link = "<link rel=\"icon\" href=\"/icon-96.png\" type=\"image/png\" sizes=\"96x96\">"
+    assert render(sample_assets(), home("web/index.html"))?.contains(link)
+    assert !render(sample_assets(), home(STANDALONE))?.contains("href=\"/")
 }

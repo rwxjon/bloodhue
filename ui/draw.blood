@@ -276,13 +276,15 @@ priv fn draw_link(name: str, href: str, mut v: web.View<Msg>) {
 
 /// Who took each sample photo, with a link to the page where it was published.
 priv fn draw_credits(l: Lang, t: Texts, mut v: web.View<Msg>) {
-    v.h2 { v => v.text(t.examples_label) }
-    v.p(class: "quiet") { v => v.text(t.examples_license) }
-    v.ul(class: "quiet") { v =>
-        for e in examples() {
-            v.li { v =>
-                draw_link(subject_name(l, e.subject), e.source, mut v)
-                v.text(", ${e.author}")
+    v.details(class: "more") { v =>
+        v.summary { v => v.text(t.examples_label) }
+        v.p(class: "quiet") { v => v.text(t.examples_license) }
+        v.ul(class: "quiet") { v =>
+            for e in examples() {
+                v.li { v =>
+                    draw_link(subject_name(l, e.subject), e.source, mut v)
+                    v.text(", ${e.author}")
+                }
             }
         }
     }
@@ -299,7 +301,7 @@ priv fn draw_about(s: State, t: Texts, mut v: web.View<Msg>) {
             v.text(t.about_what)
         }
         v.h2 { v => v.text(t.about_data) }
-        for x in [t.about_photos.clone(), t.about_saved.clone(), t.about_tracking.clone(), t.about_terms.clone()] {
+        for x in [t.about_photos.clone(), t.about_saved.clone(), t.about_offline.clone(), t.about_tracking.clone(), t.about_terms.clone()] {
             v.p(class: "quiet") { v => v.text(x) }
         }
         draw_credits(s.lang, t, mut v)
@@ -307,10 +309,10 @@ priv fn draw_about(s: State, t: Texts, mut v: web.View<Msg>) {
             draw_link("Blood", "https://github.com/anomalyco/blood", mut v)
             draw_link("blood-web", "https://github.com/anomalyco/blood-web", mut v)
             draw_link("Jost", "https://github.com/indestructible-type/Jost", mut v)
-        }
-        v.p { v =>
-            v.text("© 2026 ")
-            draw_link(AUTHOR, AUTHOR_URL, mut v)
+            v.span { v =>
+                v.text("© 2026 ")
+                draw_link(AUTHOR, AUTHOR_URL, mut v)
+            }
         }
     }
 }
@@ -550,7 +552,7 @@ priv fn draw_verdict(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View<Ms
 
 priv fn draw_gradient(s: State, t: Texts, mut v: web.View<Msg>) {
     let css = bloodhue.as_gradient(s.sample.gradient)
-    v.details(class: "gradient") { v =>
+    v.details(class: "more gradient") { v =>
         v.summary { v =>
             v.span { v => v.text(t.gradient_title) }
             v.span(class: "gradient__band") { v => v.attr("style", "background:$css") }

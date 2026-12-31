@@ -27,6 +27,8 @@ Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. 
 
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
 
+<img src="docs/icons/install.svg" width="20" align="top" alt=""> **Se puede instalar.** El navegador puede instalar la web como aplicación, en el móvil o en el ordenador, y se abre sin conexión. Las versiones nuevas llegan solas.
+
 <img src="docs/icons/language.svg" width="20" align="top" alt=""> **Español e inglés.** Empieza en el idioma del navegador (en inglés si no es español) y recuerda el que se elija.
 
 ## Diseño
@@ -81,7 +83,7 @@ blood test --engine native
 ./build.sh        # en Windows: .\build.ps1
 ```
 
-El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. `build.ps1` todavía no se ha probado en un Windows real.
+El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. En `dist/web/` queda la web tal como se publica: la página, otra para cada idioma (`/es/` y `/en/`, que los buscadores necesitan para mostrar los dos) y los archivos de `site/public/`. `build.ps1` todavía no se ha probado en un Windows real.
 
 Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [`pages.yml`](.github/workflows/pages.yml).
 

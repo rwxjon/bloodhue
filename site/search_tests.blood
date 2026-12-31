@@ -1,0 +1,47 @@
+namespace bloodhue.site
+
+test "the text of the page comes before the app, which is the last thing" {
+    for page in pages() {
+        let html = render(sample_assets(), page)?
+        let words = bloodhue.ui.texts(page.lang ?? .Es)
+        let app = html.find("data:application/wasm")?
+        assert html.find(">${words.nav_wheel}</button>")? < app && html.find("</footer>")? < app
+        assert html[app..].ends_with("\")}</script></body></html>")
+        // The sample photos go with the app. They would hold back the text too.
+        let props = html.find("\"data-bw-props\",\"")?
+        assert html.find("</footer>")? < props && html[props..].contains("abcd") && !html.contains("data-bw-props=")
+        // Without this attribute the app does not start.
+        assert html.contains("<div data-bw-island=\"bloodhue\"")
+    }
+}
+
+test "each language has a page of its own, written in it" {
+    for lang in [bloodhue.ui.Lang.Es, bloodhue.ui.Lang.En] {
+        let words = bloodhue.ui.texts(lang)
+        let html = render(sample_assets(), in_language(lang))?
+        assert html.contains("<html lang=\"${words.html_lang}\">")
+        assert html.contains("<title>${words.page_title}</title>") && html.contains(words.about_photos)
+        assert html.contains("<link rel=\"canonical\" href=\"https://bloodhue.com/${words.html_lang}/\">")
+    }
+}
+
+test "every page of the website lists all of them, and so does the sitemap" {
+    let hosted: u64 = 0
+    for page in pages() {
+        let html = render(sample_assets(), page)?
+        for x in [("x-default", ""), ("es", "es/"), ("en", "en/")] {
+            let (code, path) = x
+            let link = "<link rel=\"alternate\" href=\"https://bloodhue.com/$path\" hreflang=\"$code\">"
+            assert html.contains(link) == page.hosted()
+        }
+        if page.hosted() { hosted += 1; assert sitemap().contains("<loc>${page.url}</loc>") }
+    }
+    assert hosted == 3 && sitemap().split("<url>").len() == 4
+}
+
+test "only the page without a language asks the browser" {
+    let asks = "?? Intl.DateTimeFormat()"
+    assert render(sample_assets(), home("web/index.html"))?.contains(asks)
+    let html = render(sample_assets(), in_language(.En))?
+    assert !html.contains(asks) && html.contains("?? html.lang")
+}
