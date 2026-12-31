@@ -145,6 +145,45 @@ test "a zone keeps its values within limits" {
     assert g.midtones == Tint { hue: 330.0, amount: 1.0, light: -1.0 }
 }
 
+test "saturation keeps the luminance, never leaves sRGB and ends in black and white" {
+    for by in [-1.0f64, -0.4, 0.3, 1.0] {
+        let f = Grade { saturation: by, ..Grade {} }.filter()
+        for r in 0u64..16u64 { for g in 0u64..16u64 { for b in 0u64..16u64 {
+            let c = linear(r * 17, g * 17, b * 17)
+            let out = f.apply(c)
+            assert near(out.luminance(), c.luminance(), 1.0e-9)
+            for x in [out.r, out.g, out.b] { assert x >= -1.0e-9 && x <= 1.0 + 1.0e-9 }
+            if r == g && g == b || by == -1.0 { assert same(out, gray(c.luminance()), 1.0e-9) }
+        } } }
+    }
+}
+
+/// How far apart the channels are for the light it has.
+priv fn spread(c: Linear) -> f64 { (c.r - c.b) / c.luminance() }
+
+test "more saturation takes a color away from gray, and less takes it closer" {
+    let c = linear(170, 120, 100)
+    let more = Grade { saturation: 0.5, ..Grade {} }.filter().apply(c)
+    let less = Grade { saturation: -0.5, ..Grade {} }.filter().apply(c)
+    assert spread(more) > spread(c) && spread(c) > spread(less) && spread(less) > 0.0
+    // A pure color has nowhere to go.
+    assert same(Grade { saturation: 1.0, ..Grade {} }.filter().apply(linear(255, 0, 0)), linear(255, 0, 0), 1.0e-9)
+}
+
+test "the strength goes from the photo as it was to the whole grade" {
+    let whole = Grade { saturation: -0.4, ..teal_orange() }
+    let half = Grade { strength: 0.5, ..whole }
+    let none = Grade { strength: 0.0, ..whole }
+    assert none.is_neutral() && !half.is_neutral() && !Grade { saturation: 0.1, ..Grade {} }.is_neutral()
+    for r in 0u64..11u64 { for g in 0u64..11u64 { for b in 0u64..11u64 {
+        let c = linear(r * 25, g * 25, b * 25)
+        let to = whole.filter().apply(c)
+        assert same(none.filter().apply(c), c, 1.0e-12)
+        let middle = Linear { r: mix(c.r, to.r, 0.5), g: mix(c.g, to.g, 0.5), b: mix(c.b, to.b, 0.5) }
+        assert same(half.filter().apply(c), middle, 1.0e-12)
+    } } }
+}
+
 /// Degrees on the wheel from the highlights to another zone.
 priv fn from_highlights(g: Grade, z: Zone, m: Model) -> f64 { wrap(m.angle_of(g.tint(z).hue) - m.angle_of(g.highlights.hue)) }
 
@@ -233,16 +272,16 @@ priv fn flat_photo(v: u8) -> Photo {
 }
 
 test "a photo says how much of it is in each zone" {
-    assert flat_photo(0).zone_shares() == [1.0f64, 0.0f64, 0.0f64]
-    assert flat_photo(255).zone_shares()[2] == 1.0
-    assert Photo { w: 0, h: 0, rgba: [] }.zone_shares() == [0.0f64, 0.0f64, 0.0f64]
+    assert flat_photo(0).style().shares == [1.0f64, 0.0f64, 0.0f64]
+    assert flat_photo(255).style().shares[2] == 1.0
+    assert Photo { w: 0, h: 0, rgba: [] }.style().shares == [0.0f64, 0.0f64, 0.0f64]
     // Three black pixels, a white one and a transparent one that does not count.
     let mixed: Vec<u8> = [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 90, 90, 90, 0]
-    let s = Photo { w: 5, h: 1, rgba: mixed }.zone_shares()
+    let s = Photo { w: 5, h: 1, rgba: mixed }.style().shares
     assert near(s[0], 0.75, 1.0e-9) && near(s[1], 0.0, 1.0e-9) && near(s[2], 0.25, 1.0e-9)
     // A large photo is sampled, and the sample still sees both halves.
     let big: Vec<u8> = []
     for i in 0u64..200_000u64 { let v = if i < 100_000 { 0u8 } else { 255u8 }; for x in [v, v, v, 255u8] { big.push(x) } }
-    let half = Photo { w: 500, h: 400, rgba: big }.zone_shares()
+    let half = Photo { w: 500, h: 400, rgba: big }.style().shares
     assert near(half[0], 0.5, 0.01) && near(half[2], 0.5, 0.01)
 }

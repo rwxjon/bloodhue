@@ -22,8 +22,14 @@ pub struct Look {
     pub held: bool
     /// Distance from the pointer to the center of the mark it grabbed.
     pub grip: (f64, f64)
-    /// How much of the photo is in each zone, in the order of `ZONES`.
-    pub shares: [f64; 3]
+    pub start: Start
+    pub source: Source
+    /// What copying a style gave, before any adjustment.
+    pub copied: bloodhue.Grade
+    /// The style of the open photo.
+    pub own: Option<bloodhue.Style>
+    /// Changes to renew the field of the photo to copy from, like `State.field`.
+    pub field: u64
     pub painter: Painter
     /// A repaint is already waiting for the next frame.
     pub queued: bool
@@ -39,6 +45,14 @@ pub enum LookMsg {
     SetAngle(f64)
     SetAmount(f64)
     SetLight(f64)
+    SetSaturation(f64)
+    SetStrength(f64)
+    SetStart(Start)
+    /// A photo to copy the style from was chosen, one of one's own or one of `style_examples()`.
+    StyleChosen
+    OpenStyle(u64)
+    /// Goes back to what the copy gave.
+    CopyAgain
     /// Takes the hue of a palette color.
     UseColor(bloodhue.Rgb8)
     Down(Touch)
@@ -78,7 +92,11 @@ pub fn new_look() -> Look {
         split: SPLIT_MAX / 2,
         held: false,
         grip: (0.0, 0.0),
-        shares: [0.0, 0.0, 0.0],
+        start: .Harmony,
+        source: .Empty,
+        copied: bloodhue.Grade {},
+        own: .None,
+        field: 0,
         painter: .Gpu,
         queued: false,
         tap: .None,
@@ -88,10 +106,11 @@ pub fn new_look() -> Look {
 /// What is being done to the active zone.
 pub fn Look.tint(k: Look) -> bloodhue.Tint { k.grade.tint(k.zone) }
 
+/// The place of a zone in `ZONES`.
+priv fn zone_place(z: bloodhue.Zone) -> u64 { match z { .Shadows => 0, .Midtones => 1, .Highlights => 2 } }
+
 /// How much of the photo is in the active zone.
-pub fn Look.share(k: Look) -> f64 {
-    match k.zone { .Shadows => k.shares[0], .Midtones => k.shares[1], .Highlights => k.shares[2] }
-}
+pub fn Look.share(k: Look) -> f64 { match k.own { .Some(own) => own.shares[zone_place(k.zone)], .None => 0.0 } }
 
 // Painting
 
@@ -162,8 +181,9 @@ priv fn paint_look(k: Look, p: bloodhue.Photo, mut c: web.Cmds<Msg>, fresh: bool
 /// Paints both halves of the comparison. Needed when the canvases are new or the photo changes.
 priv fn open_look(mut s: State, mut c: web.Cmds<Msg>) {
     let .Ready(shot) = s.shot else { return }
-    s.look.shares = shot.photo.zone_shares()
-    paint_photo(shot.photo, mut c)
+    adapt_copy(mut s.look, shot.photo.style())
+    paint_photo(shot.photo, SHOT_CANVAS, mut c)
+    paint_source(s, mut c)
     paint_look(s.look, shot.photo, mut c, true)
     // Without WebGL2, blood-web only leaves a mark in the canvas, so ask whether it is there.
     if s.look.painter is .Gpu { c.measure(GPU_KEY, .Select("$LOOK_CANVAS[data-bw-gpu]")) }
@@ -224,6 +244,18 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
         },
         .SetAmount(x) => s.look.grade.set(s.look.zone, bloodhue.Tint { amount: x, ..s.look.tint() }),
         .SetLight(x) => s.look.grade.set(s.look.zone, bloodhue.Tint { light: x, ..s.look.tint() }),
+        .SetSaturation(x) => { s.look.grade.saturation = x },
+        .SetStrength(x) => { s.look.grade.strength = x },
+        // The photo to copy from has a new canvas every time it shows up again.
+        .SetStart(x) => { s.look.start = x; paint_source(s, mut c); return },
+        .StyleChosen => { s.look.source = .Reading; read_file(STYLE_KEY, STYLE_FIELD, mut c); return },
+        .OpenStyle(i) => {
+            if i >= s.styles.len() { c.skip_draw(); return }
+            let .Ok(photo) = open_file(s.styles[i]) else { return }
+            s.look.field += 1
+            copy_style(mut s, move photo, .Some(i), mut c)
+        },
+        .CopyAgain => { s.look.grade = s.look.copied.clone() },
         .UseColor(rgb) => {
             if s.look.tint().amount == 0.0 { start_tint(mut s.look) }
             s.look.grade.turn_to(s.look.zone, m.angle_of(rgb.to_hsl().h), m)
@@ -258,7 +290,7 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
         .Cancel => { s.look.held = false; s.look.tap = .None; return },
         .Split(x) => { s.look.split = std.f64.round(bloodhue.unit(x) * SPLIT_MAX.to_f64()).to_u64(); return },
         .Map(on) => { s.look.map = on },
-        .Reset => { s.look.grade = bloodhue.Grade {}; s.look.map = false },
+        .Reset => { s.look.grade = bloodhue.Grade {}; s.look.source = .Empty; s.look.map = false },
         .Download => { c.download("bloodhue.cube", s.look.grade.lut().cube()); c.skip_draw(); return },
         .Profile => {
             let p = s.look.grade.profile()

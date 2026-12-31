@@ -19,7 +19,8 @@ priv fn looks() -> Vec<Grade> {
             out.push(g.clone())
             g.set(.Shadows, Tint { light: 0.6, ..g.shadows })
             g.set(.Highlights, Tint { light: -0.5, ..g.highlights })
-            out.push(g)
+            out.push(g.clone())
+            for saturation in [-0.6f64, 0.4] { out.push(Grade { saturation, strength: 0.8, ..g.clone() }) }
         }
     }
     out

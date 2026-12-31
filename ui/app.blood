@@ -8,6 +8,8 @@ pub struct Props {
     pub lang: Option<Lang> = .None
     /// The files of `examples()`, in the same order. Empty if the page does not bring them.
     pub examples: Vec<Vec<u8>> = []
+    /// The same for `style_examples()`.
+    pub styles: Vec<Vec<u8>> = []
 }
 
 /// Una foto abierta y lo que se leyó en ella.
@@ -94,6 +96,8 @@ pub struct State {
     /// Files of the sample photos and which one is open.
     pub examples: Vec<Vec<u8>>
     pub example: Option<u64>
+    /// Files of the photos to copy a style from.
+    pub styles: Vec<Vec<u8>>
     /// Changes to renew the file field: a browser does not report the same file chosen twice in a row.
     pub field: u64
     pub sample: Sample
@@ -184,6 +188,8 @@ pub enum Msg {
     PhotoRead(Result<Vec<web.FileData>, web.FileError>)
     /// The page has decoded a HEIC photo and its field has the result.
     PhotoDecoded
+    /// The file of the photo to copy the style from.
+    StyleRead(Result<Vec<web.FileData>, web.FileError>)
     OpenExample(u64)
     SetMood(bloodhue.Mood)
     SetSteps(f64)
@@ -216,6 +222,9 @@ pub enum File { Ase, Gpl, Svg }
 
 pub const COPY_KEY: str = "copy"
 pub const FILE_KEY: str = "photo"
+priv const SHOT_CANVAS: str = ".shot__canvas"
+/// Where the page leaves the photos it decodes.
+priv const DECODED: str = ".decoded"
 pub const SAVED_KEY: str = "bloodhue.palettes"
 pub const GROUND_KEY: str = "bloodhue.ground"
 pub const LANG_KEY: str = "bloodhue.lang"
@@ -227,7 +236,7 @@ priv const GRAB_MARK: f64 = 13.0
 priv const GRAB_SPOT: f64 = 24.0
 
 pub fn init(move p: Props) -> State {
-    let Props { lang: page_lang, examples: files } = move p
+    let Props { lang: page_lang, examples: files, styles } = move p
     let pick = bloodhue.Rgb8 { r: 230, g: 167, b: 60 }
     State {
         lang: page_lang ?? .Es,
@@ -249,6 +258,7 @@ pub fn init(move p: Props) -> State {
         shot: .Empty,
         examples: move files,
         example: .None,
+        styles: move styles,
         field: 0,
         sample: Sample { mood: .Colorful, spots: [], steps: 5, gradient: [] },
         saved: [],
@@ -382,30 +392,50 @@ priv fn take_gradient(mut s: State) {
     s.sample.gradient = match s.shot { .Ready(shot) => shot.reading.gradient(s.sample.steps), _ => [] }
 }
 
-priv fn open_shot(bytes: [u8]) -> PhotoState {
+priv fn open_file(bytes: [u8]) -> Result<bloodhue.Photo, PhotoFault> {
     let photo = bloodhue.open_photo(bytes) catch {
-        bloodhue.PhotoError.Unsupported => return .Failed(.Unsupported),
-        bloodhue.PhotoError.Damaged => return .Failed(.Damaged),
-        bloodhue.PhotoError.TooLarge => return .Failed(.TooLarge),
-        bloodhue.PhotoError.Hdr => return .Failed(.Hdr),
-        bloodhue.PhotoError.NoPreview => return .Failed(.NoPreview),
-        bloodhue.PhotoError.NoDecoder => return .Failed(.NoDecoder),
+        bloodhue.PhotoError.Unsupported => return .Err(.Unsupported),
+        bloodhue.PhotoError.Damaged => return .Err(.Damaged),
+        bloodhue.PhotoError.TooLarge => return .Err(.TooLarge),
+        bloodhue.PhotoError.Hdr => return .Err(.Hdr),
+        bloodhue.PhotoError.NoPreview => return .Err(.NoPreview),
+        bloodhue.PhotoError.NoDecoder => return .Err(.NoDecoder),
     }
-    let reading = bloodhue.read_pixels(photo.rgba)
-    .Ready(Shot { photo: move photo, reading: move reading })
+    .Ok(move photo)
 }
 
-priv fn paint_photo(p: bloodhue.Photo, mut c: web.Cmds<Msg>) {
+priv fn open_shot(bytes: [u8]) -> PhotoState {
+    match open_file(bytes) {
+        .Ok(photo) => {
+            let reading = bloodhue.read_pixels(photo.rgba)
+            .Ready(Shot { photo: move photo, reading: move reading })
+        },
+        .Err(e) => .Failed(e),
+    }
+}
+
+/// Why the browser could not hand over a file.
+priv fn file_fault(e: web.FileError) -> PhotoFault { match e { .TooLarge { .. } => .TooLarge, _ => .Unreadable } }
+
+/// Asks for the file of a field, which arrives in the message of `key`.
+priv fn read_file(key: str, field: str, mut c: web.Cmds<Msg>) {
+    c.read_files(key, .Select(field.clone()), max_bytes: MAX_FILE_BYTES, max_files: 1)
+}
+
+/// Asks the page to decode a HEIC photo (site/assets/heic.js). It answers with `PhotoDecoded`.
+priv fn decode_heic(mut c: web.Cmds<Msg>) { c.set_doc_attr("data-heic", "") }
+
+priv fn paint_photo(p: bloodhue.Photo, canvas: str, mut c: web.Cmds<Msg>) {
     let g = web.Canvas2d.new()
     g.size(p.w.to_f32(), p.h.to_f32(), 1.0)
     g.put_rgba(0, 0, p.w, p.h, p.rgba)
-    c.canvas2d(".shot__canvas", g.to_vec())
+    c.canvas2d(canvas, g.to_vec())
 }
 
 /// Paints the photo on the screens that show it.
 priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
     match s.screen {
-        .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } },
+        .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, SHOT_CANVAS, mut c) } },
         .Grade => open_look(mut s, mut c),
         .Wheel | .Check | .Learn | .Practice => {},
     }
@@ -577,26 +607,24 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .PhotoChosen => {
             s.shot = .Reading
             s.example = .None
-            c.read_files(FILE_KEY, .Select(".pick__input"), max_bytes: MAX_FILE_BYTES, max_files: 1)
+            // The page decodes one HEIC photo at a time, and this one wins.
+            if s.look.source is .Reading { s.look.source = .Empty }
+            read_file(FILE_KEY, ".pick__input", mut c)
         },
         .PhotoDecoded => {
-            // Another photo was opened in the meantime.
-            if !(s.shot is .Reading) { c.skip_draw(); return }
-            c.read_files(FILE_KEY, .Select(".decoded"), max_bytes: MAX_FILE_BYTES, max_files: 1)
+            // If nothing waits for it, another photo was opened in the meantime.
+            if s.shot is .Reading { read_file(FILE_KEY, DECODED, mut c) }
+            else if s.look.source is .Reading { read_file(STYLE_KEY, DECODED, mut c) }
+            else { c.skip_draw() }
         },
         // A sample was opened while the file was being read.
         .PhotoRead(_) if s.example is .Some(_) => c.skip_draw(),
         .PhotoRead(.Ok(files)) => {
-            if !files.is_empty() && bloodhue.is_heic(files[0].bytes) {
-                // The page decodes it (site/assets/heic.js) and answers with `PhotoDecoded`.
-                c.set_doc_attr("data-heic", "")
-                return
-            }
+            if !files.is_empty() && bloodhue.is_heic(files[0].bytes) { decode_heic(mut c); return }
             show_shot(mut s, if files.is_empty() { .Empty } else { open_shot(files[0].bytes) }, mut c)
         },
-        .PhotoRead(.Err(e)) => {
-            s.shot = .Failed(match e { .TooLarge { .. } => .TooLarge, _ => .Unreadable })
-        },
+        .PhotoRead(.Err(e)) => { s.shot = .Failed(file_fault(e)) },
+        .StyleRead(r) => read_style(mut s, move r, mut c),
         .OpenExample(i) => {
             if i >= s.examples.len() { c.skip_draw(); return }
             let shot = open_shot(s.examples[i])
@@ -682,6 +710,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.window_key("help") { move ev => .Hush(ev.key.key == "Escape") }
     if s.hushed { sub.window_pointer_down() { _ => .Hush(false) } }
     sub.files(FILE_KEY) { move r => .PhotoRead(move r) }
+    sub.files(STYLE_KEY) { move r => .StyleRead(move r) }
     sub.clipboard(COPY_KEY) { ok => .Copied(ok) }
     sub.storage(SAVED_KEY) { move text => .Saved(move text) }
     sub.storage(GROUND_KEY) { move text => .Ground(move text) }

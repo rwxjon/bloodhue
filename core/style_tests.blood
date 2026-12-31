@@ -1,0 +1,159 @@
+namespace bloodhue
+
+/// A photo with a bit of everything: grays from black to white, and among them muted colors of every hue.
+priv fn varied() -> Photo {
+    let rgba: Vec<u8> = []
+    for i in 0u64..64u64 { for j in 0u64..64u64 {
+        let l = 0.03 + 0.94 * i.to_f64() / 63.0
+        let c = Hsl { h: j.to_f64() * 360.0 / 64.0, s: if i % 2 == 0 { 0.2 } else { 0.0 }, l }.to_rgb()
+        for x in [c.r, c.g, c.b, 255u8] { rgba.push(x) }
+    } }
+    Photo { w: 64, h: 64, rgba }
+}
+
+priv fn graded(p: Photo, g: Grade) -> Photo { Photo { w: p.w, h: p.h, rgba: g.lut().apply(p.rgba) } }
+
+/// A photo with a single color.
+priv fn plain(c: Rgb8) -> Photo {
+    let rgba: Vec<u8> = []
+    for _ in 0u64..400u64 { for x in [c.r, c.g, c.b, 255u8] { rgba.push(x) } }
+    Photo { w: 20, h: 20, rgba }
+}
+
+/// Blue shadows and orange highlights.
+priv fn cinema() -> Grade {
+    Grade {
+        shadows: Tint { hue: 210.0, amount: 0.6, light: -0.5 }, midtones: Tint { hue: 200.0, amount: 0.3, light: 0.0 },
+        highlights: Tint { hue: 35.0, amount: 0.5, light: 0.4 }, ..Grade {}
+    }
+}
+
+test "a photo has nothing to give to itself" {
+    for p in [varied(), graded(varied(), cinema()), plain(Rgb8 { r: 200, g: 120, b: 40 })] {
+        let g = p.style().carry(p.style())
+        for z in ZONES { assert g.tint(z).amount == 0.0 && g.tint(z).light == 0.0 }
+        assert g.strength == 1.0
+    }
+    assert varied().style().carry(varied().style()).is_neutral()
+}
+
+test "it finds the tints of a graded photo and carries them to the original" {
+    // Without colors of its own, all the color comes from the grade.
+    let grays = graded(varied(), Grade { saturation: -1.0, ..Grade {} })
+    let g = graded(grays, cinema()).style().carry(grays.style())
+    for z in ZONES {
+        let found = g.tint(z)
+        let real = cinema().tint(z)
+        assert hue_gap(found.hue, real.hue) < 6.0
+        // Always less than there was: the zones overlap, and a tint fades close to white.
+        assert found.amount > 0.2 * real.amount && found.amount < real.amount
+    }
+    // The light goes the same way too, without going all the way.
+    assert g.shadows.light < -0.1 && g.shadows.light > -0.5
+    assert g.highlights.light > 0.05 && g.highlights.light < 0.4
+    assert g.rule is .Custom
+}
+
+test "the result is closer to the photo it comes from, and strength decides how much" {
+    let look = graded(varied(), cinema()).style()
+    let gap = 1.0e9
+    for strength in [0.0f64, 0.5, 1.0] {
+        let g = Grade { strength, ..look.carry(varied().style()) }
+        let now = graded(varied(), g).style()
+        let left = 0.0
+        for k in 0u64..3u64 { left += std.f64.abs(now.casts[k].amount - look.casts[k].amount) }
+        assert left < gap
+        gap = left
+    }
+}
+
+test "a hue on both sides of 0 degrees is still red" {
+    let rgba: Vec<u8> = []
+    for i in 0u64..400u64 {
+        let c = Hsl { h: if i % 2 == 0 { 350.0 } else { 10.0 }, s: 0.7, l: 0.4 }.to_rgb()
+        for x in [c.r, c.g, c.b, 255u8] { rgba.push(x) }
+    }
+    for cast in (Photo { w: 20, h: 20, rgba }).style().casts { assert hue_gap(cast.hue, 0.0) < 12.0 && cast.amount > 0.3 }
+}
+
+test "with two hues, the one with more color rules and nothing in between is made up" {
+    // An average of blue and orange would give a pink or a green that is not there.
+    let rgba: Vec<u8> = []
+    for i in 0u64..400u64 {
+        let c = Hsl { h: if i % 5 < 3 { 215.0 } else { 30.0 }, s: 0.8, l: 0.45 }.to_rgb()
+        for x in [c.r, c.g, c.b, 255u8] { rgba.push(x) }
+    }
+    for cast in (Photo { w: 20, h: 20, rgba }).style().casts { assert hue_gap(cast.hue, 215.0) < 8.0 }
+}
+
+test "a black and white photo takes the color away, and a toned one gives its tone back" {
+    let gray = graded(varied(), Grade { saturation: -1.0, ..Grade {} }).style()
+    assert gray.is_gray()
+    let g = gray.carry(varied().style())
+    assert g.saturation == -1.0
+    for z in ZONES { assert near(g.tint(z).amount, 0.0, 0.01) }
+
+    let sepia = Grade { saturation: -1.0, ..Grade {} }
+    for z in ZONES { sepia.set(z, Tint { hue: 35.0, amount: 0.4, light: 0.0 }) }
+    let toned = graded(varied(), sepia).style()
+    assert toned.is_gray()
+    let t = toned.carry(varied().style())
+    assert t.saturation == -1.0 && hue_gap(t.midtones.hue, 35.0) < 10.0 && t.midtones.amount > 0.2
+    // Between two toned photos there is nothing to take away.
+    assert toned.carry(toned).is_neutral()
+    // Nor between two equal photos whose few colors are close to being one.
+    let few = graded(varied(), Grade { saturation: -0.75, ..Grade {} }).style()
+    assert few.variety > 0.05 && few.variety < 0.1 && few.carry(few).is_neutral()
+    // Colors of its own are not a tone.
+    assert !varied().style().is_gray() && !graded(varied(), cinema()).style().is_gray()
+}
+
+test "a muted photo mutes and a vivid one enlivens, within limits" {
+    let muted = graded(varied(), Grade { saturation: -0.5, ..Grade {} }).style()
+    let vivid = graded(varied(), Grade { saturation: 0.6, ..Grade {} }).style()
+    let own = varied().style()
+    let less = muted.carry(own).saturation
+    let more = vivid.carry(own).saturation
+    assert less < -0.1 && less >= -0.45 && more > 0.05 && more <= 0.3 + 1.0e-9
+}
+
+test "whatever the photos are, the change stays within limits" {
+    let photos: Vec<Photo> = [varied(), graded(varied(), cinema())]
+    for h in [0.0f64, 60.0, 120.0, 200.0, 240.0, 300.0] { for l in [0.1f64, 0.5, 0.9] { photos.push(plain(Hsl { h, s: 1.0, l }.to_rgb())) } }
+    for v in [0u8, 128u8, 255u8] { photos.push(plain(Rgb8 { r: v, g: v, b: v })) }
+    let styles: Vec<Style> = []
+    for p in photos { styles.push(p.style()) }
+    for from in styles { for to in styles {
+        let g = from.carry(to)
+        for k in 0u64..3u64 {
+            let t = g.tint(ZONES[k])
+            assert t.amount >= 0.0 && t.amount <= TINT_LIMITS[k] && t.light >= -1.0 && t.light <= 1.0
+            // No hue that is not in the photo it comes from.
+            assert t.amount == 0.0 || t.hue == from.casts[k].hue
+        }
+        assert g.saturation >= -1.0 && g.saturation <= 0.3 + 1.0e-9
+        // White and black stay clean, whatever was carried.
+        let f = g.filter()
+        assert same(f.apply(gray(1.0)), gray(1.0), 1.0e-9) && same(f.apply(gray(0.0)), gray(0.0), 0.0)
+    } }
+}
+
+test "a dark photo darkens and a light one lightens, but day does not turn into night" {
+    let dark = plain(Rgb8 { r: 25, g: 25, b: 25 }).style()
+    let light = plain(Rgb8 { r: 225, g: 225, b: 225 }).style()
+    let down = dark.carry(varied().style())
+    let up = light.carry(varied().style())
+    for z in ZONES { assert down.tint(z).light <= up.tint(z).light }
+    assert down.midtones.light == -1.0 && up.midtones.light == 1.0
+    let middle = gray(0.2)
+    let after = down.filter().apply(middle)
+    assert after.luminance() < middle.luminance() && after.luminance() > 0.4 * middle.luminance()
+}
+
+test "an empty or transparent photo neither gives nor takes" {
+    let nothing: Vec<Photo> = [Photo { w: 0, h: 0, rgba: [] }, Photo { w: 1, h: 1, rgba: [9u8, 200u8, 30u8, 0u8] }]
+    for p in nothing {
+        assert p.style().carry(varied().style()).is_neutral()
+        assert varied().style().carry(p.style()).is_neutral()
+    }
+}

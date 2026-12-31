@@ -19,6 +19,23 @@ priv fn Linear.max(c: Linear) -> f64 { std.f64.max(c.r, std.f64.max(c.g, c.b)) }
 
 priv fn Linear.scale(c: Linear, k: f64) -> Linear { Linear { r: c.r * k, g: c.g * k, b: c.b * k } }
 
+/// Goes from one color to another in a straight line, as two lights do when one fades into the other.
+priv fn Linear.blend(from: Linear, to: Linear, part: f64) -> Linear {
+    Linear { r: mix(from.r, to.r, part), g: mix(from.g, to.g, part), b: mix(from.b, to.b, part) }
+}
+
+/// Takes a color away from the gray of its same luminance, or towards it. With -1 it is that gray.
+priv fn Linear.saturate(c: Linear, by: f64) -> Linear {
+    let hi = c.max()
+    let lo = std.f64.min(c.r, std.f64.min(c.g, c.b))
+    if by == 0.0 || hi <= lo { return c }
+    let y = c.luminance()
+    // What is already vivid gains less, and nothing goes past the limits of sRGB.
+    let room = std.f64.min((1.0 - y) / (hi - y), y / (y - lo))
+    let k = if by < 0.0 { 1.0 + by } else { std.f64.min(1.0 + by * lo / hi, std.f64.max(room, 1.0)) }
+    Linear { r: y, g: y, b: y }.blend(c, k)
+}
+
 @derive(Copy, Eq, Show)
 pub enum Zone { Shadows, Midtones, Highlights }
 
@@ -47,6 +64,11 @@ pub struct Grade {
     pub shadows: Tint = Tint {}
     pub midtones: Tint = Tint {}
     pub highlights: Tint = Tint {}
+    /// How vivid the colors of the photo are before the tints, in `[-1, 1]`: -1 is black and white, and 0
+    /// leaves them as they were.
+    pub saturation: f64 = 0.0
+    /// How much of all the above reaches the photo, in `[0, 1]`.
+    pub strength: f64 = 1.0
 }
 
 pub fn Grade.tint(g: Grade, z: Zone) -> Tint {
@@ -61,6 +83,8 @@ pub fn Grade.set(mut g: Grade, z: Zone, t: Tint) {
 
 /// Whether it leaves every photo as it was.
 pub fn Grade.is_neutral(g: Grade) -> bool {
+    if g.strength == 0.0 { return true }
+    if g.saturation != 0.0 { return false }
     for z in ZONES { let t = g.tint(z); if t.amount != 0.0 || t.light != 0.0 { return false } }
     true
 }
@@ -167,19 +191,28 @@ priv const LIGHT_REACH: f64 = 0.1
 pub struct Filter {
     priv gains: [Linear; 3]
     priv lights: [f64; 3]
+    priv saturation: f64
+    priv strength: f64
 }
 
 pub fn Grade.filter(g: Grade) -> Filter {
     Filter {
         gains: [g.shadows.gain(), g.midtones.gain(), g.highlights.gain()],
         lights: [g.shadows.light, g.midtones.light, g.highlights.light],
+        saturation: std.f64.max(-1.0, std.f64.min(1.0, g.saturation)),
+        strength: unit(g.strength),
     }
 }
 
 /// Applies the grade to one color. Black stays black, white stays white, and nothing leaves sRGB.
 pub fn Filter.apply(f: Filter, c: Linear) -> Linear {
+    if !(c.luminance() > 0.0) { return Linear { r: 0.0, g: 0.0, b: 0.0 } }
+    c.blend(f.tint(c.saturate(f.saturation)), f.strength)
+}
+
+/// The light and the color of the three zones.
+priv fn Filter.tint(f: Filter, c: Linear) -> Linear {
     let y = c.luminance()
-    if !(y > 0.0) { return Linear { r: 0.0, g: 0.0, b: 0.0 } }
     let tone = std.f64.cbrt(y)
     let red = 0.0
     let green = 0.0
@@ -209,28 +242,4 @@ pub fn Filter.apply(f: Filter, c: Linear) -> Linear {
     }
     let even = out.scale(lit.luminance() / out.luminance())
     even.scale(1.0 / std.f64.max(1.0, even.max()))
-}
-
-// Enough points to know the zones of a photo to within about one percent.
-priv const SHARE_POINTS: u64 = 20_000
-
-/// Which part of the photo belongs to each zone, in the order of `ZONES`. The three add up to 1, or to 0 if
-/// there is nothing to see.
-pub fn Photo.zone_shares(p: Photo) -> [f64; 3] {
-    let count = p.rgba.len() / 4
-    let step = count / SHARE_POINTS + 1
-    let sums: [f64; 3] = [0.0, 0.0, 0.0]
-    let total = 0.0f64
-    let i = 0u64
-    while i < count {
-        let at = i * 4
-        i += step
-        if p.rgba[at + 3] == 0 { continue }
-        let c = Rgb8 { r: p.rgba[at], g: p.rgba[at + 1], b: p.rgba[at + 2] }.to_linear()
-        let w = weights(std.f64.cbrt(c.luminance()))
-        for k in 0u64..3u64 { sums[k] += w[k] }
-        total += 1.0
-    }
-    if total > 0.0 { for k in 0u64..3u64 { sums[k] = sums[k] / total } }
-    sums
 }

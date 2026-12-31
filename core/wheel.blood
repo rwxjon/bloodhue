@@ -194,13 +194,12 @@ pub fn Lab.dist2(p: Lab, q: Lab) -> f64 {
     dl * dl + da * da + db * db
 }
 
-pub fn Rgb8.to_lab(c: Rgb8) -> Lab {
-    let r = color.from_srgb_u8(c.r).to_f64()
-    let g = color.from_srgb_u8(c.g).to_f64()
-    let b = color.from_srgb_u8(c.b).to_f64()
-    let l = std.f64.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-    let m = std.f64.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-    let s = std.f64.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+pub fn Rgb8.to_lab(c: Rgb8) -> Lab { c.to_linear().to_lab() }
+
+pub fn Linear.to_lab(c: Linear) -> Lab {
+    let l = std.f64.cbrt(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b)
+    let m = std.f64.cbrt(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b)
+    let s = std.f64.cbrt(0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b)
     Lab {
         l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
         a: 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
