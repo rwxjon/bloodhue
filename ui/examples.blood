@@ -1,11 +1,11 @@
-/// The sample photos of the Photo screen, for visitors who have no photo at hand.
+/// The sample photos, for visitors who have no photo at hand: the ones to open and the ones to copy a style from.
 ///
 /// Only their descriptions live here. The files are in `site/assets/photos/`; the page generator puts
 /// them in the page and hands them to the app as `Props`, so they also work offline.
 namespace bloodhue.ui
 
 @derive(Copy, Eq, Show)
-pub enum Subject { Flamingos, HawkMoth, Kingfisher, WaterLilies, Tiles }
+pub enum Subject { Flamingos, HawkMoth, Kingfisher, WaterLilies, Tiles, Dusk, River, Peaks, FerrisWheel, Valley }
 
 @derive(Eq, Show)
 pub struct Example {
@@ -42,5 +42,27 @@ pub fn examples() -> Vec<Example> {
             subject: .Tiles, file: "tiles", harmony: .Tetrad,
             author: "Milan Ivanović", source: "https://wordpress.org/photos/photo/990642d6b6/",
         },
+    ]
+}
+
+/// A photo with a style worth copying. It is only shown small, so its file is small too.
+@derive(Eq, Show)
+pub struct StyleExample {
+    pub subject: Subject
+    /// Name of its file, without the extension, and suffix of its style class.
+    pub file: str
+    pub author: str
+    /// Page where the author published it under CC0.
+    pub source: str
+}
+
+/// As different from each other as possible: warm, cold, muted, vivid and without color.
+pub fn style_examples() -> Vec<StyleExample> {
+    [
+        StyleExample { subject: .Dusk, file: "dusk", author: "Umesh Balayar", source: "https://wordpress.org/photos/photo/413651d39d/" },
+        StyleExample { subject: .River, file: "river", author: "shirishpoudel07", source: "https://wordpress.org/photos/photo/436a2850e4/" },
+        StyleExample { subject: .Peaks, file: "peaks", author: "shirishpoudel07", source: "https://wordpress.org/photos/photo/4456a28e40/" },
+        StyleExample { subject: .FerrisWheel, file: "ferris-wheel", author: "Samuel Brooke", source: "https://wordpress.org/photos/photo/58568a2cff/" },
+        StyleExample { subject: .Valley, file: "valley", author: "annezazu", source: "https://wordpress.org/photos/photo/5586960122/" },
     ]
 }

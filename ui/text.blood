@@ -778,6 +778,11 @@ pub fn subject_name(l: Lang, x: Subject) -> str {
             .Kingfisher => "Martín pescador",
             .WaterLilies => "Nenúfares",
             .Tiles => "Azulejos",
+            .Dusk => "Atardecer en Katmandú",
+            .River => "Río turquesa",
+            .Peaks => "Cumbres del Himalaya",
+            .FerrisWheel => "Noria de noche",
+            .Valley => "Valle en blanco y negro",
         },
         .En => match x {
             .Flamingos => "Flamingos at sunset",
@@ -785,6 +790,11 @@ pub fn subject_name(l: Lang, x: Subject) -> str {
             .Kingfisher => "Kingfisher",
             .WaterLilies => "Water lilies",
             .Tiles => "Tiles",
+            .Dusk => "Dusk in Kathmandu",
+            .River => "Turquoise river",
+            .Peaks => "Himalayan peaks",
+            .FerrisWheel => "Ferris wheel at night",
+            .Valley => "Valley in black and white",
         },
     }
 }

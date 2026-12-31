@@ -3,13 +3,25 @@ namespace bloodhue.ui
 
 // Below this part of the photo a zone hardly shows.
 priv const FAINT_SHARE: f64 = 0.05
+priv const FAINT_TINT: f64 = 0.1
 
 /// Everyday name of a hue, without light or dark variants.
 priv fn hue_name(l: Lang, hue: f64) -> str { color_name(l, bloodhue.Hsl { h: hue, s: 0.9, l: 0.5 }.to_rgb()) }
 
-/// Which colors the grade adds and where, in one sentence.
+/// What the grade does to the photo, in one sentence.
 pub fn look_summary(k: Look, l: Lang, t: LookTexts) -> str {
     let g = k.grade
+    let tints = tint_summary(g, l, t)
+    if g.saturation == -1.0 { return if tints.is_empty() { t.gray.clone() } else { t.gray_toned.replace("{tints}", tints) } }
+    if !tints.is_empty() && !(g.saturation != 0.0 && is_faint(g)) { return tints }
+    if g.saturation > 0.0 { t.vivid.clone() } else if g.saturation < 0.0 { t.muted.clone() } else { t.only_light.clone() }
+}
+
+/// Whether its tints are too weak to be what one sees first.
+priv fn is_faint(g: bloodhue.Grade) -> bool { !bloodhue.ZONES.any({ z => g.tint(z).amount >= FAINT_TINT }) }
+
+/// Which colors the grade adds and where. Empty if it adds none.
+priv fn tint_summary(g: bloodhue.Grade, l: Lang, t: LookTexts) -> str {
     let shadows = hue_name(l, g.shadows.hue)
     let highlights = hue_name(l, g.highlights.hue)
     match (g.shadows.amount > 0.0, g.highlights.amount > 0.0) {
@@ -18,7 +30,7 @@ pub fn look_summary(k: Look, l: Lang, t: LookTexts) -> str {
         (true, false) => t.only_shadows.replace("{color}", shadows),
         (false, true) => t.only_highlights.replace("{color}", highlights),
         (false, false) => if g.midtones.amount > 0.0 { t.only_midtones.replace("{color}", hue_name(l, g.midtones.hue)) }
-            else { t.only_light.clone() },
+            else { "" },
     }
 }
 
@@ -94,7 +106,7 @@ priv fn draw_both(s: State, t: LookTexts, mut v: web.View<Msg>) {
 
 priv fn draw_look_rules(s: State, t: LookTexts, mut v: web.View<Msg>) {
     let g = s.look.grade
-    v.div(class: "glyphs", role: "group", label: t.rules_label) { v =>
+    v.div(key: "rules", class: "glyphs", role: "group", label: t.rules_label) { v =>
         for h in bloodhue.GRADE_RULES {
             let l = lesson(s.lang, h)
             let on = g.rule == h
@@ -218,23 +230,47 @@ priv fn draw_look_file(s: State, t: LookTexts, mut v: web.View<Msg>) {
     }
 }
 
+/// The title of the panel and the line under it, when the grade starts from a harmony.
+priv fn rule_title(k: Look, l: Lang, t: LookTexts) -> (str, str) {
+    let name = if k.grade.has_color() { lesson(l, k.grade.rule).name } else { t.title.clone() }
+    (name.clone(), if k.grade.is_neutral() { "${t.tip_nav}." } else { look_summary(k, l, t) })
+}
+
+/// Where the grade starts from: a harmony or the style of another photo.
+priv fn draw_look_start(s: State, r: bloodhue.Reading, t: Texts, u: LookTexts, mut v: web.View<Msg>) {
+    let k = s.look
+    let (name, line) = match k.start { .Harmony => rule_title(k, s.lang, u), .Style => style_title(k, s.lang, u) }
+    v.div(class: "look__rule") { v =>
+        draw_title(Title { text: name.clone(), line: line.clone(), live: true }, mut v)
+        v.div(key: "start", class: "look__start") { v =>
+            let starts: [(Start, str, str); 2] = [(.Harmony, u.by_rule.clone(), u.tip_by_rule.clone()), (.Style, u.by_style.clone(), u.tip_by_style.clone())]
+            draw_switch(u.start_label, starts, k.start, mut v) { x => .Look(.SetStart(x)) }
+            match k.start { .Harmony => draw_look_rules(s, u, mut v), .Style => draw_styles(s, t, u, mut v) }
+        }
+        if k.start is .Style { draw_source(s, t, u, mut v); return }
+        v.p(class: "quiet look__why") { v =>
+            if k.grade.is_neutral() { v.text(look_start(s, r, u)); return }
+            v.text(look_reason(k, s.lang, u, s.palette.model))
+            if k.grade.has_color() && !(k.grade.rule is .Custom) { v.text(" ${u.guide}") }
+        }
+    }
+}
+
+/// What the active zone is and how much of the photo it covers.
+priv fn zone_note(k: Look, l: Lang, t: LookTexts, z: ZoneTexts) -> str {
+    let share = zone_share(k, l, t, z)
+    let copied = k.start is .Style && k.source is .Ready(_)
+    if copied && k.share() < FAINT_SHARE { return share }
+    let about = match k.source { .Ready(r) if copied => style_about(k, r, l, t, z), _ => z.about.clone() }
+    "$about $share"
+}
+
 priv fn draw_look_panel(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View<Msg>) {
     let u = look_texts(s.lang)
     let k = s.look
     let m = s.palette.model
-    let name = if k.grade.has_color() { lesson(s.lang, k.grade.rule).name } else { u.title.clone() }
     v.div(key: "look", class: "panel photo__read look") { v =>
-        v.div(class: "look__rule") { v =>
-            draw_title(Title {
-                text: name.clone(), line: if k.grade.is_neutral() { "${u.tip_nav}." } else { look_summary(k, s.lang, u) }, live: true,
-            }, mut v)
-            draw_look_rules(s, u, mut v)
-            v.p(class: "quiet look__why") { v =>
-                if k.grade.is_neutral() { v.text(look_start(s, r, u)); return }
-                v.text(look_reason(k, s.lang, u, m))
-                if k.grade.has_color() && !(k.grade.rule is .Custom) { v.text(" ${u.guide}") }
-            }
-        }
+        draw_look_start(s, r, t, u, mut v)
         v.div(class: "look__wheel") { v =>
             draw_look_wheel(s, u, mut v)
             let models: [(bloodhue.Model, str, str); 2] = [
@@ -246,8 +282,7 @@ priv fn draw_look_panel(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View
             let zones: Vec<(bloodhue.Zone, str, str)> = []
             for z in bloodhue.ZONES { zones.push((z, zone_texts(s.lang, z).name.clone(), "")) }
             draw_switch(u.zones_label, zones, k.zone, mut v) { z => .Look(.SetZone(z)) }
-            let zone = zone_texts(s.lang, k.zone)
-            v.p(class: "quiet look__about") { v => v.text(zone.about); v.text(" "); v.text(zone_share(k, s.lang, u, zone)) }
+            v.p(class: "quiet look__about") { v => v.text(zone_note(k, s.lang, u, zone_texts(s.lang, k.zone))) }
             v.div(class: "ranges") { v => draw_look_ranges(s, t, u, mut v) }
         }
         v.div(class: "look__pick") { v =>
@@ -286,7 +321,14 @@ priv fn draw_look(s: State, t: Texts, mut v: web.View<Msg>) {
 priv fn look_help(s: State, t: Texts) -> Vec<(str, str)> {
     let u = look_texts(s.lang)
     let out: Vec<(str, str)> = [(u.nav.clone(), u.tip_wheel.clone())]
-    for h in bloodhue.GRADE_RULES { if !(h is .Custom) { out.push((lesson(s.lang, h).name.clone(), rule_effect(s.lang, h))) } }
+    match s.look.start {
+        .Harmony => for h in bloodhue.GRADE_RULES { if !(h is .Custom) { out.push((lesson(s.lang, h).name.clone(), rule_effect(s.lang, h))) } },
+        .Style => {
+            out.push((u.by_style.clone(), u.style_how.clone()))
+            out.push((u.strength.clone(), u.tip_strength.clone()))
+            out.push((t.saturation.clone(), u.tip_saturation.clone()))
+        },
+    }
     out.push((t.hue.clone(), t.tip_hue.clone()))
     out.push((u.amount.clone(), u.tip_amount.clone()))
     out.push((t.brightness.clone(), u.tip_light.clone()))
