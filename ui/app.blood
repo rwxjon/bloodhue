@@ -1,0 +1,578 @@
+/// Estado y mensajes de Bloodhue.
+namespace bloodhue.ui
+
+/// La aplicación no necesita datos iniciales, pero `web.App` pide un tipo.
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Props {}
+
+/// Una foto abierta y lo que se leyó en ella.
+@derive(Eq, Show)
+pub struct Shot {
+    pub photo: bloodhue.Photo
+    pub reading: bloodhue.Reading
+}
+
+/// Lo que se ha elegido de la foto. Va aparte de `Shot` para cambiarlo sin tocar los píxeles.
+@derive(Eq, Show)
+pub struct Sample {
+    pub mood: bloodhue.Mood
+    /// Los colores de la paleta y el punto de la foto del que sale cada uno.
+    pub spots: Vec<bloodhue.Spot>
+    /// Colores del degradado.
+    pub steps: u64
+    pub gradient: Vec<bloodhue.Rgb8>
+}
+
+@derive(Eq, Show)
+pub enum PhotoState {
+    Empty
+    Reading
+    Failed(PhotoFault)
+    Ready(Shot)
+}
+
+@derive(Copy, Eq, Show)
+pub enum PhotoFault { Unsupported, Damaged, TooLarge, Unreadable }
+
+/// Resultado del último intento de copiar. `Done` lleva el texto copiado.
+@derive(Eq, Show)
+pub enum CopyState { Idle, Done(str), Failed }
+
+/// Con qué controles se ajusta el color.
+@derive(Copy, Eq, Show)
+pub enum Mode { Hsl, Hsb, Rgb }
+
+/// Las tres formas de trabajar con la paleta, que está siempre a la vista.
+@derive(Copy, Eq, Show)
+pub enum Screen { Wheel, Photo, Check }
+
+/// Qué se está arrastrando.
+@derive(Copy, Eq, Show)
+pub enum Drag { None, Wheel, Spot }
+
+/// Cambio pendiente en las paletas guardadas. Se aplica sobre lo que haya guardado en ese momento,
+/// para no pisar lo que se guarde en otra pestaña.
+@derive(Eq, Show)
+pub enum SavedEdit { None, Add(Vec<bloodhue.Rgb8>), Remove(Vec<bloodhue.Rgb8>) }
+
+@derive(Eq, Show)
+pub struct State {
+    pub lang: Lang
+    pub screen: Screen
+    pub dark: bool
+    pub palette: bloodhue.Palette
+    /// El color de la paleta que se está ajustando.
+    pub active: u64
+    pub mode: Mode
+    /// Lo que hay escrito en el campo del código, aunque todavía no sea un color.
+    pub hex: str
+    pub drag: Drag
+    /// Distancia entre el puntero y el sitio real del color que se arrastra, para que no dé un salto
+    /// al agarrarlo por el borde.
+    pub grip: (f64, f64)
+    pub copy: CopyState
+    /// Si ya se ha usado la rueda o la paleta, para dejar de explicar cómo se usan.
+    pub used_wheel: bool
+    pub used_band: bool
+    /// Las ayudas se han apartado con Escape. Vuelven con la siguiente tecla o clic.
+    pub hushed: bool
+    /// Colores de la paleta que se comparan como texto y fondo.
+    pub text_at: u64
+    pub back_at: u64
+    pub shot: PhotoState
+    pub sample: Sample
+    pub saved: Vec<Vec<bloodhue.Rgb8>>
+    pub edit: SavedEdit
+}
+
+/// `blood-web` guarda el estado solo para recargar en caliente durante el desarrollo. Se conservan
+/// la rueda, la armonía y el color base; el resto vuelve a su valor inicial.
+impl web.Wire for State {
+    fn schema() -> u64 { web.wire_hash(web.FNV_OFFSET, "bloodhue.State:v2") }
+    fn put(s: Self, mut out: web.WireOut) {
+        let p = s.palette
+        out.bool(p.model is .Paint)
+        for i in 0u64..bloodhue.HARMONIES.len() {
+            if bloodhue.HARMONIES[i] == p.rule { out.u8(i.to_u8()) }
+        }
+        let base = p.colors()[0]
+        out.f64(base.h)
+        out.f64(base.s)
+        out.f64(base.l)
+    }
+    fn take(mut src: web.WireIn) -> Self fails { web.WireError } {
+        let paint = src.bool()?
+        let at = src.u8()?.to_u64()
+        if at >= bloodhue.HARMONIES.len() { fail web.WireError.BadData }
+        let base = bloodhue.Hsl { h: bloodhue.wrap(src.f64()?), s: bloodhue.unit(src.f64()?), l: bloodhue.unit(src.f64()?) }
+        let s = init(Props {})
+        s.palette = bloodhue.Palette.new(base, bloodhue.HARMONIES[at], if paint { .Paint } else { .Light })
+        refresh(mut s)
+        s
+    }
+}
+
+/// Dónde está el puntero dentro de un elemento, en píxeles.
+@derive(Copy, Eq, Show)
+pub struct Touch {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub pointer: i32
+}
+
+pub enum Msg {
+    Show(Screen)
+    SetDark(bool)
+    /// El fondo que se eligió la última vez.
+    Ground(Option<str>)
+    SetLang(Lang)
+    /// El idioma que se eligió la última vez.
+    StoredLang(Option<str>)
+    /// El idioma del navegador, como `en-GB`.
+    BrowserLang(str)
+    SetModel(bloodhue.Model)
+    SetHarmony(bloodhue.Harmony)
+    SetSpread(f64)
+    SetMode(Mode)
+    Select(u64)
+    WheelDown(Touch)
+    WheelMove(Touch)
+    /// Ángulo de la rueda, no matiz RGB.
+    SetAngle(f64)
+    /// Cambia el color activo sin tocar su matiz.
+    SetColor(bloodhue.Hsl)
+    SetRgb(bloodhue.Rgb8)
+    TypeHex(str)
+    Copy(str)
+    Copied(bool)
+    Download(File)
+    SetText(u64)
+    SetBack(u64)
+    FixContrast
+    Save
+    Saved(Option<str>)
+    OpenSaved(u64)
+    DropSaved(u64)
+    PhotoChosen
+    PhotoRead(Result<Vec<web.FileData>, web.FileError>)
+    SetMood(bloodhue.Mood)
+    SetSteps(f64)
+    SpotDown(Touch)
+    SpotMove(Touch)
+    SpotTap(Touch)
+    SelectSpot(u64)
+    SpotKey(u64, str, bool)
+    Hush(bool)
+    DragEnd
+    UseTheme
+    SeeOnWheel
+}
+
+/// Archivos que se pueden descargar.
+@derive(Copy, Eq, Show)
+pub enum File { Ase, Gpl, Svg }
+
+pub const COPY_KEY: str = "copy"
+pub const FILE_KEY: str = "photo"
+pub const SAVED_KEY: str = "bloodhue.palettes"
+pub const GROUND_KEY: str = "bloodhue.ground"
+pub const LANG_KEY: str = "bloodhue.lang"
+priv const MAX_FILE_BYTES: u64 = 80_000_000
+priv const MAX_SAVED: u64 = 50
+// Radio de agarre de un punto, en unidades de la rueda y en píxeles de la foto.
+priv const GRAB_MARK: f64 = 13.0
+priv const GRAB_SPOT: f64 = 24.0
+
+pub fn init(move _p: Props) -> State {
+    let pick = bloodhue.Rgb8 { r: 230, g: 167, b: 60 }
+    State {
+        lang: .Es,
+        screen: .Wheel,
+        dark: false,
+        palette: bloodhue.Palette.new(pick.to_hsl(), .Complementary, .Light),
+        active: 0,
+        mode: .Hsl,
+        hex: pick.hex(),
+        drag: .None,
+        grip: (0.0, 0.0),
+        copy: .Idle,
+        used_wheel: false,
+        used_band: false,
+        hushed: false,
+        text_at: 4,
+        back_at: 2,
+        shot: .Empty,
+        sample: Sample { mood: .Colorful, spots: [], steps: 5, gradient: [] },
+        saved: [],
+        edit: .None,
+    }
+}
+
+/// El color que se está ajustando.
+pub fn State.pick(s: State) -> bloodhue.Hsl { s.palette.colors()[s.active] }
+
+/// Un gris no tiene matiz, así que no se le puede buscar armonía.
+pub fn State.is_gray(s: State) -> bool {
+    !(s.palette.rule is .Custom) && s.palette.base.to_rgb().to_lab().chroma() < bloodhue.NEUTRAL_CHROMA
+}
+
+/// Pone el campo del código al día y olvida el último «copiado».
+priv fn refresh(mut s: State) {
+    s.hex = s.pick().to_rgb().hex()
+    s.copy = .Idle
+}
+
+/// Pone un color exacto en el puesto activo. Un gris conserva el matiz que ya había en la rueda.
+priv fn set_rgb(mut s: State, rgb: bloodhue.Rgb8) {
+    let c = rgb.to_hsl()
+    let old = s.pick()
+    let at = s.active
+    s.palette.set(at, if c.s == 0.0 { bloodhue.Hsl { h: old.h, ..c } } else { c })
+    refresh(mut s)
+}
+
+priv fn turn_to(mut s: State, angle: f64) {
+    let at = s.active
+    s.palette.turn_to(at, angle)
+    refresh(mut s)
+}
+
+/// Posición del puntero en las unidades de la rueda, con el centro en 0.
+priv fn on_wheel(t: Touch) -> (f64, f64) {
+    if t.w <= 0.0 || t.h <= 0.0 { return (0.0, 0.0) }
+    ((t.x / t.w - 0.5) * SPAN, (t.y / t.h - 0.5) * SPAN)
+}
+
+/// Lleva el color activo a un punto de la rueda: el ángulo da el matiz y la distancia, la saturación.
+priv fn move_mark(mut s: State, x: f64, y: f64) {
+    let r = std.f64.sqrt(x * x + y * y) / DISC
+    let at = s.active
+    // Junto al centro el ángulo es inestable y el color, gris: se conserva el matiz.
+    if r > 0.03 { s.palette.turn_to(at, bloodhue.wrap(std.f64.atan2(x, -y) * 57.29577951308232)) }
+    s.palette.set(at, bloodhue.Hsl { s: bloodhue.unit(r), ..s.pick() })
+    refresh(mut s)
+}
+
+/// La marca de la rueda que hay bajo el puntero.
+priv fn grabbed_mark(s: State, x: f64, y: f64) -> Option<u64> {
+    let best: Option<u64> = .None
+    let top = GRAB_MARK * GRAB_MARK
+    let all = marks(s.palette)
+    for i in 0u64..all.len() {
+        let (mx, my) = polar(all[i].deg, all[i].r * DISC)
+        let d = (mx - x) * (mx - x) + (my - y) * (my - y)
+        // A igual distancia gana el activo, que se dibuja encima.
+        if d < top || (d == top && i == s.active) { top = d; best = .Some(i) }
+    }
+    best
+}
+
+priv fn grabbed_spot(spots: [bloodhue.Spot], t: Touch) -> Option<u64> {
+    let best: Option<u64> = .None
+    let top = GRAB_SPOT * GRAB_SPOT
+    for i in 0u64..spots.len() {
+        let dx = spots[i].x * t.w - t.x
+        let dy = spots[i].y * t.h - t.y
+        let d = dx * dx + dy * dy
+        if d < top { top = d; best = .Some(i) }
+    }
+    best
+}
+
+/// Si la paleta es la que se sacó de la foto, sin cambios posteriores.
+pub fn State.from_photo(s: State) -> bool {
+    if s.sample.spots.is_empty() || !(s.palette.rule is .Custom) { return false }
+    let now = s.palette.rgb()
+    for i in 0u64..s.sample.spots.len() { if now[i] != s.sample.spots[i].rgb { return false } }
+    true
+}
+
+/// Convierte los colores de la foto en la paleta.
+priv fn use_spots(mut s: State) {
+    if s.sample.spots.is_empty() { return }
+    // La foto puede dar menos colores de los que tiene una paleta.
+    let colors: Vec<bloodhue.Rgb8> = []
+    for x in s.sample.spots { colors.push(x.rgb) }
+    s.palette = bloodhue.Palette.custom(colors, s.palette.model)
+    refresh(mut s)
+}
+
+/// Lleva el punto activo a otro sitio de la foto y toma el color de ese píxel.
+priv fn move_spot(mut s: State, x: f64, y: f64) {
+    if s.active >= s.sample.spots.len() { return }
+    // El último píxel empieza justo antes de 1.
+    let fx = std.f64.min(bloodhue.unit(x), 0.9999)
+    let fy = std.f64.min(bloodhue.unit(y), 0.9999)
+    let found: Option<bloodhue.Rgb8> = match s.shot { .Ready(shot) => shot.photo.at(fx, fy), _ => .None }
+    let .Some(rgb) = found else { return }
+    s.sample.spots[s.active] = bloodhue.Spot { x: fx, y: fy, rgb }
+    use_spots(mut s)
+}
+
+/// Saca otra vez la paleta de la foto con el ambiente elegido.
+priv fn take_theme(mut s: State) {
+    s.sample.spots = match s.shot {
+        .Ready(shot) => shot.photo.locate(shot.reading.theme(s.sample.mood)),
+        _ => return,
+    }
+    s.active = 0
+    use_spots(mut s)
+}
+
+priv fn take_gradient(mut s: State) {
+    s.sample.gradient = match s.shot { .Ready(shot) => shot.reading.gradient(s.sample.steps), _ => [] }
+}
+
+priv fn open_shot(files: Vec<web.FileData>) -> PhotoState {
+    if files.is_empty() { return .Empty }
+    let photo = bloodhue.open_photo(files[0].bytes) catch {
+        bloodhue.PhotoError.Unsupported => return .Failed(.Unsupported),
+        bloodhue.PhotoError.Damaged => return .Failed(.Damaged),
+        bloodhue.PhotoError.TooLarge => return .Failed(.TooLarge),
+    }
+    let reading = bloodhue.read_pixels(photo.rgba)
+    .Ready(Shot { photo: move photo, reading: move reading })
+}
+
+priv fn paint_photo(p: bloodhue.Photo, mut c: web.Cmds<Msg>) {
+    let g = web.Canvas2d.new()
+    g.size(p.w.to_f32(), p.h.to_f32(), 1.0)
+    g.put_rgba(0, 0, p.w, p.h, p.rgba)
+    c.canvas2d(".shot__canvas", g.to_vec())
+}
+
+/// Empieza a trabajar con otra paleta.
+priv fn edit_saved(mut s: State, move e: SavedEdit, mut c: web.Cmds<Msg>) {
+    s.edit = move e
+    c.storage_get(SAVED_KEY)
+}
+
+priv fn apply_saved(mut s: State, text: Option<str>, mut c: web.Cmds<Msg>) {
+    let all = match text { .Some(t) => bloodhue.read_saved(t), .None => [] }
+    let changed = !(s.edit is .None)
+    match s.edit {
+        .None => {},
+        // La última guardada va primero, y guardar dos veces la misma no la repite.
+        .Add(p) => {
+            all.retain { q => q != p }
+            let rest = move all
+            all = [p.clone()]
+            for q in rest { all.push(q.clone()) }
+            all.truncate(MAX_SAVED)
+        },
+        .Remove(p) => { all.retain { q => q != p } },
+    }
+    if changed { c.storage_set(SAVED_KEY, bloodhue.write_saved(all)) }
+    s.edit = .None
+    s.saved = move all
+}
+
+/// Cambia el color del texto por el más parecido que se lee bien sobre el fondo.
+priv fn fix_contrast(mut s: State) {
+    // Si son el mismo color, el fondo cambiaría a la vez que el texto.
+    if s.text_at == s.back_at { return }
+    let rgb = s.palette.rgb()
+    let .Some(c) = bloodhue.readable(s.palette.colors()[s.text_at], rgb[s.back_at], bloodhue.AA_TEXT) else { return }
+    // Retocar el color base movería también el fondo, así que antes se suelta la armonía.
+    if s.text_at == 0 { s.palette.set_rule(.Custom) }
+    let at = s.text_at
+    s.palette.set(at, c)
+    refresh(mut s)
+}
+
+priv fn set_lang(mut s: State, lang: Lang, mut c: web.Cmds<Msg>) {
+    s.lang = lang
+    let t = texts(lang)
+    c.set_doc_attr("lang", t.html_lang)
+    c.set_title(t.page_title)
+}
+
+priv fn set_ground(mut s: State, dark: bool, mut c: web.Cmds<Msg>) {
+    s.dark = dark
+    c.set_doc_attr("data-ground", if dark { "dark" } else { "light" })
+}
+
+priv fn download(s: State, f: File, mut c: web.Cmds<Msg>) {
+    let colors = s.palette.rgb()
+    match f {
+        .Ase => c.download("bloodhue.ase", bloodhue.as_ase(colors)),
+        .Gpl => c.download_text("bloodhue.gpl", bloodhue.as_gpl(colors)),
+        .Svg => c.download_text("bloodhue.svg", bloodhue.as_svg(colors), "image/svg+xml"),
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
+    match move msg {
+        .Show(screen) => {
+            s.screen = screen
+            // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
+            if screen is .Photo { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } }
+        },
+        .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
+        .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
+        // Manda lo que se eligió a mano; si no hay nada, se pregunta al navegador.
+        .StoredLang(text) => match text {
+            .Some(code) => set_lang(mut s, lang_of(code), mut c),
+            .None => c.format_intl(LANG_KEY, []),
+        },
+        .BrowserLang(code) => set_lang(mut s, lang_of(code), mut c),
+        .Ground(text) => set_ground(mut s, text == .Some("dark"), mut c),
+        .SetModel(m) => {
+            let at = s.active
+            let keep = s.pick()
+            s.palette.model = m
+            // Al cambiar de rueda se mueven las parejas, no el color que se está ajustando.
+            s.palette.set(at, keep)
+            refresh(mut s)
+        },
+        .SetHarmony(h) => { s.palette.set_rule(h); refresh(mut s) },
+        .SetSpread(x) => { s.palette.set_spread(x); refresh(mut s) },
+        .SetMode(m) => { s.mode = m },
+        .Hush(on) => { s.hushed = on },
+        .Select(i) => { s.active = i; s.used_band = true; refresh(mut s) },
+        .WheelDown(t) => {
+            s.drag = .Wheel
+            s.used_wheel = true
+            c.set_pointer_capture(.Select(".wheel"), t.pointer)
+            let (x, y) = on_wheel(t)
+            match grabbed_mark(s, x, y) {
+                .Some(i) => {
+                    s.active = i
+                    let (mx, my) = polar(s.palette.angle(i), s.pick().s * DISC)
+                    s.grip = (mx - x, my - y)
+                    refresh(mut s)
+                },
+                .None => { s.grip = (0.0, 0.0); move_mark(mut s, x, y) },
+            }
+        },
+        .WheelMove(t) => {
+            if !(s.drag is .Wheel) { c.skip_draw(); return }
+            let (x, y) = on_wheel(t)
+            let (dx, dy) = s.grip
+            move_mark(mut s, x + dx, y + dy)
+        },
+        .SetAngle(angle) => turn_to(mut s, angle),
+        .SetColor(color) => { let at = s.active; s.palette.set(at, color); refresh(mut s) },
+        .SetRgb(rgb) => set_rgb(mut s, rgb),
+        .TypeHex(raw) => {
+            if bloodhue.parse_hex(raw) is .Some(rgb) { set_rgb(mut s, rgb) }
+            s.hex = move raw
+        },
+        .Copy(text) => {
+            c.clipboard_write(text, reply_key: COPY_KEY)
+            s.copy = .Done(move text)
+        },
+        .Copied(ok) => { if ok { c.skip_draw() } else { s.copy = .Failed } },
+        .Download(f) => { download(s, f, mut c); c.skip_draw() },
+        .SetText(i) => { s.text_at = i },
+        .SetBack(i) => { s.back_at = i },
+        .FixContrast => fix_contrast(mut s),
+        .Save => { let p = s.palette.rgb(); edit_saved(mut s, .Add(move p), mut c) },
+        .Saved(text) => apply_saved(mut s, text, mut c),
+        .OpenSaved(i) => {
+            if i >= s.saved.len() { c.skip_draw(); return }
+            let p = bloodhue.Palette.custom(s.saved[i], s.palette.model)
+            s.palette = move p
+            s.active = 0
+            refresh(mut s)
+        },
+        .DropSaved(i) => {
+            if i >= s.saved.len() { c.skip_draw(); return }
+            let p = s.saved[i].clone()
+            edit_saved(mut s, .Remove(move p), mut c)
+        },
+        .PhotoChosen => {
+            s.shot = .Reading
+            c.read_files(FILE_KEY, .Select(".pick__input"), max_bytes: MAX_FILE_BYTES, max_files: 1)
+        },
+        .PhotoRead(.Ok(files)) => {
+            s.shot = open_shot(files)
+            take_theme(mut s)
+            take_gradient(mut s)
+            if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) }
+        },
+        .PhotoRead(.Err(e)) => {
+            s.shot = .Failed(match e { .TooLarge { .. } => .TooLarge, _ => .Unreadable })
+        },
+        .SetMood(m) => { s.sample.mood = m; take_theme(mut s) },
+        .SetSteps(x) => { s.sample.steps = std.f64.round(x).to_u64(); take_gradient(mut s) },
+        .SpotDown(t) => {
+            let .Some(i) = grabbed_spot(s.sample.spots, t) else { c.skip_draw(); return }
+            s.active = i
+            use_spots(mut s)
+            s.drag = .Spot
+            c.set_pointer_capture(.Select(".stage"), t.pointer)
+        },
+        .SpotMove(t) => {
+            if !(s.drag is .Spot) || t.w <= 0.0 || t.h <= 0.0 { c.skip_draw(); return }
+            move_spot(mut s, t.x / t.w, t.y / t.h)
+        },
+        // Pulsar fuera de los puntos lleva allí el activo. Tras arrastrar, el clic cae sobre el punto.
+        .SpotTap(t) => {
+            if t.w <= 0.0 || t.h <= 0.0 || grabbed_spot(s.sample.spots, t) is .Some(_) { c.skip_draw(); return }
+            move_spot(mut s, t.x / t.w, t.y / t.h)
+        },
+        .SelectSpot(i) => { s.active = i; use_spots(mut s) },
+        .SpotKey(i, key, big) => {
+            let step: f64 = if big { 0.05 } else { 0.01 }
+            let (dx, dy): (f64, f64) = match key {
+                "ArrowLeft" => (0.0 - step, 0.0),
+                "ArrowRight" => (step, 0.0),
+                "ArrowUp" => (0.0, 0.0 - step),
+                "ArrowDown" => (0.0, step),
+                _ => { c.skip_draw(); return },
+            }
+            if i >= s.sample.spots.len() { c.skip_draw(); return }
+            c.prevent_default()
+            s.active = i
+            let at = s.sample.spots[i]
+            move_spot(mut s, at.x + dx, at.y + dy)
+        },
+        .DragEnd => { s.drag = .None },
+        .UseTheme => { s.active = 0; use_spots(mut s) },
+        .SeeOnWheel => {
+            if !s.from_photo() { s.active = 0; use_spots(mut s) }
+            s.screen = .Wheel
+        },
+    }
+}
+
+/// La armonía de la foto y el color de su paleta que mejor representa al radio principal.
+pub fn lead_color(r: bloodhue.Reading, model: bloodhue.Model) -> Option<(bloodhue.Match, bloodhue.Rgb8)> {
+    let m: bloodhue.Match = match r.verdict(model) {
+        .Follows(m) | .Loose(m) => m,
+        .Neutral => return .None,
+    }
+    let best: Option<bloodhue.Rgb8> = .None
+    let top = 0.0
+    for w in r.swatches {
+        let chroma = w.rgb.to_lab().chroma()
+        if chroma < bloodhue.NEUTRAL_CHROMA { continue }
+        let gap = bloodhue.hue_gap(model.angle_of(w.rgb.to_hsl().h), m.angle)
+        // Pesa la superficie y el croma, y se descuenta lo lejos que queda del radio.
+        let score = w.share * chroma / (1.0 + gap * gap / 200.0)
+        if score > top { top = score; best = .Some(w.rgb) }
+    }
+    match best { .Some(rgb) => .Some((m, rgb)), .None => .None }
+}
+
+pub fn listen(s: State, mut sub: web.Subs<Msg>) {
+    sub.window_key("help") { move ev => .Hush(ev.key.key == "Escape") }
+    if s.hushed { sub.window_pointer_down() { _ => .Hush(false) } }
+    sub.files(FILE_KEY) { move r => .PhotoRead(move r) }
+    sub.clipboard(COPY_KEY) { ok => .Copied(ok) }
+    sub.storage(SAVED_KEY) { move text => .Saved(move text) }
+    sub.storage(GROUND_KEY) { move text => .Ground(move text) }
+    sub.storage(LANG_KEY) { move text => .StoredLang(move text) }
+    sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
+}
+
+priv fn mount(mut _s: State, _env: web.Env, mut c: web.Cmds<Msg>) {
+    for key in [SAVED_KEY, GROUND_KEY, LANG_KEY] { c.storage_get(key) }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("bloodhue", init, draw, on).listen(listen).on_mount(mount)
+}

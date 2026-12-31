@@ -1,0 +1,10 @@
+/// `bloodhue`: teoría del color pura (rueda, armonías, paletas de fotos). Sin interfaz ni E/S.
+Package {
+    name: "bloodhue"
+    src: "."
+    caps: []
+    deps: [
+        Dep { name: "color", source: .Blood }
+        Dep { name: "image", source: .Blood }
+    ]
+}

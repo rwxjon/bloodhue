@@ -1,0 +1,4 @@
+# Mismos finales de línea en Windows y Linux: build.sh no funciona con los de Windows
+* text=auto eol=lf
+*.woff2 binary
+*.png binary

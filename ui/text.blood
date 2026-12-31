@@ -1,0 +1,728 @@
+/// Todos los textos de la aplicación. Para añadir un idioma: una variante en `Lang` y otra función
+/// como `es`. El compilador avisa si falta alguna frase.
+namespace bloodhue.ui
+
+@derive(Copy, Eq, Show, web.Wire)
+pub enum Lang { Es, En }
+
+/// Nombre y explicación de una armonía.
+pub struct Lesson {
+    pub name: str
+    pub title: str
+    pub why: str
+    pub photo: str
+}
+
+pub struct Texts {
+    pub html_lang: str
+    pub page_title: str
+    pub page_description: str
+    pub nav_label: str
+    pub nav_wheel: str
+    pub nav_photo: str
+    pub nav_check: str
+    /// Escrito en el otro idioma, para quien no entienda este.
+    pub other_lang: str
+    pub ground_dark: str
+    pub ground_light: str
+    pub color_label: str
+    pub band_label: str
+    pub export_title: str
+    pub saved_empty: str
+    pub copy_title: str
+    pub download_title: str
+    pub ase_for: str
+    pub gpl_for: str
+    pub svg_for: str
+    pub sample: str
+    pub drop: str
+    pub guide: str
+    pub about_title: str
+    pub tip_about: str
+    /// La frase que presenta la aplicación, antes y después del nombre del autor.
+    pub about_by: str
+    pub about_what: str
+    pub about_data: str
+    pub about_photos: str
+    pub about_saved: str
+    pub about_tracking: str
+    pub about_terms: str
+    pub help_title: str
+    pub tip_nav_wheel: str
+    pub tip_nav_check: str
+    pub tip_saved: str
+    pub tip_export: str
+    pub tip_wheel: str
+    pub tip_band: str
+    pub tip_hsl: str
+    pub tip_hsb: str
+    pub tip_rgb: str
+    pub tip_hue: str
+    pub tip_saturation: str
+    pub tip_lightness: str
+    pub tip_brightness: str
+    pub tip_channel: str
+    pub tip_spread: str
+    pub tip_see: str
+    pub tip_contrast: str
+    pub tip_normal: str
+    pub tip_large: str
+    pub tip_strict: str
+    pub tip_fix: str
+    /// Con `{x}`, el contraste que hay.
+    pub tip_enough: str
+    pub tip_short: str
+    pub tip_text: str
+    pub tip_back: str
+    pub tip_vision: str
+    pub tip_clear: str
+    pub tip_confused: str
+    pub wheel_label: str
+    pub model_label: str
+    pub light: str
+    pub light_note: str
+    pub paint: str
+    pub paint_note: str
+    /// Nombre corto de cada rueda, para usar dentro de una frase.
+    pub light_short: str
+    pub paint_short: str
+    pub hue: str
+    pub saturation: str
+    pub lightness: str
+    pub hex: str
+    pub hex_bad: str
+    pub harmony_label: str
+    /// `{hex}` es el código del color.
+    pub copy: str
+    pub copied: str
+    pub copy_failed: str
+    /// `{color}` es el nombre del color y `{n}` su puesto.
+    pub choose_color: str
+    pub mode_label: str
+    pub brightness: str
+    pub red: str
+    pub green: str
+    pub blue: str
+    pub codes_label: str
+    pub spread: str
+    pub copy_list: str
+    pub copy_css: str
+    pub save: str
+    pub saved_title: str
+    /// `{n}` es el puesto en la lista.
+    pub open_saved: str
+    pub drop_saved: str
+    pub contrast_title: str
+    pub text_label: str
+    pub back_label: str
+    pub normal_text: str
+    pub large_text: str
+    pub strict_text: str
+    pub pass: str
+    pub fail: str
+    pub reads_same: str
+    pub reads_poor: str
+    pub reads_large: str
+    pub reads_well: str
+    pub reads_best: str
+    pub fix: str
+    pub vision_title: str
+    pub vision_note: str
+    pub normal_vision: str
+    pub clear: str
+    /// `{pairs}` son las parejas que se confunden.
+    pub confused: str
+    pub and: str
+    pub gray_pick_title: str
+    pub gray_pick: str
+    pub choose: str
+    pub choose_other: str
+    pub privacy: str
+    pub reading: str
+    pub canvas_label: str
+    pub follows_note: str
+    pub loose: str
+    pub loose_note: str
+    pub neutral: str
+    pub neutral_note: str
+    pub see_on_wheel: str
+    pub mood_label: str
+    /// `{n}` es el número del punto y `{color}` su color.
+    pub spot_label: str
+    pub spots_hint: str
+    pub use_theme: str
+    pub gradient_title: str
+    pub gradient_note: str
+    pub steps: str
+    pub copy_gradient: str
+    pub err_unsupported: str
+    pub err_damaged: str
+    pub err_too_large: str
+    pub err_read: str
+}
+
+/// El idioma que corresponde a un código como `es-MX`. A quien no lee español se le habla en inglés.
+pub fn lang_of(code: str) -> Lang { if code.starts_with("es") { .Es } else { .En } }
+
+pub fn texts(l: Lang) -> Texts { match l { .Es => es(), .En => en() } }
+
+pub fn lesson(l: Lang, h: bloodhue.Harmony) -> Lesson { match l { .Es => es_lesson(h), .En => en_lesson(h) } }
+
+pub fn mood_name(l: Lang, m: bloodhue.Mood) -> str {
+    match l {
+        .Es => match m {
+            .Dominant => "Dominantes",
+            .Colorful => "Colorido",
+            .Bright => "Vivo",
+            .Muted => "Apagado",
+            .Deep => "Profundo",
+            .Dark => "Oscuro",
+        },
+        .En => match m {
+            .Dominant => "Dominant",
+            .Colorful => "Colorful",
+            .Bright => "Bright",
+            .Muted => "Muted",
+            .Deep => "Deep",
+            .Dark => "Dark",
+        },
+    }
+}
+
+pub fn mood_tip(l: Lang, m: bloodhue.Mood) -> str {
+    match l {
+        .Es => match m {
+            .Dominant => "Los colores que más superficie ocupan",
+            .Colorful => "Los más vivos y distintos entre sí",
+            .Bright => "Claros y con fuerza",
+            .Muted => "Suaves, con poca saturación",
+            .Deep => "Intensos y más bien oscuros",
+            .Dark => "Los de las sombras",
+        },
+        .En => match m {
+            .Dominant => "The colors that cover the most area",
+            .Colorful => "The most vivid and varied ones",
+            .Bright => "Light and lively",
+            .Muted => "Soft, with little saturation",
+            .Deep => "Intense and rather dark",
+            .Dark => "The ones in the shadows",
+        },
+    }
+}
+
+pub fn vision_name(l: Lang, x: bloodhue.Vision) -> str {
+    match l {
+        .Es => match x {
+            .Deutan => "Sin conos verdes (deuteranopia)",
+            .Protan => "Sin conos rojos (protanopia)",
+            .Tritan => "Sin conos azules (tritanopia)",
+        },
+        .En => match x {
+            .Deutan => "No green cones (deuteranopia)",
+            .Protan => "No red cones (protanopia)",
+            .Tritan => "No blue cones (tritanopia)",
+        },
+    }
+}
+
+pub fn vision_tip(l: Lang, x: bloodhue.Vision) -> str {
+    match l {
+        .Es => match x {
+            .Deutan => "Rojos y verdes se parecen",
+            .Protan => "Rojos y verdes se parecen, y los rojos se ven más oscuros",
+            .Tritan => "Los azules se parecen a los verdes, y los amarillos a los rosas",
+        },
+        .En => match x {
+            .Deutan => "Reds and greens look alike",
+            .Protan => "Reds and greens look alike, and reds look darker",
+            .Tritan => "Blues look like greens, and yellows look like pinks",
+        },
+    }
+}
+
+pub fn color_name(l: Lang, c: bloodhue.Rgb8) -> str {
+    let (family, tone) = c.name()
+    match l { .Es => es_color(family, tone), .En => en_color(family, tone) }
+}
+
+priv fn es() -> Texts {
+    Texts {
+        html_lang: "es",
+        page_title: "Bloodhue: teoría del color con tus fotos",
+        page_description: "Elige un color y descubre con cuáles combina y por qué. Abre una foto y mira qué armonía sigue.",
+        nav_label: "Pantallas",
+        nav_wheel: "Rueda",
+        nav_photo: "Foto",
+        nav_check: "Legibilidad",
+        other_lang: "View in English",
+        ground_dark: "Ver sobre fondo oscuro",
+        ground_light: "Ver sobre fondo claro",
+        color_label: "Color activo",
+        band_label: "Paleta",
+        export_title: "Exportar",
+        saved_empty: "Las paletas que guardes se quedan en este navegador.",
+        copy_title: "Copiar",
+        download_title: "Descargar",
+        ase_for: "Photoshop, Illustrator, InDesign",
+        gpl_for: "GIMP, Krita, Inkscape",
+        svg_for: "imagen con las muestras",
+        sample: "Un texto normal, del tamaño que usarías para leer un párrafo.",
+        drop: "Saca la paleta de una foto",
+        guide: "El ancho de cada franja sugiere cuánto espacio darle. Es una guía, no una regla.",
+        about_title: "Acerca de",
+        tip_about: "Qué es Bloodhue y qué pasa con tus fotos",
+        about_by: "Bloodhue es un proyecto de prueba de",
+        about_what: ", hecho con el lenguaje Blood para probar WebAssembly. Sirve para aprender teoría del color con una rueda y con tus fotos.",
+        about_data: "Tus fotos y tus datos",
+        about_photos: "Las fotos no se suben a ningún servidor ni se guardan. Se leen en tu navegador y se olvidan al cerrar la página.",
+        about_saved: "Las paletas que guardes, el idioma y el fondo claro u oscuro se quedan solo en este navegador. Se borran al eliminar los datos del sitio.",
+        about_tracking: "No hay cuentas, cookies, anuncios ni estadísticas de uso. La web publicada está en GitHub Pages, que registra la dirección IP de las visitas por seguridad.",
+        about_terms: "Se ofrece tal cual, sin garantías. Bloodhue, Blood y blood-web tienen licencia MIT, y la letra Jost, licencia OFL.",
+        help_title: "Cómo funciona",
+        tip_nav_wheel: "Crea una paleta a partir de un color",
+        tip_nav_check: "Mira si la paleta se lee y se distingue",
+        tip_saved: "Guarda esta paleta o abre una anterior",
+        tip_export: "Copia o descarga la paleta para otros programas",
+        tip_wheel: "Arrastra un color: al girarlo cambia el matiz y hacia el centro se apaga",
+        tip_band: "Elige qué color ajustar",
+        tip_hsl: "Matiz, saturación y luminosidad. Cómodo para aclarar u oscurecer",
+        tip_hsb: "Matiz, saturación y brillo. Como el selector de Photoshop",
+        tip_rgb: "Rojo, verde y azul. Como los mezcla una pantalla",
+        tip_hue: "Qué color es: su ángulo en la rueda",
+        tip_saturation: "Lo vivo que es. Al 0 % queda en gris",
+        tip_lightness: "De negro a blanco. El color es más vivo al 50 %",
+        tip_brightness: "Cuánta luz tiene. Al 0 % es negro",
+        tip_channel: "Cuánta luz de este color lleva, de 0 a 255",
+        tip_spread: "Cuánto se separan los colores en la rueda",
+        tip_see: "Coloca en la rueda estos mismos colores de la foto",
+        tip_contrast: "Diferencia de luz entre texto y fondo. 1 es ninguna y 21, negro sobre blanco",
+        tip_normal: "Lo que piden las normas WCAG para leer un párrafo sin esfuerzo (nivel AA)",
+        tip_large: "Las letras desde 24 px, los iconos y los botones necesitan menos (nivel AA)",
+        tip_strict: "Para que también lea un párrafo quien ve con dificultad (nivel AAA)",
+        tip_fix: "Aclara u oscurece el texto lo justo para llegar a 4,5",
+        tip_enough: "El contraste es {x} y llega al mínimo",
+        tip_short: "El contraste es {x}, menos del mínimo. Aclara u oscurece uno de los dos colores",
+        tip_text: "Qué color de la paleta llevan las letras",
+        tip_back: "Qué color de la paleta va detrás",
+        tip_vision: "Cómo ve tu paleta una persona a la que le falta un tipo de cono",
+        tip_clear: "Ninguna pareja de colores queda demasiado parecida",
+        tip_confused: "Son los números de la paleta. Aclara u oscurece uno de los dos para separarlos",
+        wheel_label: "Rueda de color. Arrastra cualquier color para cambiar su matiz y su saturación.",
+        model_label: "Tipo de rueda",
+        light: "Luz",
+        light_note: "RGB, como mezclan la luz las pantallas y las cámaras. Frente al rojo está el cian.",
+        paint: "Pintura",
+        paint_note: "RYB, la rueda de los pintores. Frente al rojo está el verde. Es una aproximación.",
+        light_short: "luz (RGB)",
+        paint_short: "pintura (RYB)",
+        hue: "Matiz",
+        saturation: "Saturación",
+        lightness: "Luminosidad",
+        hex: "Código",
+        hex_bad: "Escribe un código como #e6a73c.",
+        harmony_label: "Armonía",
+        copy: "Copiar {hex}",
+        copied: "Copiado",
+        copy_failed: "No se pudo copiar",
+        choose_color: "Ajustar el color {n}, {color}",
+        mode_label: "Controles",
+        brightness: "Brillo",
+        red: "Rojo",
+        green: "Verde",
+        blue: "Azul",
+        codes_label: "Copiar el color",
+        spread: "Apertura",
+        copy_list: "Lista de códigos",
+        copy_css: "Variables CSS",
+        save: "Guardar la paleta actual",
+        saved_title: "Guardadas",
+        open_saved: "Abrir la paleta {n}",
+        drop_saved: "Quitar la paleta {n}",
+        contrast_title: "Contraste",
+        text_label: "Texto",
+        back_label: "Fondo",
+        normal_text: "Párrafos: mínimo 4,5",
+        large_text: "Títulos: mínimo 3",
+        strict_text: "Nivel exigente: mínimo 7",
+        pass: "Suficiente",
+        fail: "Poco contraste",
+        reads_same: "Texto y fondo son el mismo color.",
+        reads_poor: "No se lee bien.",
+        reads_large: "Solo se lee bien en títulos e iconos.",
+        reads_well: "Se lee bien, también en párrafos.",
+        reads_best: "Se lee muy bien.",
+        fix: "Ajustar el texto",
+        vision_title: "Daltonismo",
+        vision_note: "Simulación aproximada. Si dos colores se confunden, separa su luminosidad: esa diferencia la ve todo el mundo.",
+        normal_vision: "Visión normal",
+        clear: "Se distinguen todos.",
+        confused: "Se confunden {pairs}.",
+        and: "y",
+        gray_pick_title: "Un gris no tiene matiz",
+        gray_pick: "Una armonía compara ángulos de la rueda y un gris no apunta a ninguno. Sube la saturación para volver a verlas.",
+        choose: "Elegir una foto",
+        choose_other: "Elegir otra foto",
+        privacy: "También puedes soltarla aquí. JPG, PNG o WebP. Se analiza en tu navegador y no sale de tu dispositivo.",
+        reading: "Leyendo la foto…",
+        canvas_label: "Tu foto, con un punto en el sitio del que sale cada color",
+        follows_note: "El {pct} del color encaja en esta armonía sobre la rueda de {wheel}. Manda el {color}.",
+        loose: "Sin una armonía clara",
+        loose_note: "La más cercana es la {name}: {pct} del color en la rueda de {wheel}. Muchas fotos buenas viven de la luz o la composición.",
+        neutral: "Casi sin color",
+        neutral_note: "Mandan los grises. Aquí trabaja el contraste entre luces y sombras.",
+        see_on_wheel: "Ver en la rueda",
+        mood_label: "Ambiente",
+        spot_label: "Punto {n}, {color}. Muévelo con las flechas.",
+        spots_hint: "Arrastra los puntos para tomar otros colores de la foto.",
+        use_theme: "Volver a los colores de la foto",
+        gradient_title: "De las sombras a las luces",
+        gradient_note: "La foto ordenada de oscuro a claro, en partes de igual superficie. Sirve como mapa de degradado para llevar su ambiente a otra imagen.",
+        steps: "Colores",
+        copy_gradient: "Copiar el degradado en CSS",
+        err_unsupported: "No puedo abrir ese archivo. Prueba con JPG, PNG o WebP. Si viene de un iPhone (HEIC) o es un RAW, expórtalo antes a JPG.",
+        err_damaged: "El archivo parece dañado o incompleto. Prueba con otra copia.",
+        err_too_large: "La foto es demasiado grande. Prueba con una copia más pequeña.",
+        err_read: "El navegador no pudo leer el archivo. Vuelve a elegirlo.",
+    }
+}
+
+priv fn es_lesson(h: bloodhue.Harmony) -> Lesson {
+    match h {
+        .Mono => Lesson {
+            name: "Monocromática",
+            title: "Un solo matiz, más claro o más oscuro",
+            why: "Todo comparte el mismo matiz, así que nada compite. La diferencia la ponen la luz y la saturación.",
+            photo: "Niebla, hora azul o interiores con una sola luz. Cuida el contraste entre claros y oscuros, o la imagen quedará plana.",
+        },
+        .Shades => Lesson {
+            name: "Tonos",
+            title: "El mismo color, con más o menos luz",
+            why: "No cambian el matiz ni la saturación, solo la luminosidad. Es la escala más sobria, y la que mejor ordena por importancia.",
+            photo: "Siluetas, contraluces y escenas teñidas por una sola luz. Es lo que ves al virar una foto a un color.",
+        },
+        .Analogous => Lesson {
+            name: "Análoga",
+            title: "Vecinos en la rueda",
+            why: "Son colores contiguos que comparten parte de su mezcla. El ojo pasa de uno a otro sin saltos y el conjunto resulta tranquilo.",
+            photo: "Bosques, otoños y atardeceres. Deja que un color domine y usa los vecinos para dar profundidad.",
+        },
+        .Complementary => Lesson {
+            name: "Complementaria",
+            title: "Dos colores enfrentados",
+            why: "Están en lados opuestos de la rueda y no se parecen en nada. Juntos, cada uno hace que el otro parezca más intenso.",
+            photo: "Piel cálida sobre fondo azulado, o una luz naranja en la hora azul. Funciona mejor si uno ocupa mucho más espacio que el otro.",
+        },
+        .Split => Lesson {
+            name: "Complementaria dividida",
+            title: "Un color frente a los vecinos de su opuesto",
+            why: "En lugar del opuesto exacto usa los dos que tiene al lado. Conserva casi todo el contraste y es más fácil de equilibrar.",
+            photo: "Un sujeto cálido ante un cielo que va del azul al verde. Deja el color solitario para lo que quieras destacar.",
+        },
+        .DoubleSplit => Lesson {
+            name: "Doble dividida",
+            title: "Un color, sus vecinos y los de su opuesto",
+            why: "Forma una equis en la rueda: dos parejas de opuestos alrededor del color base. Da variedad sin perder un eje claro.",
+            photo: "Atardeceres con naranjas y rosas sobre azules y turquesas. Decide si mandan los cálidos o los fríos.",
+        },
+        .Triad => Lesson {
+            name: "Tríada",
+            title: "Tres colores a la misma distancia",
+            why: "Forman un triángulo equilátero. Hay mucho contraste, pero está repartido y ninguno queda aislado.",
+            photo: "Mercados, calles y ropa de colores. Si se vuelve un caos, baja la saturación de dos y deja vivo el tercero.",
+        },
+        .Square => Lesson {
+            name: "Cuadrada",
+            title: "Cuatro colores a la misma distancia",
+            why: "Son dos parejas de opuestos en ángulo recto. Aparecen todas las familias de color, así que ninguna destaca por sí sola.",
+            photo: "Ferias, grafitis y globos. Pide un protagonista claro por tamaño o por luz.",
+        },
+        .Compound => Lesson {
+            name: "Compuesta",
+            title: "Vecinos a un lado y casi opuestos al otro",
+            why: "Junta la calma de los análogos con un contraste que no llega a ser frontal. Todo cae en la misma mitad de la rueda.",
+            photo: "Paisajes de otoño con agua o cielo. Los vecinos hacen de fondo y los casi opuestos dan el acento.",
+        },
+        .Custom => Lesson {
+            name: "Personalizada",
+            title: "Cinco colores sin regla",
+            why: "Cada color se mueve por su cuenta. Es útil para partir de una foto o para romper una armonía a propósito.",
+            photo: "Muchas fotos memorables no siguen ninguna armonía. Comprueba qué color manda y si hay contraste de luz.",
+        },
+        .Tetrad => Lesson {
+            name: "Tétrada",
+            title: "Dos parejas de opuestos",
+            why: "Combina dos pares de complementarios que forman un rectángulo. Es la más rica y también la más difícil de equilibrar.",
+            photo: "Escenas con muchos elementos, como neones o festivales. Elige un color principal y deja los otros tres para detalles.",
+        },
+    }
+}
+
+priv fn es_color(f: bloodhue.Family, t: bloodhue.Tone) -> str {
+    let base = match f {
+        .Black => "negro",
+        .Gray => "gris",
+        .White => "blanco",
+        .Red => "rojo",
+        .Orange => "naranja",
+        .Brown => "marrón",
+        .Beige => "beige",
+        .Yellow => "amarillo",
+        .Mustard => "mostaza",
+        .Olive => "oliva",
+        .Lime => "verde lima",
+        .Green => "verde",
+        .Turquoise => "turquesa",
+        .Cyan => "cian",
+        .Blue => "azul",
+        .Violet => "violeta",
+        .Magenta => "magenta",
+        .Pink => "rosa",
+    }
+    match t {
+        .Plain => base,
+        .Dark => "$base oscuro",
+        .Light => "$base claro",
+        .Muted => "$base apagado",
+    }
+}
+
+priv fn en() -> Texts {
+    Texts {
+        html_lang: "en",
+        page_title: "Bloodhue: color theory with your own photos",
+        page_description: "Pick a color and see what goes with it and why. Open a photo and find out which harmony it follows.",
+        nav_label: "Screens",
+        nav_wheel: "Wheel",
+        nav_photo: "Photo",
+        nav_check: "Legibility",
+        other_lang: "Ver en español",
+        ground_dark: "View on a dark background",
+        ground_light: "View on a light background",
+        color_label: "Active color",
+        band_label: "Palette",
+        export_title: "Export",
+        saved_empty: "Palettes you save stay in this browser.",
+        copy_title: "Copy",
+        download_title: "Download",
+        ase_for: "Photoshop, Illustrator, InDesign",
+        gpl_for: "GIMP, Krita, Inkscape",
+        svg_for: "image with the swatches",
+        sample: "Normal text, the size you would use to read a paragraph.",
+        drop: "Get the palette of a photo",
+        guide: "The width of each band suggests how much space to give it. It is a guide, not a rule.",
+        about_title: "About",
+        tip_about: "What Bloodhue is and what happens to your photos",
+        about_by: "Bloodhue is a test project by",
+        about_what: ", made with the Blood language to try out WebAssembly. It teaches color theory with a wheel and your own photos.",
+        about_data: "Your photos and your data",
+        about_photos: "Photos are not uploaded to any server and are not stored. They are read in your browser and forgotten when you close the page.",
+        about_saved: "The palettes you save, the language and the light or dark background stay in this browser only. Clearing the site data deletes them.",
+        about_tracking: "There are no accounts, cookies, ads or usage statistics. The published site is hosted on GitHub Pages, which logs the IP address of each visit for security.",
+        about_terms: "It is offered as is, without warranty. Bloodhue, Blood and blood-web are under the MIT license, and the Jost typeface is under the OFL.",
+        help_title: "How it works",
+        tip_nav_wheel: "Build a palette from a color",
+        tip_nav_check: "See if the palette can be read and told apart",
+        tip_saved: "Save this palette or open an earlier one",
+        tip_export: "Copy or download the palette for other apps",
+        tip_wheel: "Drag a color: turn it to change the hue, move it inwards to mute it",
+        tip_band: "Choose which color to adjust",
+        tip_hsl: "Hue, saturation and lightness. Handy to lighten or darken",
+        tip_hsb: "Hue, saturation and brightness. Like the Photoshop picker",
+        tip_rgb: "Red, green and blue. The way a screen mixes them",
+        tip_hue: "Which color it is: its angle on the wheel",
+        tip_saturation: "How vivid it is. At 0% it turns gray",
+        tip_lightness: "From black to white. The color is most vivid at 50%",
+        tip_brightness: "How much light it has. At 0% it is black",
+        tip_channel: "How much light of this color it has, from 0 to 255",
+        tip_spread: "How far apart the colors sit on the wheel",
+        tip_see: "Put these same photo colors on the wheel",
+        tip_contrast: "Difference in light between text and background. 1 is none and 21 is black on white",
+        tip_normal: "What the WCAG guidelines ask for to read a paragraph with ease (level AA)",
+        tip_large: "Text from 24 px, icons and buttons need less (level AA)",
+        tip_strict: "So that people with low vision can read a paragraph too (level AAA)",
+        tip_fix: "Lighten or darken the text just enough to reach 4.5",
+        tip_enough: "The contrast is {x} and reaches the minimum",
+        tip_short: "The contrast is {x}, below the minimum. Lighten or darken one of the two colors",
+        tip_text: "Which palette color the letters use",
+        tip_back: "Which palette color goes behind",
+        tip_vision: "How someone missing one type of cone sees your palette",
+        tip_clear: "No pair of colors ends up too similar",
+        tip_confused: "These are the palette numbers. Lighten or darken one of the two to tell them apart",
+        wheel_label: "Color wheel. Drag any color to change its hue and saturation.",
+        model_label: "Wheel type",
+        light: "Light",
+        light_note: "RGB, the way screens and cameras mix light. Cyan sits opposite red.",
+        paint: "Paint",
+        paint_note: "RYB, the painter's wheel. Green sits opposite red. It is an approximation.",
+        light_short: "light (RGB)",
+        paint_short: "paint (RYB)",
+        hue: "Hue",
+        saturation: "Saturation",
+        lightness: "Lightness",
+        hex: "Code",
+        hex_bad: "Type a code like #e6a73c.",
+        harmony_label: "Harmony",
+        copy: "Copy {hex}",
+        copied: "Copied",
+        copy_failed: "Could not copy",
+        choose_color: "Adjust color {n}, {color}",
+        mode_label: "Controls",
+        brightness: "Brightness",
+        red: "Red",
+        green: "Green",
+        blue: "Blue",
+        codes_label: "Copy the color",
+        spread: "Spread",
+        copy_list: "List of codes",
+        copy_css: "CSS variables",
+        save: "Save current palette",
+        saved_title: "Saved",
+        open_saved: "Open palette {n}",
+        drop_saved: "Remove palette {n}",
+        contrast_title: "Contrast",
+        text_label: "Text",
+        back_label: "Background",
+        normal_text: "Paragraphs: minimum 4.5",
+        large_text: "Headings: minimum 3",
+        strict_text: "Strict level: minimum 7",
+        pass: "Enough",
+        fail: "Low contrast",
+        reads_same: "Text and background are the same color.",
+        reads_poor: "Hard to read.",
+        reads_large: "Only easy to read in headings and icons.",
+        reads_well: "Easy to read, in paragraphs too.",
+        reads_best: "Very easy to read.",
+        fix: "Adjust the text",
+        vision_title: "Color blindness",
+        vision_note: "Approximate simulation. If two colors get mixed up, move their lightness apart: everyone can see that difference.",
+        normal_vision: "Normal vision",
+        clear: "All of them can be told apart.",
+        confused: "{pairs} look alike.",
+        and: "and",
+        gray_pick_title: "A gray has no hue",
+        gray_pick: "A harmony compares angles on the wheel, and a gray does not point to any. Raise the saturation to see harmonies again.",
+        choose: "Choose a photo",
+        choose_other: "Choose another photo",
+        privacy: "You can also drop it here. JPG, PNG or WebP. It is analyzed in your browser and never leaves your device.",
+        reading: "Reading the photo…",
+        canvas_label: "Your photo, with a dot where each color comes from",
+        follows_note: "{pct} of the color fits this harmony on the {wheel} wheel. The leading color is {color}.",
+        loose: "No clear harmony",
+        loose_note: "The closest is {name}: {pct} of the color on the {wheel} wheel. Many good photos work through light or composition.",
+        neutral: "Almost no color",
+        neutral_note: "Grays lead here. What works is the contrast between light and shadow.",
+        see_on_wheel: "See on the wheel",
+        mood_label: "Mood",
+        spot_label: "Dot {n}, {color}. Move it with the arrow keys.",
+        spots_hint: "Drag the dots to pick other colors from the photo.",
+        use_theme: "Back to the photo's colors",
+        gradient_title: "From shadows to highlights",
+        gradient_note: "The photo sorted from dark to light, in parts of equal area. Use it as a gradient map to give its mood to another image.",
+        steps: "Colors",
+        copy_gradient: "Copy the gradient as CSS",
+        err_unsupported: "This file can't be opened. Try JPG, PNG or WebP. If it comes from an iPhone (HEIC) or is a RAW, export it to JPG first.",
+        err_damaged: "The file seems damaged or incomplete. Try another copy.",
+        err_too_large: "The photo is too large. Try a smaller copy.",
+        err_read: "The browser could not read the file. Choose it again.",
+    }
+}
+
+priv fn en_lesson(h: bloodhue.Harmony) -> Lesson {
+    match h {
+        .Mono => Lesson {
+            name: "Monochromatic",
+            title: "A single hue, lighter or darker",
+            why: "Everything shares one hue, so nothing competes. Light and saturation make the difference.",
+            photo: "Fog, blue hour or interiors with a single light. Mind the contrast between lights and darks, or the image will look flat.",
+        },
+        .Shades => Lesson {
+            name: "Shades",
+            title: "The same color with more or less light",
+            why: "Hue and saturation stay put and only lightness changes. It is the most sober scale, and the best at ranking importance.",
+            photo: "Silhouettes, backlight and scenes tinted by a single light. It is what you see when you tone a photo.",
+        },
+        .Analogous => Lesson {
+            name: "Analogous",
+            title: "Neighbors on the wheel",
+            why: "These colors sit side by side and share part of their mix. The eye moves between them without jumps, so the result feels calm.",
+            photo: "Forests, autumns and sunsets. Let one color lead and use its neighbors to add depth.",
+        },
+        .Complementary => Lesson {
+            name: "Complementary",
+            title: "Two opposite colors",
+            why: "They sit on opposite sides of the wheel and have nothing in common. Together, each one makes the other look more intense.",
+            photo: "Warm skin on a bluish background, or an orange light at blue hour. It works best when one takes up much more space than the other.",
+        },
+        .Split => Lesson {
+            name: "Split complementary",
+            title: "A color facing its opposite's neighbors",
+            why: "Instead of the exact opposite, it uses the two colors next to it. It keeps most of the contrast and is easier to balance.",
+            photo: "A warm subject against a sky that runs from blue to green. Save the lone color for what you want to stand out.",
+        },
+        .DoubleSplit => Lesson {
+            name: "Double split",
+            title: "A color, its neighbors and its opposite's",
+            why: "It draws an X on the wheel: two pairs of opposites around the base color. It adds variety without losing a clear axis.",
+            photo: "Sunsets with oranges and pinks over blues and turquoises. Decide whether warm or cool colors lead.",
+        },
+        .Triad => Lesson {
+            name: "Triad",
+            title: "Three evenly spaced colors",
+            why: "They form an equilateral triangle. There is plenty of contrast, but it is shared out and none is left alone.",
+            photo: "Markets, streets and colorful clothes. If it turns chaotic, lower the saturation of two and let the third one shine.",
+        },
+        .Square => Lesson {
+            name: "Square",
+            title: "Four evenly spaced colors",
+            why: "These are two pairs of opposites at right angles. Every color family appears, so none stands out on its own.",
+            photo: "Fairs, graffiti and balloons. It needs a clear lead, by size or by light.",
+        },
+        .Compound => Lesson {
+            name: "Compound",
+            title: "Neighbors on one side, near opposites facing",
+            why: "It joins the calm of analogous colors with a contrast that is not quite head-on.",
+            photo: "Autumn landscapes with water or sky. The neighbors make the background and the near opposites give the accent.",
+        },
+        .Custom => Lesson {
+            name: "Custom",
+            title: "Five colors with no rule",
+            why: "Each color moves on its own. Useful to start from a photo or to break a harmony on purpose.",
+            photo: "Many memorable photos follow no harmony. Check which color leads and whether there is contrast in light.",
+        },
+        .Tetrad => Lesson {
+            name: "Tetrad",
+            title: "Two pairs of opposites",
+            why: "It combines two complementary pairs that form a rectangle. It is the richest and also the hardest to balance.",
+            photo: "Scenes with many elements, like neon signs or festivals. Pick a main color and leave the other three for details.",
+        },
+    }
+}
+
+priv fn en_color(f: bloodhue.Family, t: bloodhue.Tone) -> str {
+    let base = match f {
+        .Black => "black",
+        .Gray => "gray",
+        .White => "white",
+        .Red => "red",
+        .Orange => "orange",
+        .Brown => "brown",
+        .Beige => "beige",
+        .Mustard => "mustard",
+        .Yellow => "yellow",
+        .Olive => "olive",
+        .Lime => "lime green",
+        .Green => "green",
+        .Turquoise => "turquoise",
+        .Cyan => "cyan",
+        .Blue => "blue",
+        .Violet => "violet",
+        .Magenta => "magenta",
+        .Pink => "pink",
+    }
+    match t {
+        .Plain => base,
+        .Dark => "dark $base",
+        .Light => "light $base",
+        .Muted => "muted $base",
+    }
+}

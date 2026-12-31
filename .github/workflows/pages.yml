@@ -1,0 +1,78 @@
+# Comprueba y prueba Bloodhue en cada cambio. En main, además, publica la web en GitHub Pages.
+name: Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # La misma versión que workspace.blood. Al cambiarla hay que cambiar también la suma.
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_SHA256: "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar clang y wasm-ld
+        run: |
+          if ! command -v clang || ! command -v wasm-ld; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends clang lld
+          fi
+
+      - name: Instalar Blood
+        run: |
+          archive="$RUNNER_TEMP/blood.tar.gz"
+          curl -fsSL --proto '=https' --retry 3 -o "$archive" \
+            "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/blood"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+
+      - name: Comprobar y probar
+        run: |
+          blood check
+          blood lint
+          blood test --engine native
+
+      - name: Compilar la web
+        run: |
+          ./build.sh
+          mkdir -p target/pages
+          cp dist/Bloodhue.html target/pages/index.html
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: target/pages
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

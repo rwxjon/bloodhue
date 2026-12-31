@@ -1,0 +1,142 @@
+namespace bloodhue
+
+priv const BASE: Hsl = Hsl { h: 200.0, s: 0.6, l: 0.45 }
+
+/// Los ángulos de los cinco colores respecto al primero.
+priv fn turns_of(p: Palette) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0u64..STOPS { out.push(wrap(p.angle(i) - p.angle(0) + 1.0e-7)) }
+    out
+}
+
+priv fn expect_turns(rule: Harmony, want: [f64; 5]) {
+    for m in [Model.Light, Model.Paint] {
+        for h in [0.0f64, 47.0, 200.0, 359.5] {
+            let got = turns_of(Palette.new(Hsl { h, ..BASE }, rule, m))
+            for i in 0u64..STOPS { assert hue_gap(got[i], want[i]) < 1.0e-5 }
+        }
+    }
+}
+
+test "cada armonía coloca sus colores en los ángulos de los libros, en las dos ruedas" {
+    expect_turns(.Analogous, [0.0, 30.0, 330.0, 15.0, 345.0])
+    expect_turns(.Mono, [0.0, 0.0, 0.0, 0.0, 0.0])
+    expect_turns(.Shades, [0.0, 0.0, 0.0, 0.0, 0.0])
+    expect_turns(.Complementary, [0.0, 180.0, 0.0, 180.0, 0.0])
+    expect_turns(.Split, [0.0, 150.0, 210.0, 0.0, 150.0])
+    expect_turns(.DoubleSplit, [0.0, 30.0, 330.0, 150.0, 210.0])
+    expect_turns(.Triad, [0.0, 120.0, 240.0, 0.0, 120.0])
+    expect_turns(.Square, [0.0, 90.0, 180.0, 270.0, 0.0])
+    expect_turns(.Tetrad, [0.0, 180.0, 60.0, 240.0, 0.0])
+    expect_turns(.Compound, [0.0, 30.0, 150.0, 15.0, 165.0])
+}
+
+test "el complementario depende de la rueda" {
+    let red = rgb(255, 0, 0).to_hsl()
+    assert Palette.new(red, .Complementary, .Light).rgb()[1] == rgb(0, 255, 255)
+    assert Palette.new(red, .Complementary, .Paint).rgb()[1] == rgb(0, 255, 0)
+    // La pareja clásica del pintor: azul y naranja.
+    let blue = rgb(0, 0, 255).to_hsl()
+    assert Palette.new(blue, .Complementary, .Paint).rgb()[1] == rgb(255, 128, 0)
+    assert Palette.new(blue, .Complementary, .Light).rgb()[1] == rgb(255, 255, 0)
+}
+
+test "con cualquier color base salen cinco colores distintos y válidos" {
+    for rule in HARMONIES {
+        let total: u32 = 0
+        for x in rule.shares() { total += x }
+        assert total == 100 && rule.shares().len() == STOPS && rule.stops().len() == STOPS
+        assert rule.turns()[0] == 0.0
+        for i in 0u64..21u64 {
+            let base = Hsl { h: 200.0, s: 0.6, l: i.to_f64() / 20.0 }
+            let p = Palette.new(base, rule, .Light)
+            let out = p.rgb()
+            assert out[0] == base.to_rgb()
+            for c in p.colors() { assert c.s >= 0.0 && c.s <= 1.0 && c.l >= 0.0 && c.l <= 1.0 }
+            // En negro y en blanco puros no hay matiz que separe los colores.
+            if i == 0 || i == 20 { continue }
+            for a in 0u64..STOPS { for b in (a + 1u64)..STOPS { assert out[a] != out[b] } }
+        }
+    }
+}
+
+test "un gris sigue siendo gris en todas las armonías" {
+    for rule in HARMONIES {
+        for c in Palette.new(Hsl { h: 0.0, s: 0.0, l: 0.5 }, rule, .Light).rgb() { assert c.r == c.g && c.g == c.b }
+    }
+}
+
+test "arrastrar un color sujeto a la apertura la cambia sin mover el base" {
+    let p = Palette.new(BASE, .Split, .Light)
+    p.turn_to(1, p.angle(0) + 130.0)
+    assert p.base == BASE && near(p.spread, 50.0, 1.0e-6)
+    assert hue_gap(p.angle(2), p.angle(0) + 230.0) < 1.0e-6
+    // Los límites evitan que los colores se junten o se crucen.
+    p.turn_to(1, p.angle(0) + 200.0)
+    assert p.spread == 10.0
+    p.turn_to(1, p.angle(0) + 10.0)
+    assert p.spread == 80.0
+    // Cruza el 0 sin saltos.
+    let q = Palette.new(Hsl { h: 350.0, ..BASE }, .Analogous, .Light)
+    q.turn_to(1, 15.0)
+    assert near(q.spread, 25.0, 1.0e-6)
+}
+
+test "arrastrar un color rígido gira la paleta entera" {
+    let p = Palette.new(BASE, .Triad, .Paint)
+    p.turn_to(2, 100.0)
+    assert hue_gap(p.angle(2), 100.0) < 1.0e-6
+    assert hue_gap(p.angle(0), 220.0) < 1.0e-6
+    let got = turns_of(p)
+    assert hue_gap(got[1], 120.0) < 1.0e-5
+}
+
+test "poner un color exacto lo respeta en cualquier puesto y mantiene la armonía" {
+    let want = rgb(217, 100, 74)
+    for rule in HARMONIES {
+        for m in [Model.Light, Model.Paint] {
+            for i in 0u64..STOPS {
+                let p = Palette.new(BASE, rule, m)
+                p.set(i, want.to_hsl())
+                assert p.rgb()[i] == want
+                if rule is .Custom { continue }
+                let turn = rule.stops()[i]
+                let gap = wrap(p.angle(i) - p.angle(0))
+                assert hue_gap(gap, turn.turn + turn.reach * p.spread) < 1.0e-5
+            }
+        }
+    }
+}
+
+test "retocar un color no cambia los demás y cambiar de armonía descarta los retoques" {
+    let p = Palette.new(BASE, .Triad, .Light)
+    let before = p.colors()
+    p.set(1, Hsl { l: 0.9, ..before[1] })
+    let after = p.colors()
+    assert near(after[1].l, 0.9, 1.0e-6)
+    for i in [0u64, 2u64, 3u64, 4u64] { assert after[i] == before[i] }
+    p.set_rule(.Square)
+    p.set_rule(.Triad)
+    assert p.colors() == before
+}
+
+test "la personalizada conserva lo que se ve y mueve cada color por su cuenta" {
+    let p = Palette.new(BASE, .Tetrad, .Paint)
+    let before = p.colors()
+    p.set_rule(.Custom)
+    assert p.colors() == before
+    p.turn_to(3, 10.0)
+    let after = p.colors()
+    for i in [0u64, 1u64, 2u64, 4u64] { assert after[i] == before[i] }
+    assert hue_gap(p.angle(3), 10.0) < 1.0e-6
+    p.set(0, rgb(10, 200, 30).to_hsl())
+    p.set_rule(.Triad)
+    assert p.rgb()[0] == rgb(10, 200, 30) && p.free.is_empty()
+}
+
+test "una paleta de foto con pocos colores se completa sin fallar" {
+    let one = Palette.custom([rgb(200, 60, 30)], .Light)
+    assert one.colors().len() == STOPS && one.rgb()[0] == rgb(200, 60, 30)
+    let none: Vec<Rgb8> = []
+    assert Palette.custom(none, .Light).colors().len() == STOPS
+}

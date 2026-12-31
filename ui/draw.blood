@@ -1,0 +1,738 @@
+/// Vista de Bloodhue: una cabecera, la pantalla elegida y la paleta, que siempre está abajo.
+namespace bloodhue.ui
+
+/// Porcentaje como se escribe en cada idioma: «76 %» o «76%».
+priv fn percent(l: Lang, x: f64) -> str {
+    let n = std.f64.round(x * 100.0).to_u64()
+    match l { .Es => "$n %", .En => "$n%" }
+}
+
+priv fn ink(c: bloodhue.Rgb8) -> str { if c.wants_dark_text() { "on-light" } else { "on-dark" } }
+
+/// Ayuda que aparece al detenerse sobre un control o al llegar a él con el teclado.
+priv fn tip(text: str, mut v: web.View<Msg>) {
+    v.attr("data-tip", text)
+    v.aria(.Other("description", text.clone()))
+}
+
+/// Un control deslizante. `track` son los colores de su barra; vacío, la barra es neutra.
+priv struct Range {
+    key: str
+    label: str
+    value: f64
+    min: u64 = 0
+    max: u64 = 100
+    shown: str
+    track: str = ""
+    tip: str = ""
+}
+
+priv fn draw_range(r: Range, mut v: web.View<Msg>, send: f64 -> Msg) {
+    v.label(key: r.key, class: "range") { v =>
+        // La ayuda va en el nombre, para que no salga al mover el control.
+        v.span(class: "range__name") { v =>
+            if !r.tip.is_empty() { v.attr("data-tip", r.tip) }
+            v.text(r.label)
+        }
+        v.span(class: "range__value") { v => v.text(r.shown) }
+        v.el("input", key: r.key, class: "range__input") { v =>
+            v.attr("type", "range"); v.attr("min", "${r.min}"); v.attr("max", "${r.max}"); v.attr("step", "1")
+            if !r.track.is_empty() { v.attr("style", "--track:linear-gradient(to right,${r.track})") }
+            v.value("${std.f64.round(r.value).to_u64()}")
+            v.aria(.Other("valuetext", r.shown.clone()))
+            if !r.tip.is_empty() { v.aria(.Other("description", r.tip.clone())) }
+            v.on(web.INPUT) { ev =>
+                let x = std.num.parse_f64(ev.value) catch { std.Malformed { .. } => return .None }
+                .Some(send(x))
+            }
+        }
+    }
+}
+
+/// Colores que habría en cada posición de un control.
+priv fn track(n: u64, at: f64 -> bloodhue.Hsl) -> str {
+    let out = ""
+    for i in 0u64..(n + 1) {
+        if i > 0 { out.push(",") }
+        out.push(at(i.to_f64() / n.to_f64()).to_rgb().hex())
+    }
+    out
+}
+
+/// Grupo de palabras del que se elige una. Cada opción lleva su nombre y, si hace falta, su ayuda.
+priv fn draw_switch<T: Eq + Copy>(
+    label: str, options: [(T, str, str)], now: T, mut v: web.View<Msg>, send: T -> Msg
+) {
+    v.div(class: "switch", role: "group", label: label) { v =>
+        for o in options {
+            let (value, name, about) = o
+            v.el("button", key: name, class: "switch__option") { v =>
+                v.attr("type", "button")
+                if !about.is_empty() { tip(about, mut v) }
+                v.aria(.Pressed(now == value))
+                v.on_click(send(value))
+                v.text(name)
+            }
+        }
+    }
+}
+
+/// Botón que copia un texto y lo confirma en el propio botón.
+priv fn draw_copy(s: State, t: Texts, text: str, mut v: web.View<Msg>, name: str = "", class: str = "code") {
+    let done = match s.copy { .Done(copied) => copied == text, _ => false }
+    let label = if name.is_empty() { t.copy.replace("{hex}", text) } else { "" }
+    let key = if name.is_empty() { text } else { name }
+    v.el("button", key: key, class: class, label: label) { v =>
+        v.attr("type", "button")
+        if name.is_empty() && !done { tip(t.copy_title, mut v) }
+        v.on_click(.Copy(text.clone()))
+        v.text(if done { t.copied } else if name.is_empty() { text } else { name })
+    }
+}
+
+priv fn draw_action(key: str, name: str, about: str, msg: Msg, mut v: web.View<Msg>) {
+    v.el("button", key: key, class: "action") { v =>
+        v.attr("type", "button")
+        tip(about, mut v)
+        v.on_click(msg.clone())
+        v.text(name)
+    }
+}
+
+/// Paleta en miniatura, solo de adorno: el texto que la acompaña dice lo mismo.
+priv fn draw_strip(colors: [bloodhue.Rgb8], mut v: web.View<Msg>) {
+    v.span(class: "strip") { v =>
+        v.aria(.Other("hidden", "true"))
+        for c in colors {
+            let hex = c.hex()
+            v.span(class: "strip__color") { v => v.attr("style", "background:$hex") }
+        }
+    }
+}
+
+// Cabecera
+
+priv fn draw_popover_button(name: str, target: str, about: str, mut v: web.View<Msg>) {
+    v.el("button", key: target, class: "tool") { v =>
+        v.attr("type", "button")
+        v.attr("popovertarget", target)
+        tip(about, mut v)
+        v.text(name)
+    }
+}
+
+priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.header(class: "head") { v =>
+        v.h1(class: "head__name") { v => v.text("Bloodhue") }
+        v.nav(class: "head__nav", label: t.nav_label) { v =>
+            for x in [
+                (Screen.Wheel, t.nav_wheel.clone(), t.tip_nav_wheel.clone()), (Screen.Photo, t.nav_photo.clone(), t.drop.clone()),
+                (Screen.Check, t.nav_check.clone(), t.tip_nav_check.clone()),
+            ] {
+                let (screen, name, about) = x
+                v.el("button", key: name, class: "head__screen") { v =>
+                    v.attr("type", "button")
+                    if s.screen == screen { v.aria(.Current("page")) } else { tip(about, mut v) }
+                    v.on_click(.Show(screen))
+                    v.text(name)
+                }
+            }
+        }
+        v.div(class: "head__tools") { v =>
+            draw_popover_button(t.saved_title, "saved", t.tip_saved, mut v)
+            draw_popover_button(t.export_title, "export", t.tip_export, mut v)
+            draw_popover_button(t.about_title, "about", t.tip_about, mut v)
+            let (code, other): (str, Lang) = match s.lang { .Es => ("EN", .En), .En => ("ES", .Es) }
+            v.el("button", key: "lang", class: "tool", label: t.other_lang) { v =>
+                v.attr("data-tip", t.other_lang)
+                v.attr("type", "button")
+                v.attr("lang", texts(other).html_lang)
+                v.on_click(.SetLang(other))
+                v.text(code)
+            }
+            let label = if s.dark { t.ground_light } else { t.ground_dark }
+            // Solo se ve en pantallas táctiles, donde no hay forma de detenerse sobre un control, y en las estrechas.
+            v.el("button", key: "help", class: "tool help", label: t.help_title) { v =>
+                v.attr("type", "button")
+                v.attr("popovertarget", "help")
+                v.text("?")
+            }
+            v.el("button", key: "ground", class: "ground", label: label) { v =>
+                v.attr("data-tip", label)
+                v.attr("type", "button")
+                v.on_click(.SetDark(!s.dark))
+            }
+        }
+        draw_saved(s, t, mut v)
+        draw_export(s, t, mut v)
+        draw_help(s, t, mut v)
+        v.div(key: "about", id: "about", class: "pop", label: t.about_title) { v =>
+            v.attr("popover", "auto")
+            draw_about(t, mut v)
+        }
+    }
+}
+
+priv fn draw_saved(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.div(key: "saved", id: "saved", class: "pop", label: t.saved_title) { v =>
+        v.attr("popover", "auto")
+        v.button("save", t.save, .Save, class: "action")
+        if s.saved.is_empty() { v.p(key: "none", class: "quiet") { v => v.text(t.saved_empty) } }
+        for i in 0u64..s.saved.len() {
+            let key = "p$i"
+            let n = "${i + 1}"
+            v.div(key: key, class: "kept") { v =>
+                v.el("button", key: "open", class: "kept__open", label: t.open_saved.replace("{n}", n)) { v =>
+                    v.attr("type", "button")
+                    v.on_click(.OpenSaved(i))
+                    draw_strip(s.saved[i], mut v)
+                }
+                v.el("button", key: "drop", class: "kept__drop", label: t.drop_saved.replace("{n}", n)) { v =>
+                    v.attr("type", "button")
+                    v.on_click(.DropSaved(i))
+                    v.text("×")
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_export(s: State, t: Texts, mut v: web.View<Msg>) {
+    let colors = s.palette.rgb()
+    v.div(key: "export", id: "export", class: "pop", label: t.export_title) { v =>
+        v.attr("popover", "auto")
+        v.div(role: "group", label: t.copy_title) { v =>
+            v.p(class: "pop__title") { v => v.text(t.copy_title) }
+            draw_copy(s, t, bloodhue.as_list(colors), mut v, t.copy_list, "row")
+            draw_copy(s, t, bloodhue.as_css(colors), mut v, t.copy_css, "row")
+        }
+        v.div(role: "group", label: t.download_title) { v =>
+            v.p(class: "pop__title") { v => v.text(t.download_title) }
+            for f in [(File.Ase, "ASE", t.ase_for.clone()), (File.Gpl, "GPL", t.gpl_for.clone()), (File.Svg, "SVG", t.svg_for.clone())] {
+                let (file, name, use_for) = f
+                v.el("button", key: name, class: "row") { v =>
+                    v.attr("type", "button")
+                    v.on_click(.Download(file))
+                    v.text(name)
+                    v.text(" ")
+                    v.span(class: "quiet") { v => v.text(use_for) }
+                }
+            }
+        }
+    }
+}
+
+/// Lo que explican las ayudas de la pantalla abierta, con el nombre de cada control.
+priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    match s.screen {
+        .Wheel => {
+            out.push((t.nav_wheel.clone(), t.tip_wheel.clone()))
+            out.push((t.band_label.clone(), t.tip_band.clone()))
+            out.push((t.hue.clone(), t.tip_hue.clone()))
+            out.push((t.saturation.clone(), t.tip_saturation.clone()))
+            out.push((t.lightness.clone(), t.tip_lightness.clone()))
+            out.push((t.spread.clone(), t.tip_spread.clone()))
+        },
+        .Photo => for m in bloodhue.MOODS { out.push((mood_name(s.lang, m), mood_tip(s.lang, m))) },
+        .Check => {
+            out.push((t.contrast_title.clone(), t.tip_contrast.clone()))
+            out.push((t.normal_text.clone(), t.tip_normal.clone()))
+            out.push((t.large_text.clone(), t.tip_large.clone()))
+            out.push((t.strict_text.clone(), t.tip_strict.clone()))
+            out.push((t.vision_title.clone(), t.tip_vision.clone()))
+            for x in bloodhue.VISIONS { out.push((vision_name(s.lang, x), vision_tip(s.lang, x))) }
+        },
+    }
+    out
+}
+
+priv fn draw_help(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.div(key: "help", id: "help", class: "pop", label: t.help_title) { v =>
+        v.attr("popover", "auto")
+        v.dl(class: "guide-list") { v =>
+            for x in help(s, t) {
+                let (name, about) = x
+                v.dt { v => v.text(name) }
+                v.dd(class: "quiet") { v => v.text(about) }
+            }
+        }
+        // En el móvil no cabe un botón aparte, así que «Acerca de» va aquí.
+        draw_about(t, mut v)
+    }
+}
+
+pub const AUTHOR: str = "rwxjon"
+pub const AUTHOR_URL: str = "https://github.com/rwxjon"
+
+/// Un enlace que se abre en otra pestaña, para no perder la paleta.
+priv fn draw_link(name: str, href: str, mut v: web.View<Msg>) {
+    v.link(href, key: name) { v =>
+        v.attr("target", "_blank")
+        v.attr("rel", "noopener noreferrer")
+        v.text(name)
+    }
+}
+
+/// Qué es la aplicación y qué hace con los datos. Si algún día se guarda o se envía algo más, hay que
+/// decirlo aquí.
+priv fn draw_about(t: Texts, mut v: web.View<Msg>) {
+    v.div(key: "about", class: "about") { v =>
+        v.p { v =>
+            v.text(t.about_by)
+            v.text(" ")
+            draw_link(AUTHOR, AUTHOR_URL, mut v)
+            v.text(t.about_what)
+        }
+        v.h2 { v => v.text(t.about_data) }
+        for x in [t.about_photos.clone(), t.about_saved.clone(), t.about_tracking.clone(), t.about_terms.clone()] {
+            v.p(class: "quiet") { v => v.text(x) }
+        }
+        v.p(class: "about__links") { v =>
+            draw_link("Blood", "https://github.com/anomalyco/blood", mut v)
+            draw_link("blood-web", "https://github.com/anomalyco/blood-web", mut v)
+            draw_link("Jost", "https://github.com/indestructible-type/Jost", mut v)
+        }
+        v.p { v =>
+            v.text("© 2026 ")
+            draw_link(AUTHOR, AUTHOR_URL, mut v)
+        }
+    }
+}
+
+// Rueda
+
+priv fn draw_hue(s: State, t: Texts, mut v: web.View<Msg>) {
+    let m = s.palette.model
+    let angle = s.palette.angle(s.active)
+    draw_range(Range {
+        key: "hue", tip: t.tip_hue.clone(), label: t.hue.clone(), value: angle, max: 359, shown: "${std.f64.round(angle).to_u64() % 360}°",
+        track: track(12, { x => bloodhue.Hsl { h: m.hue_at(x * 359.0), s: 0.85, l: 0.55 } }),
+    }, mut v) { x => .SetAngle(x) }
+}
+
+priv fn draw_ranges(s: State, t: Texts, mut v: web.View<Msg>) {
+    let p = s.pick()
+    match s.mode {
+        .Hsl => {
+            draw_hue(s, t, mut v)
+            draw_range(Range {
+                key: "sat", tip: t.tip_saturation.clone(), label: t.saturation.clone(), value: p.s * 100.0, shown: percent(s.lang, p.s),
+                track: track(4, { x => bloodhue.Hsl { s: x, ..p } }),
+            }, mut v) { x => .SetColor(bloodhue.Hsl { s: x / 100.0, ..p }) }
+            draw_range(Range {
+                key: "lig", tip: t.tip_lightness.clone(), label: t.lightness.clone(), value: p.l * 100.0, shown: percent(s.lang, p.l),
+                track: track(6, { x => bloodhue.Hsl { l: x, ..p } }),
+            }, mut v) { x => .SetColor(bloodhue.Hsl { l: x / 100.0, ..p }) }
+        },
+        .Hsb => {
+            let q = p.to_hsb()
+            draw_hue(s, t, mut v)
+            draw_range(Range {
+                key: "sat-b", tip: t.tip_saturation.clone(), label: t.saturation.clone(), value: q.s * 100.0, shown: percent(s.lang, q.s),
+                track: track(4, { x => bloodhue.Hsb { s: x, ..q }.to_hsl() }),
+            }, mut v) { x => .SetColor(bloodhue.Hsb { s: x / 100.0, ..q }.to_hsl()) }
+            draw_range(Range {
+                key: "bri", tip: t.tip_brightness.clone(), label: t.brightness.clone(), value: q.b * 100.0, shown: percent(s.lang, q.b),
+                track: track(4, { x => bloodhue.Hsb { b: x, ..q }.to_hsl() }),
+            }, mut v) { x => .SetColor(bloodhue.Hsb { b: x / 100.0, ..q }.to_hsl()) }
+        },
+        .Rgb => {
+            let c = p.to_rgb()
+            draw_range(Range {
+                key: "r", tip: t.tip_channel.clone(), label: t.red.clone(), value: c.r.to_f64(), max: 255, shown: "${c.r}",
+                track: track(1, { x => bloodhue.Rgb8 { r: (x * 255.0).to_u8(), ..c }.to_hsl() }),
+            }, mut v) { x => .SetRgb(bloodhue.Rgb8 { r: x.to_u8(), ..c }) }
+            draw_range(Range {
+                key: "g", tip: t.tip_channel.clone(), label: t.green.clone(), value: c.g.to_f64(), max: 255, shown: "${c.g}",
+                track: track(1, { x => bloodhue.Rgb8 { g: (x * 255.0).to_u8(), ..c }.to_hsl() }),
+            }, mut v) { x => .SetRgb(bloodhue.Rgb8 { g: x.to_u8(), ..c }) }
+            draw_range(Range {
+                key: "b", tip: t.tip_channel.clone(), label: t.blue.clone(), value: c.b.to_f64(), max: 255, shown: "${c.b}",
+                track: track(1, { x => bloodhue.Rgb8 { b: (x * 255.0).to_u8(), ..c }.to_hsl() }),
+            }, mut v) { x => .SetRgb(bloodhue.Rgb8 { b: x.to_u8(), ..c }) }
+        },
+    }
+}
+
+/// El color activo: nombre, código y controles.
+priv fn draw_color(s: State, t: Texts, mut v: web.View<Msg>) {
+    let rgb = s.pick().to_rgb()
+    let bad = bloodhue.parse_hex(s.hex) is .None
+    v.section(class: "color", label: t.color_label) { v =>
+        v.h2(class: "name") { v => v.text(color_name(s.lang, rgb)) }
+        v.el("input", key: "hex", class: "hex", label: t.hex) { v =>
+            v.attr("type", "text"); v.attr("spellcheck", "false"); v.attr("autocomplete", "off")
+            v.attr("maxlength", "9")
+            v.value(s.hex)
+            if bad { v.aria(.Invalid(true)) }
+            v.on(web.INPUT) { ev => .Some(.TypeHex(ev.value.clone())) }
+        }
+        v.p(class: "hex__help", role: "status") { v => v.text(if bad { t.hex_bad } else { "" }) }
+        let modes: [(Mode, str, str); 3] = [
+            (.Hsl, "HSL", t.tip_hsl.clone()), (.Hsb, "HSB", t.tip_hsb.clone()), (.Rgb, "RGB", t.tip_rgb.clone()),
+        ]
+        draw_switch(t.mode_label, modes, s.mode, mut v) { m => .SetMode(m) }
+        v.div(class: "ranges") { v => draw_ranges(s, t, mut v) }
+        v.div(class: "codes", role: "group", label: t.codes_label) { v =>
+            // El hexadecimal ya está arriba y en la paleta.
+            for c in bloodhue.CODES { if !(c is .Hex) { draw_copy(s, t, rgb.code(c), mut v) } }
+        }
+    }
+}
+
+priv fn draw_center(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.div(class: "center") { v =>
+        draw_wheel(s, t, mut v)
+        v.div(class: "model") { v =>
+            let models: [(bloodhue.Model, str, str); 2] = [(.Light, t.light.clone(), ""), (.Paint, t.paint.clone(), "")]
+            draw_switch(t.model_label, models, s.palette.model, mut v) { m => .SetModel(m) }
+            v.p(class: "quiet") { v => v.text(match s.palette.model { .Light => t.light_note, .Paint => t.paint_note }) }
+        }
+    }
+}
+
+/// La armonía: qué es, por qué funciona y las demás para elegir.
+priv fn draw_harmony(s: State, t: Texts, mut v: web.View<Msg>) {
+    let rule = s.palette.rule
+    let l = lesson(s.lang, rule)
+    let gray = s.is_gray()
+    v.section(class: "harmony", label: t.harmony_label) { v =>
+        // Los nombres largos van más pequeños para que las figuras no se muevan al elegir otra.
+        v.h2(class: if l.name.len() > 16 { "name name--long" } else { "name" }) { v => v.text(l.name) }
+        v.p(class: "harmony__title") { v => v.text(if gray { t.gray_pick_title } else { l.title }) }
+        v.div(class: "glyphs", role: "group", label: t.harmony_label) { v =>
+            for h in bloodhue.HARMONIES {
+                let name = lesson(s.lang, h).name
+                v.el("button", key: name, class: "glyphs__option", label: name) { v =>
+                    v.attr("type", "button")
+                    // La elegida ya está explicada arriba.
+                    if rule != h { tip("$name. ${lesson(s.lang, h).title}", mut v) }
+                    v.aria(.Pressed(rule == h))
+                    v.on_click(.SetHarmony(h))
+                    draw_glyph(h, mut v)
+                }
+            }
+        }
+        if gray { v.p(key: "gray") { v => v.text(t.gray_pick) }; return }
+        if rule.spread() is .Some(x) {
+            let deg = s.palette.spread
+            draw_range(Range {
+                key: "spread", tip: t.tip_spread.clone(), label: t.spread.clone(), value: deg, min: x.min.to_u64(), max: x.max.to_u64(),
+                shown: "${std.f64.round(deg).to_u64()}°",
+            }, mut v) { n => .SetSpread(n) }
+        }
+        v.p(key: "why") { v => v.text(l.why) }
+        v.p(key: "photo", class: "quiet") { v => v.text(l.photo) }
+        if !(rule is .Custom) { v.p(key: "guide", class: "quiet") { v => v.text(t.guide) } }
+    }
+}
+
+// Foto
+
+/// Siempre en el mismo sitio de la página: si el campo se moviera al elegir, el archivo se perdería.
+priv fn draw_picker(s: State, t: Texts, mut v: web.View<Msg>) {
+    let ready = s.shot is .Ready(_)
+    v.label(key: "pick", class: if ready { "pick pick--small" } else { "pick" }) { v =>
+        v.el("input", key: "file", class: "pick__input") { v =>
+            v.attr("type", "file"); v.attr("accept", "image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff")
+            v.on(web.CHANGE) { _ => .Some(.PhotoChosen) }
+        }
+        if ready { v.span(class: "pick__button") { v => v.text(t.choose_other) }; return }
+        v.span(class: "pick__title") { v => v.text(if s.shot is .Reading { t.reading } else { t.drop }) }
+        v.span(class: "pick__button") { v => v.text(t.choose) }
+        v.span(class: "quiet") { v => v.text(t.privacy) }
+    }
+}
+
+/// La foto con un punto en el sitio del que sale cada color.
+priv fn draw_stage(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.div(key: "stage", class: "stage") { v =>
+        v.on(web.POINTER_DOWN) { ev => .Some(.SpotDown(touch(ev))) }
+        v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.SpotMove(touch(ev))) } }
+        v.on(web.POINTER_UP) { _ => .Some(.DragEnd) }
+        v.on(web.POINTER_CANCEL) { _ => .Some(.DragEnd) }
+        v.on(web.CLICK) { ev => .Some(.SpotTap(touch(ev))) }
+        v.el("canvas", key: "canvas", class: "shot__canvas", role: "img", label: t.canvas_label) { _ => }
+        for i in 0u64..s.sample.spots.len() {
+            let p = s.sample.spots[i]
+            let key = "spot$i"
+            let name = color_name(s.lang, p.rgb)
+            let label = t.spot_label.replace("{n}", "${i + 1}").replace("{color}", name)
+            v.el("button", key: key, class: "spot", label: label) { v =>
+                v.class(ink(p.rgb))
+                if i == s.active { v.class("spot--on") }
+                v.attr("type", "button")
+                v.attr("style", "left:${num(p.x * 100.0)}%;top:${num(p.y * 100.0)}%;background:${p.rgb.hex()}")
+                // Sin esto, pulsar Intro contaría como un clic en una esquina de la foto.
+                v.on(web.CLICK, stop: true) { _ => .Some(.SelectSpot(i)) }
+                v.on(web.KEY_DOWN) { ev => .Some(.SpotKey(i, ev.key.clone(), ev.shift)) }
+                v.text("${i + 1}")
+            }
+        }
+    }
+}
+
+/// Rellena una frase sobre la armonía encontrada.
+priv fn fill(phrase: str, m: bloodhue.Match, s: State, r: bloodhue.Reading, t: Texts) -> str {
+    let lead = match lead_color(r, s.palette.model) { .Some((_, rgb)) => color_name(s.lang, rgb), .None => "" }
+    let name = std.text.ascii_lower_str(lesson(s.lang, m.harmony).name)
+    let wheel = match s.palette.model { .Light => t.light_short.clone(), .Paint => t.paint_short.clone() }
+    phrase.replace("{name}", name).replace("{pct}", percent(s.lang, m.coverage)).replace("{color}", lead).replace("{wheel}", wheel)
+}
+
+priv fn draw_verdict(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View<Msg>) {
+    let verdict = r.verdict(s.palette.model)
+    v.div(class: "verdict") { v =>
+        let (title, note): (str, str) = match verdict {
+            .Neutral => (t.neutral.clone(), t.neutral_note.clone()),
+            .Loose(m) => (t.loose.clone(), fill(t.loose_note, m, s, r, t)),
+            .Follows(m) => (lesson(s.lang, m.harmony).name.clone(), fill(t.follows_note, m, s, r, t)),
+        }
+        v.h2(class: "name") { v => v.text(title) }
+        v.p { v => v.text(note) }
+        draw_action("see", t.see_on_wheel, t.tip_see, .SeeOnWheel, mut v)
+    }
+}
+
+priv fn draw_gradient(s: State, t: Texts, mut v: web.View<Msg>) {
+    let css = bloodhue.as_gradient(s.sample.gradient)
+    v.details(class: "gradient") { v =>
+        v.summary { v =>
+            v.span { v => v.text(t.gradient_title) }
+            v.span(class: "gradient__band") { v => v.attr("style", "background:$css") }
+        }
+        v.p(class: "quiet") { v => v.text(t.gradient_note) }
+        draw_range(Range {
+            key: "steps", label: t.steps.clone(), value: s.sample.steps.to_f64(),
+            min: bloodhue.MIN_STEPS, max: bloodhue.MAX_STEPS, shown: "${s.sample.steps}",
+        }, mut v) { n => .SetSteps(n) }
+        draw_copy(s, t, css, mut v, t.copy_gradient, "action")
+    }
+}
+
+/// Lo que la hoja de estilos necesita para colocar la foto: su proporción y, si es más pequeña que
+/// `PHOTO_SIDE`, su ancho real, para no ampliarla.
+pub fn photo_size(p: bloodhue.Photo) -> str {
+    let small = p.w < bloodhue.PHOTO_SIDE && p.h < bloodhue.PHOTO_SIDE
+    if small { "--ratio:${p.w}/${p.h};--own:${p.w}px" } else { "--ratio:${p.w}/${p.h}" }
+}
+
+priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
+    let ready = s.shot is .Ready(_)
+    v.main(key: "photo", class: if ready { "photo photo--ready" } else { "photo" }) { v =>
+        if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
+        draw_picker(s, t, mut v)
+        match s.shot {
+            .Ready(shot) => {
+                draw_stage(s, t, mut v)
+                v.div(key: "read", class: "photo__read") { v =>
+                    v.div { v =>
+                        let moods: Vec<(bloodhue.Mood, str, str)> = []
+                        for m in bloodhue.MOODS { moods.push((m, mood_name(s.lang, m), mood_tip(s.lang, m))) }
+                        draw_switch(t.mood_label, moods, s.sample.mood, mut v) { m => .SetMood(m) }
+                        if s.from_photo() { v.p(key: "hint", class: "quiet") { v => v.text(t.spots_hint) } }
+                        else { v.button("use", t.use_theme, .UseTheme, class: "action") }
+                    }
+                    draw_verdict(s, shot.reading, t, mut v)
+                    draw_gradient(s, t, mut v)
+                }
+            },
+            .Failed(e) => v.p(key: "failed", class: "photo__error", role: "alert") { v =>
+                v.text(match e {
+                    .Unsupported => t.err_unsupported,
+                    .Damaged => t.err_damaged,
+                    .TooLarge => t.err_too_large,
+                    .Unreadable => t.err_read,
+                })
+            },
+            .Reading | .Empty => {},
+        }
+    }
+}
+
+// Legibilidad
+
+/// Fila de muestras de la paleta para elegir una.
+priv fn draw_choice(s: State, label: str, about: str, now: u64, mut v: web.View<Msg>, send: u64 -> Msg) {
+    // La clave separa las dos filas: sin ella, sus botones 1 a 5 enviarían el mismo mensaje.
+    v.div(key: label, class: "choice") { v =>
+        v.span(class: "choice__name") { v => v.attr("data-tip", about); v.text(label) }
+        v.div(class: "choice__row", role: "group", label: label) { v =>
+            v.aria(.Other("description", about.clone()))
+            let colors = s.palette.rgb()
+            for i in 0u64..colors.len() {
+                let hex = colors[i].hex()
+                let key = "o$i"
+                let name = "${i + 1}, ${color_name(s.lang, colors[i])}"
+                v.el("button", key: key, class: "choice__option", label: name) { v =>
+                    v.class(ink(colors[i]))
+                    v.attr("type", "button")
+                    v.attr("style", "background:$hex")
+                    v.aria(.Pressed(now == i))
+                    v.on_click(send(i))
+                    v.text("${i + 1}")
+                }
+            }
+        }
+    }
+}
+
+/// Contraste con dos decimales, redondeado hacia abajo para no aprobar un 4,499.
+priv fn ratio(l: Lang, x: f64) -> str {
+    let n = std.f64.floor(x * 100.0 + 1.0e-6).to_u64()
+    let rest = n % 100
+    let point = match l { .Es => ",", .En => "." }
+    "${n / 100}$point${if rest < 10 { "0" } else { "" }}$rest"
+}
+
+/// Lo que ese contraste permite leer, en una frase.
+pub fn legibility(x: f64, t: Texts) -> str {
+    if x < bloodhue.AA_LARGE { t.reads_poor.clone() }
+    else if x < bloodhue.AA_TEXT { t.reads_large.clone() }
+    else if x < bloodhue.AAA_TEXT { t.reads_well.clone() }
+    else { t.reads_best.clone() }
+}
+
+priv fn draw_contrast(s: State, t: Texts, mut v: web.View<Msg>) {
+    let colors = s.palette.rgb()
+    let text = colors[s.text_at]
+    let back = colors[s.back_at]
+    let x = bloodhue.contrast(text, back)
+    let same = s.text_at == s.back_at
+    v.section(class: "contrast", label: t.contrast_title) { v =>
+        v.div(class: "sample") { v =>
+            v.attr("style", "color:${text.hex()};background:${back.hex()}")
+            v.p(class: "sample__big") { v => v.text("Aa"); v.aria(.Other("hidden", "true")) }
+            v.p { v => v.text(t.sample) }
+        }
+        v.div(class: "contrast__pick") { v =>
+            draw_choice(s, t.text_label, t.tip_text, s.text_at, mut v) { i => .SetText(i) }
+            draw_choice(s, t.back_label, t.tip_back, s.back_at, mut v) { i => .SetBack(i) }
+            if x < bloodhue.AA_TEXT && !same { draw_action("fix", t.fix, t.tip_fix, .FixContrast, mut v) }
+        }
+        v.div(role: "status") { v =>
+            v.h2(class: "name", tab: .Yes) { v => tip(t.tip_contrast, mut v); v.text("${t.contrast_title} ${ratio(s.lang, x)}") }
+            v.p { v => v.text(if same { t.reads_same.clone() } else { legibility(x, t) }) }
+            v.ul(class: "marks") { v =>
+                for row in [
+                    (t.normal_text.clone(), t.tip_normal.clone(), bloodhue.AA_TEXT),
+                    (t.large_text.clone(), t.tip_large.clone(), bloodhue.AA_LARGE),
+                    (t.strict_text.clone(), t.tip_strict.clone(), bloodhue.AAA_TEXT),
+                ] {
+                    let (name, about, min) = row
+                    let ok = x >= min
+                    v.li(class: if ok { "marks__row" } else { "marks__row marks__row--bad" }) { v =>
+                        v.span(tab: .Yes) { v => tip(about, mut v); v.text(name) }
+                        v.span { v =>
+                            tip((if ok { t.tip_enough.clone() } else { t.tip_short.clone() }).replace("{x}", ratio(s.lang, x)), mut v)
+                            v.text(if ok { "✓ ${t.pass}" } else { "✕ ${t.fail}" })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_vision(s: State, t: Texts, mut v: web.View<Msg>) {
+    let colors = s.palette.rgb()
+    v.section(class: "vision", label: t.vision_title) { v =>
+        v.h2(class: "name", tab: .Yes) { v => tip(t.tip_vision, mut v); v.text(t.vision_title) }
+        v.div(class: "vision__row") { v =>
+            v.p { v => v.text(t.normal_vision) }
+            draw_strip(colors, mut v)
+        }
+        for x in bloodhue.VISIONS {
+            let seen: Vec<bloodhue.Rgb8> = []
+            for c in colors { seen.push(c.seen_by(x)) }
+            let pairs = ""
+            for p in bloodhue.confusions(colors, x) {
+                let (a, b) = p
+                if !pairs.is_empty() { pairs.push(", ") }
+                pairs.push("${a + 1} ${t.and} ${b + 1}")
+            }
+            v.div(class: "vision__row") { v =>
+                v.p { v => v.span(tab: .Yes) { v => tip(vision_tip(s.lang, x), mut v); v.text(vision_name(s.lang, x)) } }
+                draw_strip(seen, mut v)
+                v.p(class: "quiet") { v =>
+                    v.span { v =>
+                        tip(if pairs.is_empty() { t.tip_clear.clone() } else { t.tip_confused.clone() }, mut v)
+                        v.text(if pairs.is_empty() { t.clear.clone() } else { t.confused.replace("{pairs}", pairs) })
+                    }
+                }
+            }
+        }
+        v.p(class: "quiet") { v => v.text(t.vision_note) }
+    }
+}
+
+// Paleta
+
+/// Parte de la foto que ocupa un color. Solo se sabe si es uno de los dominantes.
+priv fn share_of(s: State, i: u64) -> Option<f64> {
+    if !(s.sample.mood is .Dominant) || !s.from_photo() || i >= s.sample.spots.len() { return .None }
+    match s.shot {
+        .Ready(shot) => {
+            if i >= shot.reading.swatches.len() { return .None }
+            // Al mover el punto deja de ser el color que se midió.
+            let w = shot.reading.swatches[i]
+            if s.sample.spots[i].rgb.to_lab().dist2(w.rgb.to_lab()) < 0.0025 { .Some(w.share) } else { .None }
+        },
+        _ => .None,
+    }
+}
+
+/// La paleta, en franjas. El ancho sugiere cuánto espacio dar a cada color.
+priv fn draw_band(s: State, t: Texts, mut v: web.View<Msg>) {
+    let colors = s.palette.rgb()
+    let shares = s.palette.rule.shares()
+    v.footer(class: "band", label: t.band_label) { v =>
+        for i in 0u64..colors.len() {
+            let rgb = colors[i]
+            let hex = rgb.hex()
+            let name = color_name(s.lang, rgb)
+            let label = t.choose_color.replace("{n}", "${i + 1}").replace("{color}", name)
+            let part = share_of(s, i)
+            // Una franja muy estrecha no dejaría sitio para su nombre.
+            let grow = match part { .Some(x) => std.f64.max(12.0, x * 100.0), .None => shares[i].to_f64() }
+            let key = "c$i"
+            v.div(key: key, class: "plane") { v =>
+                v.class(ink(rgb))
+                v.attr("style", "background:$hex;flex-grow:${num(grow)}")
+                v.el("button", key: "pick", class: "plane__pick", label: label) { v =>
+                    v.attr("type", "button")
+                    v.aria(.Pressed(s.active == i))
+                    if !s.used_band { tip(t.tip_band, mut v) }
+                    v.on_click(.Select(i))
+                }
+                v.span(class: if s.active == i { "plane__n plane__n--on" } else { "plane__n" }) { v => v.text("${i + 1}") }
+                v.span(class: "plane__name") { v => v.text(match part { .Some(x) => "$name, ${percent(s.lang, x)}", .None => name }) }
+                v.div(class: "plane__copy") { v => draw_copy(s, t, hex, mut v, "", "plane__hex") }
+            }
+        }
+        v.p(class: "visually-hidden", role: "status") { v =>
+            v.text(match s.copy { .Idle => "", .Done(_) => t.copied, .Failed => t.copy_failed })
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let t = texts(s.lang)
+    v.div(class: if s.hushed { "app app--hushed" } else { "app" }) { v =>
+        draw_head(s, t, mut v)
+        match s.screen {
+            .Wheel => v.main(key: "wheel", class: "studio") { v =>
+                draw_color(s, t, mut v)
+                draw_center(s, t, mut v)
+                draw_harmony(s, t, mut v)
+            },
+            .Photo => draw_photo(s, t, mut v),
+            .Check => v.main(key: "check", class: "check") { v =>
+                draw_contrast(s, t, mut v)
+                draw_vision(s, t, mut v)
+            },
+        }
+        draw_band(s, t, mut v)
+    }
+}

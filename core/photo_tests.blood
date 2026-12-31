@@ -1,0 +1,88 @@
+namespace bloodhue
+
+/// Imagen de 3×2 en la que cada píxel es distinto.
+priv fn tiny() -> image.Image {
+    let px: Vec<u8> = []
+    for i in 0u64..6u64 { px.push((i * 40).to_u8()); px.push(10); px.push(20); px.push(255) }
+    image.Image { w: 3, h: 2, pixels: move px }
+}
+
+priv fn reds(p: Photo) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0u64..(p.rgba.len() / 4u64) { out.push(p.rgba[i * 4] / 40) }
+    out
+}
+
+test "endereza las ocho orientaciones EXIF" {
+    // Original:  0 1 2
+    //            3 4 5
+    let want: [(u8, u32, Vec<u8>); 8] = [
+        (1u8, 3u32, [0u8, 1u8, 2u8, 3u8, 4u8, 5u8]),
+        (2u8, 3u32, [2u8, 1u8, 0u8, 5u8, 4u8, 3u8]),
+        (3u8, 3u32, [5u8, 4u8, 3u8, 2u8, 1u8, 0u8]),
+        (4u8, 3u32, [3u8, 4u8, 5u8, 0u8, 1u8, 2u8]),
+        (5u8, 2u32, [0u8, 3u8, 1u8, 4u8, 2u8, 5u8]),
+        (6u8, 2u32, [3u8, 0u8, 4u8, 1u8, 5u8, 2u8]),
+        (7u8, 2u32, [5u8, 2u8, 4u8, 1u8, 3u8, 0u8]),
+        (8u8, 2u32, [2u8, 5u8, 1u8, 4u8, 0u8, 3u8]),
+    ]
+    for i in 0u64..8u64 {
+        let p = upright(tiny(), want[i].0)
+        assert p.w == want[i].1
+        assert p.w * p.h == 6
+        assert reds(p) == want[i].2
+    }
+}
+
+priv fn exif_jpeg(le: bool, value: u8) -> Vec<u8> {
+    let head: Vec<u8> = [0xffu8, 0xd8u8, 0xffu8, 0xe1u8, 0u8, 34u8, 69u8, 120u8, 105u8, 102u8, 0u8, 0u8]
+    let tail: Vec<u8> = if le {
+        [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0x12u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    } else {
+        [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 0x12u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    }
+    head.append_copy(tail)
+    head
+}
+
+test "lee la orientación EXIF en los dos órdenes de bytes y aguanta datos rotos" {
+    assert exif_orientation(exif_jpeg(true, 6)) == 6
+    assert exif_orientation(exif_jpeg(false, 8)) == 8
+    assert exif_orientation(exif_jpeg(true, 9)) == 1
+    let whole = exif_jpeg(false, 6)
+    for n in 0u64..whole.len() { assert exif_orientation(whole[0u64..n]) == 1 }
+}
+
+test "reduce un JPEG grande y conserva el color" {
+    let px: Vec<u8> = []
+    for _i in 0u64..(2400u64 * 1200u64) { px.push(200); px.push(90); px.push(40); px.push(255) }
+    let jpg = image.jpeg_encode(image.Image { w: 2400, h: 1200, pixels: move px }, 90)?
+    let p = open_photo(jpg)?
+    assert p.w == PHOTO_SIDE && p.h == PHOTO_SIDE / 2
+    let .Some(c) = p.at(0.5, 0.5) else { assert false; return }
+    assert c.to_lab().dist2(Rgb8 { r: 200, g: 90, b: 40 }.to_lab()) < 0.0004
+}
+
+test "al reducir, blanco y negro se mezclan como luz y no como números" {
+    let px: Vec<u8> = []
+    for i in 0u64..16u64 {
+        let v: u8 = if (i + i / 4) % 2 == 0 { 255 } else { 0 }
+        px.push(v); px.push(v); px.push(v); px.push(255)
+    }
+    let out = shrink(image.Image { w: 4, h: 4, pixels: move px }, 2)
+    assert out.w == 2 && out.h == 2
+    // Media luz es 188 en sRGB; promediar los números daría 128.
+    for i in 0u64..4u64 { assert out.pixels[i * 4] == 188 && out.pixels[i * 4 + 3] == 255 }
+}
+
+test "un archivo que no es una imagen da un error claro" {
+    let r = try open_photo(std.bytes.of_str("esto no es una foto"))
+    assert r is .Err(.Unsupported)
+}
+
+test "Photo.at respeta los bordes" {
+    let p = upright(tiny(), 1)
+    let .Some(first) = p.at(0.0, 0.0) else { assert false; return }
+    let .Some(last) = p.at(1.0, 1.0) else { assert false; return }
+    assert first.r == 0 && last.r == 200
+}

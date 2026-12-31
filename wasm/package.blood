@@ -1,0 +1,11 @@
+/// Entrada WebAssembly de Bloodhue.
+Package {
+    name: "bloodhue.wasm"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["bw_call"] }
+    deps: [
+        Dep { name: "bloodhue.ui" }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web" } }
+    ]
+}

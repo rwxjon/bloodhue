@@ -1,0 +1,203 @@
+/// Armonías clásicas: qué ángulos de la rueda combinan con un color dado.
+namespace bloodhue
+
+@derive(Copy, Eq, Show)
+pub enum Harmony {
+    Analogous
+    Mono
+    Shades
+    Complementary
+    Split
+    DoubleSplit
+    Triad
+    Square
+    Tetrad
+    Compound
+    /// Cinco colores libres, sin regla.
+    Custom
+}
+
+pub const HARMONIES: [Harmony; 11] = [
+    .Analogous, .Mono, .Shades, .Complementary, .Split, .DoubleSplit, .Triad, .Square, .Tetrad, .Compound, .Custom,
+]
+
+/// Las que se buscan en una foto, de la más simple a la más compleja: se prefiere la primera que
+/// encaje. Las demás son variantes que en una foto real no se distinguen de estas.
+pub const DETECTABLE: [Harmony; 5] = [.Mono, .Analogous, .Complementary, .Triad, .Tetrad]
+
+/// Colores que tiene una paleta.
+pub const STOPS: u64 = 5
+
+/// Un color de la armonía, descrito respecto al color base.
+@derive(Copy, Eq, Show)
+pub struct Stop {
+    /// Giro fijo en la rueda, en grados.
+    pub turn: f64
+    /// Cuánto le afecta la apertura: se gira además `reach * apertura`.
+    pub reach: f64
+    /// Factor sobre la saturación. Nunca sube de 1, para que un gris siga siendo gris.
+    pub sat: f64
+    /// Cambio de luminosidad.
+    pub light: f64
+}
+
+// En orden: giro, apertura, saturación y luminosidad.
+priv fn stop(turn: f64, reach: f64 = 0.0, sat: f64 = 1.0, light: f64 = 0.0) -> Stop { Stop { turn, reach, sat, light } }
+
+/// Los cinco colores de la armonía. El primero es siempre el color base y los matices distintos van
+/// antes que sus versiones claras u oscuras. En la personalizada no hay relación entre ellos.
+pub fn Harmony.stops(h: Harmony) -> Vec<Stop> {
+    match h {
+        .Analogous => [stop(0.0), stop(0.0, 1.0), stop(0.0, -1.0), stop(0.0, 0.5), stop(0.0, -0.5)],
+        .Mono => [
+            stop(0.0), stop(0.0, 0.0, 0.55, 0.12), stop(0.0, 0.0, 1.0, -0.2),
+            stop(0.0, 0.0, 0.4, 0.3), stop(0.0, 0.0, 0.6, -0.32),
+        ],
+        .Shades => [stop(0.0), stop(0.0, 0.0, 1.0, 0.14), stop(0.0, 0.0, 1.0, -0.21), stop(0.0, 0.0, 1.0, 0.3), stop(0.0, 0.0, 1.0, -0.37)],
+        .Complementary => [
+            stop(0.0), stop(180.0), stop(0.0, 0.0, 0.6, 0.22),
+            stop(180.0, 0.0, 0.6, -0.2), stop(0.0, 0.0, 0.85, -0.26),
+        ],
+        .Split => [
+            stop(0.0), stop(180.0, -1.0), stop(180.0, 1.0),
+            stop(0.0, 0.0, 0.6, 0.22), stop(180.0, -1.0, 0.6, -0.2),
+        ],
+        .DoubleSplit => [
+            stop(0.0), stop(0.0, 1.0), stop(0.0, -1.0), stop(180.0, -1.0), stop(180.0, 1.0),
+        ],
+        .Triad => [
+            stop(0.0), stop(120.0), stop(240.0), stop(0.0, 0.0, 0.6, 0.22), stop(120.0, 0.0, 0.6, -0.2),
+        ],
+        .Square => [stop(0.0), stop(90.0), stop(180.0), stop(270.0), stop(0.0, 0.0, 0.6, 0.22)],
+        .Tetrad => [
+            stop(0.0), stop(180.0), stop(0.0, 1.0), stop(180.0, 1.0), stop(0.0, 0.0, 0.6, 0.22),
+        ],
+        .Compound => [
+            stop(0.0), stop(0.0, 1.0), stop(180.0, -1.0), stop(0.0, 0.5), stop(180.0, -0.5),
+        ],
+        .Custom => [stop(0.0), stop(0.0), stop(0.0), stop(0.0), stop(0.0)],
+    }
+}
+
+/// Apertura en grados: cuánto se separan los colores vecinos. Con la inicial salen las armonías de
+/// los libros.
+@derive(Copy, Eq, Show)
+pub struct Spread { pub start: f64, pub min: f64, pub max: f64 }
+
+/// `None` si la armonía es rígida.
+pub fn Harmony.spread(h: Harmony) -> Option<Spread> {
+    match h {
+        .Analogous => .Some(Spread { start: 30.0, min: 10.0, max: 60.0 }),
+        .Split | .DoubleSplit | .Compound => .Some(Spread { start: 30.0, min: 10.0, max: 80.0 }),
+        // Con 90° es la cuadrada.
+        .Tetrad => .Some(Spread { start: 60.0, min: 20.0, max: 90.0 }),
+        _ => .None,
+    }
+}
+
+/// Giros distintos de la armonía con su apertura inicial. El primero es siempre 0.
+pub fn Harmony.turns(h: Harmony) -> Vec<f64> {
+    let open = match h.spread() { .Some(x) => x.start, .None => 0.0 }
+    let out: Vec<f64> = []
+    for p in h.stops() {
+        let turn = p.turn + p.reach * open
+        let seen = false
+        for t in out { if hue_gap(t, turn) < 0.5 { seen = true } }
+        if !seen { out.push(turn) }
+    }
+    out
+}
+
+/// Suma `d` a la luminosidad o, si ahí no hay sitio, la resta. Cambios de distinto tamaño dan
+/// siempre resultados distintos.
+priv fn nudge(l: f64, d: f64) -> f64 {
+    let to = l + d
+    unit(if d == 0.0 || (to >= 0.06 && to <= 0.96) { to } else { l - d })
+}
+
+/// El color que ocupa este puesto para un color base.
+pub fn Stop.color(p: Stop, base: Hsl, m: Model, spread: f64) -> Hsl {
+    let turn = p.turn + p.reach * spread
+    let h = if turn == 0.0 { base.h } else { m.hue_at(m.angle_of(base.h) + turn) }
+    Hsl { h, s: base.s * p.sat, l: nudge(base.l, p.light) }
+}
+
+/// Reparto orientativo de superficie para cada color de la armonía, en tanto por ciento. Un matiz
+/// domina, otro acompaña y el resto son acentos.
+pub fn Harmony.shares(h: Harmony) -> Vec<u32> {
+    match h {
+        .Analogous => [44, 16, 16, 12, 12],
+        .Mono | .Shades => [40, 18, 18, 12, 12],
+        .Complementary => [42, 18, 16, 12, 12],
+        .Split => [40, 15, 15, 18, 12],
+        .DoubleSplit | .Compound => [40, 15, 15, 15, 15],
+        .Triad => [38, 18, 12, 20, 12],
+        .Square | .Tetrad => [38, 16, 14, 12, 20],
+        .Custom => [20, 20, 20, 20, 20],
+    }
+}
+
+/// Familia de color con nombre propio.
+@derive(Copy, Eq, Show)
+pub enum Family {
+    Black
+    Gray
+    White
+    Red
+    Orange
+    Brown
+    Beige
+    Mustard
+    Yellow
+    Olive
+    Lime
+    Green
+    Turquoise
+    Cyan
+    Blue
+    Violet
+    Magenta
+    Pink
+}
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Plain, Dark, Light, Muted }
+
+/// Croma Oklab por debajo del cual un color se lee como gris.
+pub const NEUTRAL_CHROMA: f64 = 0.025
+
+/// Nombre corriente de un color: familia y matización.
+pub fn Rgb8.name(c: Rgb8) -> (Family, Tone) {
+    let lab = c.to_lab()
+    if lab.l < 0.2 { return (.Black, .Plain) }
+    if lab.chroma() < NEUTRAL_CHROMA {
+        if lab.l > 0.95 { return (.White, .Plain) }
+        return (.Gray, if lab.l < 0.45 { .Dark } else if lab.l > 0.8 { .Light } else { .Plain })
+    }
+    let hsl = c.to_hsl()
+    let h = hsl.h
+    let warm = h >= 12.0 && h < 48.0
+    if warm && lab.l > 0.75 && lab.chroma() < 0.09 { return (.Beige, .Plain) }
+    if warm && (lab.l < 0.55 || (lab.l < 0.65 && lab.chroma() < 0.1)) {
+        return (.Brown, if lab.l < 0.35 { .Dark } else { .Plain })
+    }
+    let family: Family = if h < 12.0 || h >= 345.0 { if hsl.l > 0.72 { .Pink } else { .Red } }
+        else if h >= 34.0 && h < 52.0 && hsl.s < 0.85 && hsl.l < 0.68 { .Mustard }
+        else if h < 42.0 { .Orange }
+        // Con poca luz, los amarillos y los verdes amarillentos se ven oliva.
+        else if hsl.l < 0.47 && (h < 80.0 || (h < 95.0 && hsl.s < 0.4)) { .Olive }
+        else if h < 68.0 { .Yellow }
+        else if h < 95.0 { .Lime }
+        else if h < 155.0 { .Green }
+        else if h < 176.0 { .Turquoise }
+        else if h < 196.0 { .Cyan }
+        else if h < 255.0 { .Blue }
+        else if h < 290.0 { .Violet }
+        else if h < 320.0 { .Magenta }
+        else { .Pink }
+    let tone: Tone = if hsl.l < (if family is .Olive { 0.18 } else { 0.3 }) { .Dark }
+        else if hsl.l > 0.75 && !(family is .Pink) { .Light }
+        else if hsl.s < 0.35 { .Muted }
+        else { .Plain }
+    (family, tone)
+}

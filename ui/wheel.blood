@@ -1,0 +1,153 @@
+/// La rueda: un disco con el matiz alrededor y la saturación del centro al borde.
+namespace bloodhue.ui
+
+/// Radio del disco en las unidades del dibujo, que mide `SPAN` de lado.
+priv const DISC: f64 = 100.0
+priv const SPAN: f64 = 224.0
+// Separación mínima entre dos marcas, como parte del radio.
+priv const APART: f64 = 0.13
+
+/// Punto a `deg` grados de la rueda: 0 arriba y en el sentido de las agujas del reloj.
+priv fn polar(deg: f64, r: f64) -> (f64, f64) {
+    let a = deg * 0.017453292519943295
+    (r * std.f64.sin(a), -r * std.f64.cos(a))
+}
+
+/// Número con un decimal, que sobra para el SVG y evita textos largos.
+priv fn num(x: f64) -> str {
+    let t = std.f64.round(x * 10.0).to_i64()
+    let sign = if t < 0 { "-" } else { "" }
+    let u = if t < 0 { -t } else { t }
+    "$sign${u / 10}.${u % 10}"
+}
+
+/// Dónde se dibuja un color: ángulo y distancia al centro, de 0 a 1.
+@derive(Copy, Eq, Show)
+pub struct Mark { pub deg: f64, pub r: f64 }
+
+priv fn overlaps(all: [Mark], m: Mark) -> bool {
+    let (x, y) = polar(m.deg, m.r)
+    for o in all {
+        let (ox, oy) = polar(o.deg, o.r)
+        if (ox - x) * (ox - x) + (oy - y) * (oy - y) < APART * APART * 0.98 { return true }
+    }
+    false
+}
+
+/// Las marcas de una paleta, en su orden. La distancia al centro es la saturación. Los colores que
+/// caerían uno encima de otro, porque solo cambia su luminosidad, se ensartan hacia el centro.
+pub fn marks(p: bloodhue.Palette) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    let colors = p.colors()
+    for i in 0u64..colors.len() {
+        let deg = p.angle(i)
+        let from = bloodhue.unit(colors[i].s)
+        let m = Mark { deg, r: from }
+        // Busca sitio a pasos cortos: primero hacia el centro y, si no cabe, hacia el borde.
+        for step in 1u64..65u64 {
+            if !overlaps(out, m) { break }
+            let shift = (if step <= 32 { step } else { step - 32 }).to_f64() * APART / 4.0
+            let r = if step <= 32 { from - shift } else { from + shift }
+            if r >= 0.0 && r <= 1.0 { m = Mark { deg, r } }
+        }
+        out.push(m)
+    }
+    out
+}
+
+/// Fondo del disco: 24 matices y 6 pasos de saturación en colores planos, como las ruedas de Itten.
+/// Usa la luminosidad del color activo, así que cada casilla enseña el color que se obtiene allí. En
+/// HSL, bajar la saturación es fundir con el gris en línea recta, y basta una capa gris encima.
+priv fn disc_style(m: bloodhue.Model, light: f64) -> str {
+    // Más oscura o más clara, la rueda dejaría de distinguirse.
+    let l = std.f64.max(0.45, std.f64.min(0.7, light))
+    let gray = std.f64.round(l * 255.0).to_u64()
+    let out = "background:radial-gradient(closest-side"
+    for k in 0u64..6u64 {
+        // Tanto por mil de gris en el centro del anillo.
+        let cover = 1000 - (k * 1000 + 500) / 6
+        // El 0,2 % de fundido suaviza el borde.
+        out.push(",rgb($gray $gray $gray/${cover.to_f64() / 10.0}%) calc(${k * 100}%/6 + .1%) calc(${(k + 1) * 100}%/6 - .1%)")
+    }
+    out.push("),conic-gradient(from -7.5deg")
+    for i in 0u64..24u64 {
+        let deg = i.to_f64() * 15.0
+        let hex = bloodhue.Hsl { h: m.hue_at(deg), s: 1.0, l }.to_rgb().hex()
+        out.push(",$hex ${num(deg + 0.1)}deg ${num(deg + 14.9)}deg")
+    }
+    out.push(")")
+    out
+}
+
+priv fn touch(ev: web.PointerEvent) -> Touch {
+    Touch {
+        x: ev.local_x.to_f64(), y: ev.local_y.to_f64(), w: ev.width.to_f64(), h: ev.height.to_f64(),
+        pointer: ev.pointer_id,
+    }
+}
+
+priv fn draw_line(m: Mark, reach: f64, mut v: web.View<Msg>) {
+    let (x, y) = polar(m.deg, m.r * reach)
+    v.el("line") { v => v.attr("x2", num(x)); v.attr("y2", num(y)) }
+}
+
+priv fn draw_dot(m: Mark, reach: f64, radius: f64, mut v: web.View<Msg>, fill: str = "", class: str = "") {
+    let (x, y) = polar(m.deg, m.r * reach)
+    v.el("circle", class: class) { v =>
+        v.attr("cx", num(x)); v.attr("cy", num(y)); v.attr("r", num(radius))
+        if !fill.is_empty() { v.attr("fill", fill) }
+    }
+}
+
+/// Rueda principal: se arrastra cualquier color de la paleta.
+priv fn draw_wheel(s: State, t: Texts, mut v: web.View<Msg>) {
+    v.div(class: "wheel", role: "img", label: t.wheel_label) { v =>
+        v.on(web.POINTER_DOWN, prevent: true) { ev => .Some(.WheelDown(touch(ev))) }
+        v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.WheelMove(touch(ev))) } }
+        v.on(web.POINTER_UP) { _ => .Some(.DragEnd) }
+        v.on(web.POINTER_CANCEL) { _ => .Some(.DragEnd) }
+        // La ayuda sobra en cuanto se ha usado una vez.
+        if !s.used_wheel { tip(t.tip_wheel, mut v) }
+        v.div(class: "wheel__disc") { v => v.attr("style", disc_style(s.palette.model, s.pick().l)) }
+        v.el("svg", class: "wheel__marks") { v =>
+            v.attr("viewBox", "-112 -112 224 224")
+            let all = marks(s.palette)
+            let colors = s.palette.rgb()
+            for m in all { draw_line(m, DISC, mut v) }
+            for i in 0u64..all.len() { if i != s.active { draw_dot(all[i], DISC, 6.5, mut v, colors[i].hex(), "mark") } }
+            // El activo se dibuja al final, por encima de los demás.
+            draw_dot(all[s.active], DISC, 10.5, mut v, colors[s.active].hex(), "mark mark--on")
+        }
+    }
+}
+
+/// La figura que forma una armonía en la rueda, con el color base arriba.
+priv fn figure(rule: bloodhue.Harmony) -> Vec<Mark> {
+    // Sin regla no hay figura: cinco puntos sueltos.
+    if rule is .Custom {
+        return [
+            Mark { deg: 20.0, r: 0.9 }, Mark { deg: 100.0, r: 0.5 }, Mark { deg: 155.0, r: 1.0 },
+            Mark { deg: 230.0, r: 0.6 }, Mark { deg: 300.0, r: 0.95 },
+        ]
+    }
+    let p = bloodhue.Palette.new(bloodhue.Hsl { h: 0.0, s: 1.0, l: 0.5 }, rule, .Light)
+    let out: Vec<Mark> = []
+    for i in 0u64..bloodhue.STOPS {
+        let deg = p.angle(i)
+        if !out.any({ m => bloodhue.hue_gap(m.deg, deg) < 1.0 }) { out.push(Mark { deg, r: 1.0 }) }
+    }
+    // En la monocromática cambia la saturación y los colores se alinean hacia el centro.
+    if rule is .Mono { out.push(Mark { deg: 0.0, r: 0.45 }); out.push(Mark { deg: 0.0, r: 0.0 }) }
+    out
+}
+
+priv fn draw_glyph(rule: bloodhue.Harmony, mut v: web.View<Msg>) {
+    v.el("svg", class: "glyph") { v =>
+        v.attr("viewBox", "-50 -50 100 100")
+        v.aria(.Other("hidden", "true"))
+        v.el("circle", class: "guide") { v => v.attr("r", "32") }
+        let all = figure(rule)
+        for m in all { draw_line(m, 32.0, mut v) }
+        for i in 0u64..all.len() { draw_dot(all[i], 32.0, if i == 0 { 8.0 } else { 6.0 }, mut v) }
+    }
+}

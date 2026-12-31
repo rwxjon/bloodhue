@@ -1,0 +1,89 @@
+namespace bloodhue
+
+priv fn px(parts: [(Rgb8, u64)]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for p in parts {
+        let (c, n) = p
+        for _i in 0u64..n { out.push(c.r); out.push(c.g); out.push(c.b); out.push(255) }
+    }
+    out
+}
+
+priv const RED: Rgb8 = Rgb8 { r: 220, g: 40, b: 30 }
+priv const NAVY: Rgb8 = Rgb8 { r: 15, g: 20, b: 45 }
+priv const SKY: Rgb8 = Rgb8 { r: 150, g: 205, b: 245 }
+priv const DUST: Rgb8 = Rgb8 { r: 150, g: 138, b: 128 }
+
+test "cada ambiente empieza por el color que lo representa" {
+    let r = read_pixels(px([(RED, 250u64), (NAVY, 250u64), (SKY, 250u64), (DUST, 250u64)]))
+    assert r.theme(.Colorful)[0] == RED
+    assert r.theme(.Dark)[0] == NAVY
+    assert r.theme(.Bright)[0] == SKY
+    assert r.theme(.Muted)[0] == DUST
+}
+
+test "varios verdes de una pradera no dejan fuera el azul claro del cielo" {
+    let blue = Rgb8 { r: 0x03, g: 0x78, b: 0xb9 }
+    let pale = Rgb8 { r: 0x86, g: 0xb7, b: 0xd7 }
+    let r = read_pixels(px([
+        (Rgb8 { r: 0xa9, g: 0xb4, b: 0x39 }, 300u64), (Rgb8 { r: 0x89, g: 0x97, b: 0x27 }, 260u64),
+        (Rgb8 { r: 0x68, g: 0x77, b: 0x07 }, 120u64), (Rgb8 { r: 0xd7, g: 0xd5, b: 0x59 }, 120u64),
+        (blue, 120u64), (pale, 80u64),
+    ]))
+    let found: u64 = 0
+    for c in r.theme(.Colorful) { if c == blue || c == pale { found += 1 } }
+    assert found == 2
+}
+
+test "devuelve los colores reales de la foto, sin alterarlos ni repetirlos" {
+    let parts = [(RED, 400u64), (NAVY, 300u64), (SKY, 200u64), (DUST, 100u64)]
+    let r = read_pixels(px(parts))
+    for m in MOODS {
+        let theme = r.theme(m)
+        assert theme.len() == 4
+        for p in parts {
+            let count: u64 = 0
+            for c in theme { if c == p.0 { count += 1 } }
+            assert count == 1
+        }
+    }
+}
+
+test "una foto vacía no da colores ni degradado" {
+    let none: Vec<u8> = []
+    let r = read_pixels(none)
+    for m in MOODS { assert r.theme(m).is_empty() }
+    assert r.gradient(5).is_empty()
+}
+
+test "el degradado va de oscuro a claro y respeta la superficie" {
+    let r = read_pixels(px([(SKY, 500u64), (NAVY, 500u64)]))
+    assert r.gradient(2) == [NAVY, SKY]
+    assert r.gradient(4) == [NAVY, NAVY, SKY, SKY]
+    assert r.gradient(0).len() == MIN_STEPS && r.gradient(99).len() == MAX_STEPS
+    let last = -1.0
+    for c in read_pixels(px([(RED, 100u64), (NAVY, 330u64), (SKY, 170u64), (DUST, 400u64)])).gradient(15) {
+        assert c.to_lab().l >= last - 1.0e-9
+        last = c.to_lab().l
+    }
+}
+
+test "localiza cada color en un punto donde la foto lo tiene de verdad" {
+    // Franjas verticales de 25 px de ancho y una mota roja suelta sobre el azul.
+    let rgba: Vec<u8> = []
+    for y in 0u64..60u64 {
+        for x in 0u64..100u64 {
+            let c = if x == 30 && y == 30 { RED } else if x < 25 { DUST } else if x < 50 { NAVY } else if x < 75 { SKY } else { RED }
+            rgba.push(c.r); rgba.push(c.g); rgba.push(c.b); rgba.push(255)
+        }
+    }
+    let photo = Photo { w: 100, h: 60, rgba: move rgba }
+    let spots = photo.locate([SKY, RED, NAVY])
+    assert spots.len() == 3
+    assert spots[0].rgb == SKY && spots[0].x > 0.5 && spots[0].x < 0.75
+    assert spots[1].rgb == RED && spots[1].x > 0.75
+    assert spots[2].rgb == NAVY
+    for s in spots { assert photo.at(s.x, s.y) == .Some(s.rgb) }
+    let none: Vec<u8> = []
+    assert Photo { w: 0, h: 0, rgba: move none }.locate([RED]).is_empty()
+}

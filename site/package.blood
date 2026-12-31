@@ -1,0 +1,11 @@
+/// Genera `dist/Bloodhue.html`, un único archivo que se abre con doble clic.
+Package {
+    name: "bloodhue.site"
+    src: "."
+    caps: [.Fs, .Stdio, .Env]
+    deps: [
+        Dep { name: "bloodhue.ui" }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web" } }
+        Dep { name: "web.runtime", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web/runtime" } }
+    ]
+}

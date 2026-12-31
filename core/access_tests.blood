@@ -1,0 +1,46 @@
+namespace bloodhue
+
+
+test "el contraste coincide con los valores de WCAG" {
+    assert std.f64.abs(contrast(rgb(0, 0, 0), rgb(255, 255, 255)) - 21.0) < 1.0e-6
+    assert contrast(rgb(90, 90, 90), rgb(90, 90, 90)) == 1.0
+    // #767676 es el gris más claro que cumple AA sobre blanco; #777777 ya no llega.
+    assert contrast(rgb(0x76, 0x76, 0x76), rgb(255, 255, 255)) >= AA_TEXT
+    assert contrast(rgb(0x77, 0x77, 0x77), rgb(255, 255, 255)) < AA_TEXT
+}
+
+test "siempre hay una versión legible del color, con su mismo matiz" {
+    for r in 0u64..6u64 { for g in 0u64..6u64 { for b in 0u64..6u64 {
+        let back = rgb((r * 51).to_u8(), (g * 51).to_u8(), (b * 51).to_u8())
+        let text = rgb(224, 112, 32).to_hsl()
+        let .Some(c) = readable(text, back, AA_TEXT) else { assert false; return }
+        assert contrast(c.to_rgb(), back) >= AA_TEXT
+        assert c.h == text.h && c.s == text.s
+    } } }
+    // Si ya cumple, no lo toca.
+    let navy = rgb(0, 0, 90).to_hsl()
+    assert readable(navy, rgb(255, 255, 255), AA_TEXT) == .Some(navy)
+    // AAA no se alcanza sobre un gris medio.
+    assert readable(navy, rgb(119, 119, 119), AAA_TEXT) is .None
+}
+
+test "la simulación de daltonismo no cambia los grises" {
+    for v in VISIONS {
+        for i in 0u64..256u64 {
+            let c = i.to_u8()
+            assert rgb(c, c, c).seen_by(v) == rgb(c, c, c)
+        }
+    }
+}
+
+test "sin conos verdes o rojos se confunden rojo y verde, pero no azul y amarillo" {
+    let red = rgb(190, 90, 60)
+    let green = rgb(120, 125, 50)
+    assert confusions([red, green], .Deutan) == [(0u64, 1u64)]
+    assert confusions([red, green], .Tritan).is_empty()
+    let blue = rgb(40, 80, 200)
+    let yellow = rgb(240, 210, 40)
+    for v in VISIONS { assert confusions([blue, yellow], v).is_empty() }
+    // Dos colores que nadie distingue no son un problema de daltonismo.
+    assert confusions([red, rgb(191, 91, 61)], .Deutan).is_empty()
+}

@@ -1,0 +1,219 @@
+/// La rueda de color: conversiones entre RGB y HSL, y los dos modelos de rueda.
+///
+/// Un color se guarda siempre como `Hsl` con el matiz RGB. El modelo solo decide en qué ángulo de
+/// la rueda cae ese matiz, y por eso cambia qué color queda enfrente de cuál.
+namespace bloodhue
+
+/// Color sRGB de 8 bits por canal.
+@derive(Copy, Eq, Show)
+pub struct Rgb8 {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+/// Matiz RGB en grados `[0, 360)`, saturación y luminosidad en `[0, 1]`.
+@derive(Copy, Eq, Show)
+pub struct Hsl {
+    pub h: f64
+    pub s: f64
+    pub l: f64
+}
+
+/// Cómo se reparten los matices en la rueda.
+@derive(Copy, Eq, Show)
+pub enum Model {
+    /// RGB: mezcla de luz (pantallas, cámaras). El rojo se opone al cian.
+    Light
+    /// RYB: mezcla de pigmentos según la rueda tradicional. El rojo se opone al verde.
+    Paint
+}
+
+// Matiz RGB que ocupa cada 60° de la rueda RYB: rojo, naranja, amarillo, verde, azul, violeta, rojo.
+// Es la aproximación habitual por tramos lineales; no existe una conversión RYB "oficial".
+priv const PAINT_KNOTS: [f64; 7] = [0.0, 30.0, 60.0, 120.0, 240.0, 280.0, 360.0]
+
+/// Lleva cualquier ángulo finito a `[0, 360)`.
+pub fn wrap(deg: f64) -> f64 {
+    let x = deg - 360.0 * std.f64.floor(deg / 360.0)
+    if x >= 360.0 || x < 0.0 { 0.0 } else { x }
+}
+
+/// Distancia más corta entre dos ángulos, en `[0, 180]`.
+pub fn hue_gap(a: f64, b: f64) -> f64 {
+    let d = wrap(a - b)
+    if d > 180.0 { 360.0 - d } else { d }
+}
+
+/// Ángulo de la rueda en el que cae un matiz RGB.
+pub fn Model.angle_of(m: Model, hue: f64) -> f64 {
+    let h = wrap(hue)
+    match m {
+        .Light => h,
+        .Paint => {
+            for i in 0u64..6u64 {
+                let lo = PAINT_KNOTS[i]
+                let hi = PAINT_KNOTS[i + 1]
+                if h < hi { return wrap((i.to_f64() + (h - lo) / (hi - lo)) * 60.0) }
+            }
+            0.0
+        },
+    }
+}
+
+/// Matiz RGB que hay en un ángulo de la rueda. Inversa de `angle_of`.
+pub fn Model.hue_at(m: Model, angle: f64) -> f64 {
+    let a = wrap(angle)
+    match m {
+        .Light => a,
+        .Paint => {
+            let at = std.f64.floor(a / 60.0)
+            let i = std.num.min(at.to_u64(), 5u64)
+            let t = a / 60.0 - i.to_f64()
+            wrap(PAINT_KNOTS[i] + t * (PAINT_KNOTS[i + 1] - PAINT_KNOTS[i]))
+        },
+    }
+}
+
+/// Limita `x` a `[0, 1]`; un valor no finito pasa a 0.
+pub fn unit(x: f64) -> f64 {
+    if !(x > 0.0) { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+priv fn channel(x: f64) -> u8 { std.f64.round(unit(x) * 255.0).to_u8() }
+
+pub fn Hsl.to_rgb(c: Hsl) -> Rgb8 {
+    let s = unit(c.s)
+    let l = unit(c.l)
+    let chroma = (1.0 - std.f64.abs(2.0 * l - 1.0)) * s
+    let h = wrap(c.h) / 60.0
+    let x = chroma * (1.0 - std.f64.abs(h - 2.0 * std.f64.floor(h / 2.0) - 1.0))
+    let (r, g, b): (f64, f64, f64) = if h < 1.0 { (chroma, x, 0.0) }
+        else if h < 2.0 { (x, chroma, 0.0) }
+        else if h < 3.0 { (0.0, chroma, x) }
+        else if h < 4.0 { (0.0, x, chroma) }
+        else if h < 5.0 { (x, 0.0, chroma) }
+        else { (chroma, 0.0, x) }
+    let m = l - chroma / 2.0
+    Rgb8 { r: channel(r + m), g: channel(g + m), b: channel(b + m) }
+}
+
+/// Un gris no tiene matiz: devuelve `h: 0` y `s: 0`.
+pub fn Rgb8.to_hsl(c: Rgb8) -> Hsl {
+    let r = c.r.to_f64() / 255.0
+    let g = c.g.to_f64() / 255.0
+    let b = c.b.to_f64() / 255.0
+    let hi = std.f64.max(r, std.f64.max(g, b))
+    let lo = std.f64.min(r, std.f64.min(g, b))
+    let d = hi - lo
+    let l = (hi + lo) / 2.0
+    if d <= 0.0 { return Hsl { h: 0.0, s: 0.0, l } }
+    let s = d / (1.0 - std.f64.abs(2.0 * l - 1.0))
+    let h = if hi == r { (g - b) / d } else if hi == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 }
+    Hsl { h: wrap(h * 60.0), s: unit(s), l }
+}
+
+/// Matiz, saturación y brillo (HSB, también llamado HSV): el selector de los programas de edición.
+@derive(Copy, Eq, Show)
+pub struct Hsb {
+    pub h: f64
+    pub s: f64
+    pub b: f64
+}
+
+/// En negro conserva la saturación, para que bajar el brillo a cero y volver a subirlo no pierda el
+/// color.
+pub fn Hsl.to_hsb(c: Hsl) -> Hsb {
+    let s = unit(c.s)
+    let l = unit(c.l)
+    let b = l + s * std.f64.min(l, 1.0 - l)
+    Hsb { h: c.h, s: if l < 0.5 { 2.0 * s / (1.0 + s) } else { 2.0 * (1.0 - l / b) }, b }
+}
+
+pub fn Hsb.to_hsl(c: Hsb) -> Hsl {
+    let s = unit(c.s)
+    let b = unit(c.b)
+    let l = b * (1.0 - s / 2.0)
+    let sat = if l < 0.5 { s / (2.0 - s) } else if l < 1.0 { (b - l) / (1.0 - l) } else { 0.0 }
+    Hsl { h: c.h, s: unit(sat), l }
+}
+
+/// `#rrggbb` en minúsculas.
+pub fn Rgb8.hex(c: Rgb8) -> str {
+    let bytes: [u8; 3] = [c.r, c.g, c.b]
+    "#${std.enc.hex_str(bytes)}"
+}
+
+/// Lee `#rgb` o `#rrggbb`, con o sin almohadilla y con espacios alrededor.
+pub fn parse_hex(text: str) -> Option<Rgb8> {
+    let t = text.trim()
+    let full = if t.starts_with("#") { t.clone() } else { "#$t" }
+    if full.len() != 4 && full.len() != 7 { return .None }
+    let .Some(bits) = color.parse_hex(std.bytes.of_str(full)) else { return .None }
+    .Some(Rgb8 {
+        r: ((bits >> 24) & 255).to_u8(),
+        g: ((bits >> 16) & 255).to_u8(),
+        b: ((bits >> 8) & 255).to_u8(),
+    })
+}
+
+/// Si el texto encima de este color se lee mejor en negro que en blanco (contraste WCAG).
+pub fn Rgb8.wants_dark_text(c: Rgb8) -> bool {
+    let lin = color.Rgb.from_srgb_u8(c.r, c.g, c.b)
+    let black = color.contrast_ratio(lin, color.Rgb.new(0.0, 0.0, 0.0))
+    let white = color.contrast_ratio(lin, color.Rgb.new(1.0, 1.0, 1.0))
+    black >= white
+}
+
+/// Luz lineal de cada valor sRGB de 8 bits.
+pub fn linear_table() -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0u64..256u64 { out.push(color.from_srgb_u8(i.to_u8()).to_f64()) }
+    out
+}
+
+/// Color en Oklab, donde las distancias se parecen a las que ve el ojo.
+@derive(Copy, Eq, Show)
+pub struct Lab {
+    pub l: f64
+    pub a: f64
+    pub b: f64
+}
+
+pub fn Lab.chroma(c: Lab) -> f64 { std.f64.sqrt(c.a * c.a + c.b * c.b) }
+
+pub fn Lab.dist2(p: Lab, q: Lab) -> f64 {
+    let dl = p.l - q.l
+    let da = p.a - q.a
+    let db = p.b - q.b
+    dl * dl + da * da + db * db
+}
+
+pub fn Rgb8.to_lab(c: Rgb8) -> Lab {
+    let r = color.from_srgb_u8(c.r).to_f64()
+    let g = color.from_srgb_u8(c.g).to_f64()
+    let b = color.from_srgb_u8(c.b).to_f64()
+    let l = std.f64.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    let m = std.f64.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    let s = std.f64.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    Lab {
+        l: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        a: 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        b: 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    }
+}
+
+/// Un color que sRGB no puede mostrar se recorta canal a canal.
+pub fn Lab.to_rgb(c: Lab) -> Rgb8 {
+    let l = c.l + 0.3963377774 * c.a + 0.2158037573 * c.b
+    let m = c.l - 0.1055613458 * c.a - 0.0638541728 * c.b
+    let s = c.l - 0.0894841775 * c.a - 1.2914855480 * c.b
+    let l3 = l * l * l
+    let m3 = m * m * m
+    let s3 = s * s * s
+    Rgb8 {
+        r: color.to_srgb_u8_f64(4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3),
+        g: color.to_srgb_u8_f64(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3),
+        b: color.to_srgb_u8_f64(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3),
+    }
+}

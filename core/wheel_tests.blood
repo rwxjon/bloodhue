@@ -1,0 +1,124 @@
+namespace bloodhue
+
+priv fn rgb(r: u8, g: u8, b: u8) -> Rgb8 { Rgb8 { r, g, b } }
+priv fn near(a: f64, b: f64, tol: f64) -> bool { std.f64.abs(a - b) <= tol }
+
+test "HSL y RGB van y vuelven sin perder el color" {
+    for r in 0u64..16u64 { for g in 0u64..16u64 { for b in 0u64..16u64 {
+        let c = rgb((r * 17).to_u8(), (g * 17).to_u8(), (b * 17).to_u8())
+        assert c.to_hsl().to_rgb() == c
+        assert c.to_lab().to_rgb() == c
+    } } }
+}
+
+test "la rueda RYB coloca los primarios del pintor a 120°" {
+    let m = Model.Paint
+    assert m.hue_at(0.0) == 0.0
+    assert m.hue_at(120.0) == 60.0
+    assert m.hue_at(240.0) == 240.0
+    // Naranja, verde y violeta quedan a medio camino.
+    assert m.hue_at(60.0) == 30.0
+    assert m.hue_at(180.0) == 120.0
+    assert m.hue_at(300.0) == 280.0
+}
+
+test "angle_of y hue_at son inversas en las dos ruedas" {
+    for m in [Model.Light, Model.Paint] {
+        for i in 0u64..720u64 {
+            let hue = i.to_f64() / 2.0
+            assert hue_gap(m.hue_at(m.angle_of(hue)), hue) < 1.0e-9
+        }
+    }
+}
+
+test "wrap y hue_gap cruzan el cero" {
+    assert wrap(-30.0) == 330.0
+    assert wrap(360.0) == 0.0
+    assert wrap(725.0) == 5.0
+    assert hue_gap(350.0, 10.0) == 20.0
+    assert hue_gap(0.0, 180.0) == 180.0
+}
+
+test "parse_hex acepta lo que la gente pega y rechaza el resto" {
+    assert parse_hex("#ff8000") == .Some(rgb(255, 128, 0))
+    assert parse_hex(" FF8000 ") == .Some(rgb(255, 128, 0))
+    assert parse_hex("#f80") == .Some(rgb(255, 136, 0))
+    for bad in ["", "#", "#ff80", "#ff800g", "naranja", "#ff800080", "ñññ"] {
+        assert parse_hex(bad) is .None
+    }
+    assert rgb(255, 128, 0).hex() == "#ff8000"
+}
+
+test "HSB coincide con los valores conocidos y vuelve sin perder el color" {
+    let orange = rgb(255, 128, 0).to_hsl().to_hsb()
+    assert near(orange.s, 1.0, 1.0e-9) && near(orange.b, 1.0, 1.0e-9)
+    let navy = rgb(0, 0, 128).to_hsl().to_hsb()
+    assert navy.h == 240.0 && near(navy.s, 1.0, 1.0e-9) && near(navy.b, 128.0 / 255.0, 1.0e-9)
+    let pink = rgb(255, 128, 128).to_hsl().to_hsb()
+    assert near(pink.s, 127.0 / 255.0, 1.0e-9) && near(pink.b, 1.0, 1.0e-9)
+    for r in 0u64..16u64 { for g in 0u64..16u64 { for b in 0u64..16u64 {
+        let c = rgb((r * 17).to_u8(), (g * 17).to_u8(), (b * 17).to_u8())
+        assert c.to_hsl().to_hsb().to_hsl().to_rgb() == c
+    } } }
+}
+
+test "bajar el brillo HSB a cero y volver a subirlo recupera el color" {
+    let c = Hsl { h: 25.0, s: 0.76, l: 0.5 }.to_hsb()
+    let black = Hsb { b: 0.0, ..c }.to_hsl()
+    assert black.to_rgb() == rgb(0, 0, 0)
+    let back = Hsb { b: c.b, ..black.to_hsb() }
+    assert near(back.s, c.s, 1.0e-9) && back.h == c.h
+}
+
+test "los nombres de color son los que diría una persona" {
+    assert rgb(255, 0, 0).name() == (Family.Red, Tone.Plain)
+    assert rgb(0, 0, 0).name() == (Family.Black, Tone.Plain)
+    assert rgb(255, 255, 255).name() == (Family.White, Tone.Plain)
+    assert rgb(128, 128, 128).name() == (Family.Gray, Tone.Plain)
+    assert rgb(255, 128, 0).name() == (Family.Orange, Tone.Plain)
+    assert rgb(110, 64, 30).name().0 == Family.Brown
+    assert rgb(230, 200, 170).name().0 == Family.Beige
+    assert rgb(20, 40, 110).name() == (Family.Blue, Tone.Dark)
+    assert rgb(255, 235, 0).name().0 == Family.Yellow
+    assert rgb(0, 128, 128).name().0 == Family.Cyan
+    // Un dorado no es naranja, y un amarillo oscuro se llama oliva.
+    assert rgb(230, 167, 60).name() == (Family.Mustard, Tone.Plain)
+    assert rgb(255, 165, 0).name().0 == Family.Orange
+    assert rgb(128, 128, 0).name() == (Family.Olive, Tone.Plain)
+    assert rgb(104, 113, 4).name().0 == Family.Olive
+    assert rgb(166, 177, 55).name().0 == Family.Olive
+    assert rgb(213, 213, 92).name().0 == Family.Yellow
+    assert rgb(120, 200, 30).name().0 == Family.Lime
+    assert rgb(255, 192, 203).name().0 == Family.Pink
+}
+
+test "Oklab coincide con los valores de referencia de su autor" {
+    let white = rgb(255, 255, 255).to_lab()
+    assert near(white.l, 1.0, 1.0e-4) && white.chroma() < 1.0e-4
+    assert rgb(0, 0, 0).to_lab().l == 0.0
+    let red = rgb(255, 0, 0).to_lab()
+    assert near(red.l, 0.62796, 1.0e-4) && near(red.a, 0.22486, 1.0e-4) && near(red.b, 0.12585, 1.0e-4)
+    let blue = rgb(0, 0, 255).to_lab()
+    assert near(blue.l, 0.45201, 1.0e-4) && near(blue.a, -0.03246, 1.0e-4) && near(blue.b, -0.31153, 1.0e-4)
+}
+
+test "un color fuera de sRGB se recorta sin fallar" {
+    assert Lab { l: 0.7, a: 0.4, b: 0.0 }.to_rgb().r == 255
+    assert Lab { l: 0.9, a: -0.4, b: 0.1 }.to_rgb().r == 0
+    assert Lab { l: 1.4, a: 0.0, b: 0.0 }.to_rgb() == rgb(255, 255, 255)
+}
+
+test "los grises no tienen matiz ni saturación" {
+    for i in 0u64..256u64 {
+        let v = i.to_u8()
+        let c = rgb(v, v, v).to_hsl()
+        assert c.h == 0.0 && c.s == 0.0
+        assert rgb(v, v, v).to_lab().chroma() < NEUTRAL_CHROMA
+        assert rgb(v, v, v).name().0 is .Black | .Gray | .White
+    }
+}
+
+test "el texto se elige por contraste" {
+    assert rgb(255, 255, 0).wants_dark_text()
+    assert !rgb(0, 0, 160).wants_dark_text()
+}

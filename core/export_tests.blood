@@ -1,0 +1,45 @@
+namespace bloodhue
+
+priv const ORANGE: Rgb8 = Rgb8 { r: 255, g: 128, b: 0 }
+priv const BLACK: Rgb8 = Rgb8 { r: 0, g: 0, b: 0 }
+
+test "los códigos salen en el formato de cada programa" {
+    assert ORANGE.code(.Hex) == "#ff8000"
+    assert ORANGE.code(.Rgb) == "rgb(255, 128, 0)"
+    assert ORANGE.code(.Hsl) == "hsl(30, 100%, 50%)"
+    assert ORANGE.code(.Hsb) == "hsb(30, 100%, 100%)"
+    assert Rgb8 { r: 255, g: 0, b: 0 }.code(.Oklch) == "oklch(62.8% 0.258 29)"
+    assert BLACK.code(.Oklch) == "oklch(0.0% 0.000 0)"
+    assert Rgb8 { r: 255, g: 255, b: 255 }.code(.Oklch) == "oklch(100.0% 0.000 0)"
+    // Un matiz que redondea a 360 se escribe 0.
+    assert Rgb8 { r: 255, g: 0, b: 1 }.code(.Hsl) == "hsl(0, 100%, 50%)"
+}
+
+test "CSS, degradado, GIMP y SVG llevan todos los colores" {
+    assert as_css([ORANGE, BLACK]) == ":root {\n  --color-1: #ff8000;\n  --color-2: #000000;\n}\n"
+    assert as_gradient([ORANGE, BLACK]) == "linear-gradient(to right, #ff8000, #000000)"
+    assert as_gpl([ORANGE]) == "GIMP Palette\nName: Bloodhue\nColumns: 1\n#\n255\t128\t0\t#ff8000\n"
+    assert as_svg([ORANGE]).contains("fill=\"#ff8000\"")
+    assert as_list([ORANGE, BLACK]) == "#ff8000\n#000000\n"
+}
+
+test "el archivo ASE tiene la estructura que espera Adobe" {
+    let b = as_ase([ORANGE, BLACK])
+    // Cabecera de 12 bytes y dos bloques: 6 de cabecera y 36 de datos cada uno.
+    assert b.len() == 12 + 2 * 42
+    assert b[0] == 65 && b[1] == 83 && b[2] == 69 && b[3] == 70
+    assert std.bytes.load_u32_be(b, 4) == 0x0001_0000 && std.bytes.load_u32_be(b, 8) == 2
+    assert b[13] == 1 && std.bytes.load_u32_be(b, 14) == 36
+    // El rojo del naranja es 1.0 en coma flotante: 3F 80 00 00.
+    assert std.bytes.load_u32_be(b, 12 + 6 + 2 + 16 + 4) == 0x3f80_0000
+}
+
+test "las paletas guardadas van y vuelven, y se ignora lo que esté roto" {
+    let a = [ORANGE, BLACK, ORANGE, BLACK, ORANGE]
+    let b = [BLACK, BLACK, BLACK, BLACK, ORANGE]
+    let text = write_saved([a.to_vec(), b.to_vec()])
+    let back = read_saved(text)
+    assert back.len() == 2 && back[0] == a.to_vec() && back[1] == b.to_vec()
+    assert read_saved("").is_empty()
+    assert read_saved("hola\n#ff0000 #00ff00\n\n").is_empty()
+}

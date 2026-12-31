@@ -1,0 +1,119 @@
+/// Otras lecturas de una foto: paletas por ambiente y degradado de sombras a luces.
+namespace bloodhue
+
+@derive(Copy, Eq, Show)
+pub enum Mood {
+    /// Los colores que más superficie ocupan.
+    Dominant
+    Colorful
+    Bright
+    Muted
+    Deep
+    Dark
+}
+
+pub const MOODS: [Mood; 6] = [.Dominant, .Colorful, .Bright, .Muted, .Deep, .Dark]
+
+/// 1 en `center` y cada vez menos al alejarse; a distancia `width` vale la mitad.
+priv fn bell(x: f64, center: f64, width: f64) -> f64 {
+    let d = (x - center) / width
+    1.0 / (1.0 + d * d)
+}
+
+/// Cuánto encaja un color en el ambiente. El sumando fijo deja entrar a los grises si no hay nada
+/// mejor. Los centros y anchos se ajustaron comparando con Adobe Color sobre siete fotos.
+priv fn taste(m: Mood, c: Lab) -> f64 {
+    let chroma = c.chroma()
+    match m {
+        .Dominant => 1.0,
+        // Al cuadrado, para que un color vivo gane con claridad a uno terroso.
+        .Colorful => { let vivid = unit(chroma / 0.2); 0.05 + vivid * vivid },
+        .Bright => bell(c.l, 0.8, 0.15) * (0.1 + unit(chroma / 0.12)),
+        .Muted => bell(chroma, 0.045, 0.04) * bell(c.l, 0.65, 0.25),
+        .Deep => bell(c.l, 0.42, 0.12) * (0.1 + unit(chroma / 0.12)),
+        .Dark => bell(c.l, 0.2, 0.1),
+    }
+}
+
+// A partir de esta distancia (0,15 en Oklab) separarse más de los ya elegidos no suma.
+priv const FAR_DIST2: f64 = 0.0225
+
+/// El color con la luminosidad encogida, para que dos matices distintos cuenten como más lejanos que
+/// dos tonos del mismo.
+priv fn hue_first(c: Lab) -> Lab { Lab { l: c.l * 0.7, ..c } }
+
+/// Hasta cinco colores de la foto con ese ambiente, empezando por el que mejor encaja. Devuelve menos
+/// si la foto no da para más.
+pub fn Reading.theme(r: Reading, m: Mood) -> Vec<Rgb8> {
+    let out: Vec<Rgb8> = []
+    if m is .Dominant {
+        for w in r.swatches { if out.len() < STOPS { out.push(w.rgb) } }
+        return out
+    }
+    // Con una potencia baja, un acento pequeño puede ganar a una mancha grande y sosa.
+    let bulk: f64 = if m is .Colorful { 0.4 } else { 0.5 }
+    let picked: Vec<Lab> = []
+    let spread: Vec<Lab> = []
+    while out.len() < STOPS {
+        let best: Option<Rgb8> = .None
+        let top = 0.0
+        for cell in r.cells {
+            let lab = cell.rgb.to_lab()
+            // Un color casi igual a otro ya elegido no aporta nada.
+            let (_, d) = nearest(picked, lab)
+            if d < MERGE_DIST2 { continue }
+            let (_, far) = nearest(spread, hue_first(lab))
+            let score = taste(m, lab) * std.f64.pow(cell.share, bulk) * unit(far / FAR_DIST2)
+            if score > top { top = score; best = .Some(cell.rgb) }
+        }
+        let .Some(rgb) = best else { break }
+        out.push(rgb)
+        picked.push(rgb.to_lab())
+        spread.push(hue_first(rgb.to_lab()))
+    }
+    out
+}
+
+pub const MIN_STEPS: u64 = 2
+pub const MAX_STEPS: u64 = 15
+
+/// Degradado de la foto: se ordena de oscuro a claro, se divide en `steps` partes de igual superficie
+/// y se toma el color medio de cada una en luz lineal. Vacío si la foto no tiene píxeles visibles.
+pub fn Reading.gradient(r: Reading, steps: u64) -> Vec<Rgb8> {
+    if r.cells.is_empty() { return [] }
+    let n = std.num.max(MIN_STEPS, std.num.min(MAX_STEPS, steps))
+    let cells = r.cells.clone()
+    cells.sort_by { a, b =>
+        let x = a.rgb.to_lab().l
+        let y = b.rgb.to_lab().l
+        if x < y { .Less } else if x > y { .Greater } else { .Equal }
+    }
+    let out: Vec<Rgb8> = []
+    let size = 1.0 / n.to_f64()
+    for k in 0u64..n {
+        let from = k.to_f64() * size
+        let to = from + size
+        let red = 0.0
+        let green = 0.0
+        let blue = 0.0
+        let weight = 0.0
+        let at = 0.0
+        for cell in cells {
+            // Parte de la celda que cae en este tramo.
+            let w = std.f64.min(at + cell.share, to) - std.f64.max(at, from)
+            at += cell.share
+            if w <= 0.0 { continue }
+            red += w * color.from_srgb_u8(cell.rgb.r).to_f64()
+            green += w * color.from_srgb_u8(cell.rgb.g).to_f64()
+            blue += w * color.from_srgb_u8(cell.rgb.b).to_f64()
+            weight += w
+        }
+        if weight <= 0.0 { continue }
+        out.push(Rgb8 {
+            r: color.to_srgb_u8_f64(red / weight),
+            g: color.to_srgb_u8_f64(green / weight),
+            b: color.to_srgb_u8_f64(blue / weight),
+        })
+    }
+    out
+}

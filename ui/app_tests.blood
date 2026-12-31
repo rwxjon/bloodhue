@@ -1,0 +1,388 @@
+namespace bloodhue.ui
+
+priv fn open_app() -> web.TestApp<State, Msg> fails { std.NotFound } {
+    web.TestApp.new(app(), Props {}, web.Env {})?
+}
+
+/// PNG con dos franjas, naranja y azul: complementarios en la rueda RGB.
+priv fn orange_blue() -> Vec<u8> fails { image.Error } {
+    let px: Vec<u8> = []
+    for i in 0u64..100u64 {
+        let row: [u8; 4] = if i < 70 { [30u8, 100u8, 170u8, 255u8] } else { [230u8, 130u8, 30u8, 255u8] }
+        for v in row { px.push(v) }
+    }
+    image.png_encode(image.Image { w: 10, h: 10, pixels: move px })?
+}
+
+priv fn file(move bytes: Vec<u8>) -> web.FileData {
+    web.FileData { name: "foto.png", mime: "image/png", size: bytes.len(), last_modified_ms: 0, bytes: move bytes }
+}
+
+/// Puntero a `deg` grados y a `r` radios del centro de la rueda.
+priv fn at(deg: f64, r: f64) -> Touch {
+    let (x, y) = polar(deg, r * DISC)
+    Touch { x: x + SPAN / 2.0, y: y + SPAN / 2.0, w: SPAN, h: SPAN, pointer: 1 }
+}
+
+test "arrastrar cambia el matiz y la saturación y conserva la luminosidad" {
+    let t = open_app()?
+    let before = t.state().pick()
+    t.send(.WheelMove(at(200.0, 0.8)))
+    assert t.state().pick() == before
+    t.send(.WheelDown(at(120.0, 0.9)))
+    t.send(.WheelMove(at(210.0, 0.8)))
+    t.send(.DragEnd)
+    t.send(.WheelMove(at(90.0, 0.4)))
+    let after = t.state().pick()
+    assert std.f64.abs(after.h - 210.0) < 1.0e-6 && std.f64.abs(after.s - 0.8) < 1.0e-6 && after.l == before.l
+    assert t.state().hex == after.to_rgb().hex()
+}
+
+test "el centro de la rueda es gris y no olvida el matiz" {
+    let t = open_app()?
+    t.send(.WheelDown(at(120.0, 0.9)))
+    t.send(.WheelMove(at(0.0, 0.0)))
+    assert t.state().pick().s == 0.0 && std.f64.abs(t.state().pick().h - 120.0) < 1.0e-6
+}
+
+test "la rueda y la paleta explican cómo se usan hasta que se usan" {
+    let t = open_app()?
+    let words = texts(.Es)
+    assert t.render_html().contains(words.tip_wheel) && t.render_html().contains(words.tip_band)
+    t.send(.WheelDown(at(120.0, 0.9)))
+    t.send(.DragEnd)
+    assert !t.render_html().contains("data-tip=\"${words.tip_wheel}")
+    t.send(.Select(2))
+    assert !t.render_html().contains("data-tip=\"${words.tip_band}")
+}
+
+test "«Acerca de» dice en los dos idiomas qué pasa con las fotos y los datos" {
+    let t = open_app()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let words = texts(lang)
+        let html = t.render_html()
+        assert html.contains("popovertarget=\"about\"") && html.contains("id=\"about\"")
+        assert html.contains("href=\"$AUTHOR_URL\"") && html.contains(">$AUTHOR</a>")
+        for x in [words.about_what.clone(), words.about_photos.clone(), words.about_saved.clone(), words.about_tracking.clone()] {
+            assert html.contains(x)
+        }
+    }
+}
+
+test "Escape aparta las ayudas hasta la siguiente acción" {
+    let t = open_app()?
+    t.send(.Hush(true))
+    assert t.render_html().contains("app--hushed")
+    t.send(.Hush(false))
+    assert !t.render_html().contains("app--hushed")
+}
+
+test "la ayuda del móvil explica cada pantalla en los dos idiomas" {
+    let t = open_app()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Check] {
+            t.send(.Show(screen))
+            let html = t.render_html()
+            for x in help(t.state(), texts(lang)) { let (name, _) = x; assert !name.is_empty() && html.contains("<dt>$name</dt>") }
+        }
+    }
+}
+
+test "agarrar un color por el borde no lo mueve" {
+    let t = open_app()?
+    let was = t.state().palette.rgb()
+    let m = marks(t.state().palette)[0]
+    let near = at(m.deg + 3.0, m.r + 0.04)
+    t.send(.WheelDown(near))
+    t.send(.WheelMove(near))
+    assert t.state().active == 0 && t.state().palette.rgb() == was
+}
+
+test "se agarra el color que está bajo el puntero y su armonía le sigue" {
+    let t = open_app()?
+    t.send(.SetHarmony(.Triad))
+    let m = marks(t.state().palette)[2]
+    t.send(.WheelDown(at(m.deg, m.r)))
+    assert t.state().active == 2
+    t.send(.WheelMove(at(100.0, 0.8)))
+    assert bloodhue.hue_gap(t.state().palette.angle(2), 100.0) < 1.0e-6
+    assert bloodhue.hue_gap(t.state().palette.angle(0), 220.0) < 1.0e-6
+}
+
+test "ninguna marca tapa a otra, tampoco en los grises ni en el borde" {
+    for hex in ["#2f6f9f", "#ff0000", "#777777", "#000000", "#fafafa"] {
+        for h in bloodhue.HARMONIES {
+            let t = open_app()?
+            t.send(.TypeHex(hex.clone()))
+            t.send(.SetHarmony(h))
+            let all = marks(t.state().palette)
+            for i in 0u64..bloodhue.STOPS {
+                assert all[i].r >= 0.0 && all[i].r <= 1.0
+                t.send(.WheelDown(at(all[i].deg, all[i].r)))
+                t.send(.DragEnd)
+                assert t.state().active == i
+            }
+        }
+    }
+}
+
+test "cambiar de rueda no cambia el color elegido, solo sus parejas" {
+    let t = open_app()?
+    t.send(.TypeHex("#ff0000"))
+    assert t.state().palette.rgb()[1].hex() == "#00ffff"
+    t.send(.SetModel(.Paint))
+    assert t.state().pick().to_rgb().hex() == "#ff0000"
+    assert t.state().palette.rgb()[1].hex() == "#00ff00"
+}
+
+test "un código a medio escribir no pierde el color ni lo que se escribe" {
+    let t = open_app()?
+    t.send(.TypeHex("#12"))
+    assert t.state().hex == "#12"
+    assert t.state().pick() == init(Props {}).pick()
+    assert t.render_html().contains(texts(.Es).hex_bad)
+}
+
+test "un gris explica que no tiene matiz y no inventa armonías" {
+    let t = open_app()?
+    let hue = t.state().pick().h
+    t.send(.TypeHex("#808080"))
+    assert t.state().is_gray()
+    assert t.state().pick().h == hue
+    let html = t.render_html()
+    assert html.contains(texts(.Es).gray_pick_title)
+    assert !html.contains(lesson(.Es, t.state().palette.rule).why)
+}
+
+test "abrir una foto pone sus colores en la paleta y dice qué armonía sigue" {
+    let t = open_app()?
+    t.send(.Select(3))
+    t.send(.Show(.Photo))
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    assert t.state().from_photo() && t.state().active == 0
+    let html = t.render_html()
+    assert html.contains(lesson(.Es, .Complementary).name) && html.contains(texts(.Es).spots_hint)
+    assert html.contains("azul") && html.contains("naranja")
+    // Al cambiar la paleta, la foto sigue abierta y se puede volver a sus colores.
+    t.send(.Show(.Wheel))
+    t.send(.SetHarmony(.Complementary))
+    assert !t.state().from_photo()
+    t.send(.Show(.Photo))
+    assert t.render_html().contains(texts(.Es).use_theme)
+    t.send(.UseTheme)
+    assert t.state().from_photo()
+}
+
+test "«Ver en la rueda» enseña los mismos colores que la foto en todos los ambientes" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    for mood in bloodhue.MOODS {
+        t.send(.Show(.Photo))
+        t.send(.SetMood(mood))
+        let colors = t.state().palette.rgb()
+        t.send(.SeeOnWheel)
+        assert t.state().screen == .Wheel && t.state().palette.rgb() == colors
+        // También después de haber tocado la paleta.
+        t.send(.SetHarmony(.Triad))
+        t.send(.Show(.Photo))
+        t.send(.SeeOnWheel)
+        assert t.state().palette.rgb() == colors
+    }
+}
+
+test "un archivo que no es una foto se explica y permite elegir otra" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(std.bytes.of_str("hola"))])))
+    assert t.state().shot == .Failed(.Unsupported)
+    assert t.state().palette == init(Props {}).palette
+    t.send(.Show(.Photo))
+    let html = t.render_html()
+    assert html.contains("HEIC") && html.contains(texts(.Es).choose)
+}
+
+/// Puntero sobre una foto que se ve a 400 × 400.
+priv fn on_photo(x: f64, y: f64) -> Touch { Touch { x: x * 400.0, y: y * 400.0, w: 400.0, h: 400.0, pointer: 1 } }
+
+test "los puntos de la foto marcan de dónde sale cada color y se pueden mover" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    let orange = bloodhue.Rgb8 { r: 230, g: 130, b: 30 }
+    let blue = bloodhue.Rgb8 { r: 30, g: 100, b: 170 }
+    let spots = t.state().sample.spots
+    assert spots.len() == 2
+    for p in spots { assert p.rgb == (if p.y > 0.7 { orange } else { blue }) }
+    // Con el ratón.
+    t.send(.SpotDown(on_photo(spots[0].x, spots[0].y)))
+    t.send(.SpotMove(on_photo(0.5, 0.2)))
+    assert t.state().sample.spots[0].rgb == blue
+    t.send(.SpotMove(on_photo(0.5, 3.0)))
+    assert t.state().sample.spots[0].rgb == orange
+    t.send(.DragEnd)
+    // Con el teclado, y sin salirse de la foto.
+    for _i in 0u64..30u64 { t.send(.SpotKey(0, "ArrowUp", true)) }
+    assert t.state().sample.spots[0].rgb == blue && t.state().sample.spots[0].y == 0.0
+    // La paleta va con los puntos.
+    assert t.state().from_photo() && t.state().pick().to_rgb() == blue
+}
+
+test "el contraste avisa y el arreglo lo hace legible sin tocar el fondo" {
+    let t = open_app()?
+    t.send(.Show(.Check))
+    for text in 0u64..bloodhue.STOPS {
+        let back = (text + 1) % bloodhue.STOPS
+        t.send(.SetText(text))
+        t.send(.SetBack(back))
+        let was = t.state().palette.rgb()[back]
+        t.send(.FixContrast)
+        let now = t.state().palette.rgb()
+        assert now[back] == was
+        assert bloodhue.contrast(now[text], now[back]) >= bloodhue.AA_TEXT
+        assert t.render_html().contains(texts(.Es).pass)
+    }
+}
+
+test "las ayudas llegan a los lectores de pantalla" {
+    let t = open_app()?
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Check] {
+        t.send(.Show(screen))
+        let html = t.render_html()
+        assert html.contains(" aria-description=\"") && !html.contains("aria-aria-")
+    }
+}
+
+test "la frase del contraste cambia justo en cada mínimo" {
+    for lang in [Lang.Es, Lang.En] {
+        let t = texts(lang)
+        assert legibility(1.0, t) == t.reads_poor && legibility(2.99, t) == t.reads_poor
+        assert legibility(3.0, t) == t.reads_large && legibility(4.49, t) == t.reads_large
+        assert legibility(4.5, t) == t.reads_well && legibility(6.99, t) == t.reads_well
+        assert legibility(7.0, t) == t.reads_best && legibility(21.0, t) == t.reads_best
+    }
+}
+
+test "el resultado del contraste se explica con palabras y con su ayuda" {
+    let t = open_app()?
+    let words = texts(.Es)
+    t.send(.Show(.Check))
+    t.send(.SetText(2))
+    t.send(.SetBack(1))
+    t.send(.FixContrast)
+    let html = t.render_html()
+    assert html.contains(words.reads_well) && html.contains(words.pass) && !html.contains("{x}")
+}
+
+test "el mismo color para texto y fondo se avisa y no ofrece un arreglo imposible" {
+    let t = open_app()?
+    let words = texts(.Es)
+    t.send(.Show(.Check))
+    t.send(.SetText(2))
+    t.send(.SetBack(2))
+    let was = t.state().palette.rgb()
+    t.send(.FixContrast)
+    assert t.state().palette.rgb() == was
+    assert t.render_html().contains(words.reads_same) && !t.render_html().contains(words.tip_fix)
+    assert t.render_html().contains(words.tip_short.replace("{x}", "1,00"))
+}
+
+test "el idioma es el del navegador hasta que se elige otro" {
+    let t = open_app()?
+    t.send(.StoredLang(.None))
+    for x in [("es-MX", Lang.Es), ("en-GB", Lang.En), ("fr", Lang.En), ("", Lang.En)] {
+        let (code, lang) = x
+        t.send(.BrowserLang(code.clone()))
+        assert t.state().lang == lang
+    }
+    t.send(.SetLang(.Es))
+    assert t.state().lang == .Es && t.render_html().contains(texts(.Es).nav_wheel)
+    t.send(.StoredLang(.Some("en")))
+    assert t.state().lang == .En && t.render_html().contains(texts(.En).nav_wheel)
+}
+
+test "en inglés no queda nada en español" {
+    let t = open_app()?
+    t.send(.SetLang(.En))
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    let es = texts(.Es)
+    let words = [
+        es.nav_wheel, es.export_title, es.saved_title, es.hue, es.light_note, es.guide, es.choose_other, es.spots_hint,
+        es.gradient_title, es.normal_text, es.normal_vision, es.pass, "azul", "naranja", " %",
+    ]
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Check] {
+        t.send(.Show(screen))
+        let html = t.render_html()
+        for word in words { assert !html.contains(word) }
+        assert html.contains("blue")
+    }
+}
+
+test "el fondo elegido se recuerda y no cambia la paleta" {
+    let t = open_app()?
+    let p = t.state().palette.clone()
+    t.send(.Ground(.None))
+    assert !t.state().dark
+    t.send(.Ground(.Some("dark")))
+    assert t.state().dark && t.state().palette == p
+    t.send(.SetDark(false))
+    assert !t.state().dark
+}
+
+test "guardar, repetir y quitar paletas" {
+    let t = open_app()?
+    let p = t.state().palette.rgb()
+    t.send(.Save)
+    t.send(.Saved(.None))
+    assert t.state().saved == [p.clone()]
+    // Lo que se guardó mientras tanto en otra pestaña se respeta, y la misma paleta no se repite.
+    let other = bloodhue.Palette.custom([bloodhue.Rgb8 { r: 1, g: 2, b: 3 }], .Light).rgb()
+    t.send(.Save)
+    t.send(.Saved(.Some(bloodhue.write_saved([other.clone(), p.clone()]))))
+    assert t.state().saved == [p.clone(), other.clone()]
+    t.send(.OpenSaved(1))
+    assert t.state().palette.rgb() == other
+    t.send(.DropSaved(0))
+    t.send(.Saved(.Some(bloodhue.write_saved([p.clone(), other.clone()]))))
+    assert t.state().saved == [other.clone()]
+}
+
+test "cambiar los controles no cambia el color" {
+    let t = open_app()?
+    let was = t.state().pick()
+    for m in [Mode.Hsb, Mode.Rgb, Mode.Hsl] {
+        t.send(.SetMode(m))
+        assert t.state().pick() == was
+        assert t.render_html().contains("oklch(")
+    }
+}
+
+test "todas las armonías se dibujan en las dos ruedas y con un gris" {
+    let t = open_app()?
+    for m in [bloodhue.Model.Light, bloodhue.Model.Paint] {
+        t.send(.SetModel(m))
+        for h in bloodhue.HARMONIES {
+            t.send(.SetHarmony(h))
+            assert t.render_html().contains(lesson(.Es, h).title)
+        }
+    }
+    t.send(.SetHarmony(.Square))
+    t.send(.TypeHex("#777777"))
+    t.send(.Select(3))
+    assert t.render_html().contains(texts(.Es).gray_pick_title)
+}
+
+test "los ajustes sobreviven a una recarga en caliente" {
+    let t = open_app()?
+    t.send(.SetModel(.Paint))
+    t.send(.SetHarmony(.Triad))
+    t.send(.TypeHex("#204060"))
+    let bytes = web.encode<State>(t.state())
+    let back = web.decode<State>(bytes)?
+    assert back == t.state()
+}
+
+test "una foto pequeña se muestra a su tamaño y una grande llena su hueco" {
+    let small = photo_size(bloodhue.Photo { w: 300, h: 200, rgba: [] })
+    assert small == "--ratio:300/200;--own:300px"
+    assert photo_size(bloodhue.Photo { w: 540, h: bloodhue.PHOTO_SIDE, rgba: [] }) == "--ratio:540/960"
+}

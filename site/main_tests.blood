@@ -1,0 +1,17 @@
+namespace bloodhue.site
+
+test "la página lleva todo dentro y no carga nada de fuera" {
+    let html = render(Assets {
+        wasm: [0u8, 97u8, 115u8, 109u8],
+        css: "@font-face{src:url(\"jost.woff2\")}",
+        canvas: "",
+        font: [1u8, 2u8, 3u8],
+        icon: [],
+        licenses: "MIT License, SIL OPEN FONT LICENSE",
+    })?
+    assert html.contains("data-bw-src=\"data:application/wasm;base64,AGFzbQ==\"")
+    assert html.contains("data:font/woff2;base64,AQID")
+    assert html.contains("lang=\"es\"")
+    assert !html.contains("import(\"./")
+    assert html.contains("MIT License, SIL OPEN FONT LICENSE")
+}

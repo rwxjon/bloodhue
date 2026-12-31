@@ -1,0 +1,326 @@
+/// Lectura de una foto: sus colores dominantes y la armonía que siguen.
+namespace bloodhue
+
+/// Un color dominante y la parte de la foto que ocupa, en `[0, 1]`.
+@derive(Copy, Eq, Show)
+pub struct Swatch {
+    pub rgb: Rgb8
+    pub share: f64
+}
+
+/// Lo que se extrae de los píxeles. No depende del modelo de rueda, así que cambiar de rueda no
+/// obliga a leer la foto otra vez.
+@derive(Eq, Show)
+pub struct Reading {
+    /// De mayor a menor superficie.
+    pub swatches: Vec<Swatch>
+    /// Cuánto color hay en cada grado de matiz RGB: superficie ponderada por croma. Suma 1, o 0 si
+    /// la foto no tiene color.
+    pub hues: Vec<f64>
+    /// Parte de la foto que tiene color apreciable, en `[0, 1]`.
+    pub colorful: f64
+    /// Todos los colores de la foto agrupados en celdas, para sacar otras paletas y degradados.
+    pub cells: Vec<Swatch>
+}
+
+/// La armonía que mejor explica una foto.
+@derive(Copy, Eq, Show)
+pub struct Match {
+    pub harmony: Harmony
+    /// Ángulo de la rueda del color principal.
+    pub angle: f64
+    /// Parte del color de la foto que cae dentro de la armonía, en `[0, 1]`.
+    pub coverage: f64
+    /// `coverage` descontando lo que se acertaría por azar: 1 es perfecto y 0, casualidad.
+    pub fit: f64
+}
+
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    /// La foto apenas tiene color.
+    Neutral
+    /// Hay color, pero repartido sin una armonía clara.
+    Loose(Match)
+    Follows(Match)
+}
+
+priv const BINS: u64 = 4096
+priv const MAX_CLUSTERS: u64 = 10
+priv const MAX_SWATCHES: u64 = 6
+priv const MIN_SHARE: f64 = 0.01
+// Distancia Oklab al cuadrado por debajo de la cual dos colores de la paleta se funden.
+priv const MERGE_DIST2: f64 = 0.0064
+priv const MIN_COLORFUL: f64 = 0.05
+priv const MIN_FIT: f64 = 0.6
+
+@derive(Copy)
+priv struct Bin { lab: Lab, weight: f64 }
+
+@derive(Copy)
+priv struct Sum { n: u64, r: f64, g: f64, b: f64 }
+
+/// Agrupa los píxeles RGBA en 16×16×16 celdas y devuelve el color medio de cada una, promediado en
+/// luz lineal.
+priv fn cells_of(rgba: [u8]) -> Vec<Swatch> {
+    let sums: Vec<Sum> = Vec.filled(BINS, Sum { n: 0, r: 0.0, g: 0.0, b: 0.0 })
+    let linear = linear_table()
+    let total: u64 = 0
+    for i in 0u64..(rgba.len() / 4u64) {
+        let p = i * 4
+        // Lo transparente no se ve, así que no cuenta.
+        if rgba[p + 3] < 128 { continue }
+        let r = rgba[p].to_u64()
+        let g = rgba[p + 1].to_u64()
+        let b = rgba[p + 2].to_u64()
+        let at = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
+        let s = sums[at]
+        sums[at] = Sum { n: s.n + 1, r: s.r + linear[r], g: s.g + linear[g], b: s.b + linear[b] }
+        total += 1
+    }
+    let out: Vec<Swatch> = []
+    for s in sums {
+        if s.n == 0 { continue }
+        let n = s.n.to_f64()
+        let mean = Rgb8 {
+            r: color.to_srgb_u8_f64(s.r / n),
+            g: color.to_srgb_u8_f64(s.g / n),
+            b: color.to_srgb_u8_f64(s.b / n),
+        }
+        out.push(Swatch { rgb: mean, share: n / total.to_f64() })
+    }
+    out
+}
+
+priv fn nearest(centers: [Lab], p: Lab) -> (u64, f64) {
+    let best: u64 = 0
+    let dist = 1.0e9
+    for i in 0u64..centers.len() {
+        let d = centers[i].dist2(p)
+        if d < dist { best = i; dist = d }
+    }
+    (best, dist)
+}
+
+/// Centros iniciales: la celda más poblada y luego, cada vez, la más alejada de las elegidas y con
+/// más peso. No usa azar, así que la misma foto da siempre la misma paleta, y un acento pequeño
+/// pero muy distinto consigue su propio centro.
+priv fn seed_centers(bins: [Bin]) -> Vec<Lab> {
+    let centers: Vec<Lab> = []
+    let first: u64 = 0
+    for i in 0u64..bins.len() { if bins[i].weight > bins[first].weight { first = i } }
+    centers.push(bins[first].lab)
+    while centers.len() < MAX_CLUSTERS {
+        let pick: u64 = 0
+        let top = 0.0
+        for i in 0u64..bins.len() {
+            let (_, d) = nearest(centers, bins[i].lab)
+            let score = d * std.f64.sqrt(bins[i].weight)
+            if score > top { top = score; pick = i }
+        }
+        if top <= 1.0e-7 { break }
+        centers.push(bins[pick].lab)
+    }
+    centers
+}
+
+/// k-medias en Oklab sobre las celdas. Devuelve centro y peso de cada grupo.
+priv fn cluster(bins: [Bin]) -> Vec<Bin> {
+    let centers = seed_centers(bins)
+    let groups: Vec<Bin> = []
+    for _round in 0u64..12u64 {
+        let zero = Bin { lab: Lab { l: 0.0, a: 0.0, b: 0.0 }, weight: 0.0 }
+        groups = Vec.filled(centers.len(), zero)
+        for b in bins {
+            let (k, _) = nearest(centers, b.lab)
+            let g = groups[k]
+            groups[k] = Bin {
+                lab: Lab {
+                    l: g.lab.l + b.lab.l * b.weight,
+                    a: g.lab.a + b.lab.a * b.weight,
+                    b: g.lab.b + b.lab.b * b.weight,
+                },
+                weight: g.weight + b.weight,
+            }
+        }
+        for k in 0u64..centers.len() {
+            let g = groups[k]
+            if g.weight > 0.0 {
+                centers[k] = Lab { l: g.lab.l / g.weight, a: g.lab.a / g.weight, b: g.lab.b / g.weight }
+            }
+            groups[k] = Bin { lab: centers[k], weight: g.weight }
+        }
+    }
+    groups
+}
+
+/// Funde los grupos que el ojo vería como el mismo color.
+priv fn merge_close(mut groups: Vec<Bin>) {
+    loop {
+        let found: Option<(u64, u64)> = .None
+        let best = MERGE_DIST2
+        for i in 0u64..groups.len() {
+            for j in (i + 1u64)..groups.len() {
+                let d = groups[i].lab.dist2(groups[j].lab)
+                if d < best { best = d; found = .Some((i, j)) }
+            }
+        }
+        let .Some((i, j)) = found else { return }
+        let a = groups[i]
+        let b = groups[j]
+        let w = a.weight + b.weight
+        let t = if w > 0.0 { b.weight / w } else { 0.0 }
+        groups[i] = Bin {
+            lab: Lab {
+                l: a.lab.l + (b.lab.l - a.lab.l) * t,
+                a: a.lab.a + (b.lab.a - a.lab.a) * t,
+                b: a.lab.b + (b.lab.b - a.lab.b) * t,
+            },
+            weight: w,
+        }
+        let _ = groups.swap_remove(j) ?? a
+    }
+}
+
+priv fn palette(bins: [Bin]) -> Vec<Swatch> {
+    if bins.is_empty() { return [] }
+    let groups = cluster(bins)
+    merge_close(mut groups)
+    let out: Vec<Swatch> = []
+    for g in groups {
+        if g.weight >= MIN_SHARE { out.push(Swatch { rgb: g.lab.to_rgb(), share: g.weight }) }
+    }
+    out.sort_by { a, b => if a.share > b.share { .Less } else if a.share < b.share { .Greater } else { .Equal } }
+    out.truncate(MAX_SWATCHES)
+    out
+}
+
+/// Lee píxeles RGBA (8 bits por canal, sin premultiplicar).
+pub fn read_pixels(rgba: [u8]) -> Reading {
+    let cells = cells_of(rgba)
+    let bins: Vec<Bin> = []
+    let hues: Vec<f64> = Vec.filled(360u64, 0.0)
+    let colorful = 0.0
+    let energy = 0.0
+    for cell in cells {
+        let weight = cell.share
+        let lab = cell.rgb.to_lab()
+        bins.push(Bin { lab, weight })
+        let c = lab.chroma()
+        if c < NEUTRAL_CHROMA { continue }
+        colorful += weight
+        let e = weight * c
+        energy += e
+        let deg = std.num.min(std.f64.floor(cell.rgb.to_hsl().h).to_u64(), 359u64)
+        hues[deg] = hues[deg] + e
+    }
+    if energy > 0.0 {
+        for i in 0u64..360u64 { hues[i] = hues[i] / energy }
+    }
+    Reading { swatches: palette(bins), hues: move hues, colorful, cells: move cells }
+}
+
+/// Tolerancia a cada lado de un radio de la armonía, en grados de la rueda.
+priv fn half_width(h: Harmony) -> f64 {
+    match h {
+        .Mono => 15.0,
+        .Analogous => 45.0,
+        .Complementary => 22.0,
+        .Triad => 20.0,
+        .Tetrad => 18.0,
+        // El resto no se busca en las fotos; ver `DETECTABLE`.
+        _ => 0.0,
+    }
+}
+
+/// Lo mínimo que tiene que aportar cada radio. Sin esto, una foto de dos colores contaría como
+/// tétrada con dos radios vacíos.
+priv fn min_spoke(h: Harmony) -> f64 {
+    match h {
+        .Complementary => 0.08,
+        .Triad => 0.06,
+        .Tetrad => 0.05,
+        _ => 0.0,
+    }
+}
+
+/// Los análogos se miden como un único arco ancho, no como tres radios.
+priv fn spokes(h: Harmony) -> Vec<f64> {
+    if h is .Analogous { [0.0] } else { h.turns() }
+}
+
+/// Color de la foto que cae a menos de `half` grados de `center`.
+priv fn arc_energy(wheel: [f64], center: f64, half: f64) -> f64 {
+    let sum = 0.0
+    for i in 0u64..wheel.len() {
+        if wheel[i] > 0.0 && hue_gap(i.to_f64() + 0.5, center) <= half { sum += wheel[i] }
+    }
+    sum
+}
+
+priv fn best_match(wheel: [f64], h: Harmony) -> Option<Match> {
+    let half = half_width(h)
+    let turns = spokes(h)
+    let chance = turns.len().to_f64() * half * 2.0 / 360.0
+    let best: Option<Match> = .None
+    let top = 0.0
+    for step in 0u64..180u64 {
+        let base = step.to_f64() * 2.0
+        let coverage = 0.0
+        let weakest = 1.0
+        let lead = 0.0
+        let lead_angle = base
+        for t in turns {
+            let e = arc_energy(wheel, base + t, half)
+            coverage += e
+            if e < weakest { weakest = e }
+            if e > lead { lead = e; lead_angle = wrap(base + t) }
+        }
+        if weakest < min_spoke(h) || coverage <= top + 1.0e-9 { continue }
+        // El color principal es el radio con más color, pero solo si girar hasta él conserva la
+        // figura. En la tétrada, girar 60° da otro rectángulo.
+        let angle = if h is .Tetrad && hue_gap(lead_angle, base) != 180.0 { base } else { lead_angle }
+        top = coverage
+        best = .Some(Match { harmony: h, angle, coverage, fit: (coverage - chance) / (1.0 - chance) })
+    }
+    best
+}
+
+/// Centro de los colores que caen en el arco principal, para que el radio apunte al color real y no
+/// al borde de la tolerancia.
+priv fn recenter(wheel: [f64], m: Match) -> Match {
+    let half = half_width(m.harmony)
+    let turns = spokes(m.harmony)
+    let shift = 0.0
+    let weight = 0.0
+    for t in turns {
+        let c = m.angle + t
+        for i in 0u64..wheel.len() {
+            let at = i.to_f64() + 0.5
+            if wheel[i] <= 0.0 || hue_gap(at, c) > half { continue }
+            let d = wrap(at - c + 180.0) - 180.0
+            shift += d * wheel[i]
+            weight += wheel[i]
+        }
+    }
+    if weight <= 0.0 { m } else { Match { angle: wrap(m.angle + shift / weight), ..m } }
+}
+
+/// Qué armonía sigue la foto en esa rueda.
+pub fn Reading.verdict(r: Reading, m: Model) -> Verdict {
+    if r.colorful < MIN_COLORFUL { return .Neutral }
+    let wheel: Vec<f64> = Vec.filled(360u64, 0.0)
+    for i in 0u64..r.hues.len() {
+        let at = std.num.min(std.f64.floor(m.angle_of(i.to_f64() + 0.5)).to_u64(), 359u64)
+        wheel[at] = wheel[at] + r.hues[i]
+    }
+    let best: Option<Match> = .None
+    for h in DETECTABLE {
+        let .Some(found) = best_match(wheel, h) else { continue }
+        // Una armonía más compleja tiene que mejorar claramente a la más simple.
+        let better = match best { .Some(b) => found.fit > b.fit + 0.05, .None => true }
+        if better { best = .Some(found) }
+    }
+    let .Some(found) = best else { return .Neutral }
+    let centered = recenter(wheel, found)
+    if centered.fit >= MIN_FIT { .Follows(centered) } else { .Loose(centered) }
+}

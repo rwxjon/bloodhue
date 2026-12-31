@@ -1,0 +1,240 @@
+/// Abre una foto y la reduce a un tamaño cómodo para mostrarla y leerla.
+namespace bloodhue
+
+/// Lado mayor de la copia de trabajo, en píxeles.
+pub const PHOTO_SIDE: u32 = 960
+
+@derive(Copy, Eq, Show)
+pub enum PhotoError {
+    /// El navegador entregó un formato que no sabemos leer, como HEIC o RAW.
+    Unsupported
+    Damaged
+    TooLarge
+}
+
+/// Copia reducida de la foto, en RGBA y ya girada según su EXIF.
+@derive(Eq, Show)
+pub struct Photo {
+    pub w: u32
+    pub h: u32
+    pub rgba: Vec<u8>
+}
+
+priv fn photo_error(e: image.Error) -> PhotoError {
+    match e {
+        .Malformed => .Damaged,
+        .Unsupported => .Unsupported,
+        .PixelLimit { .. } => .TooLarge,
+    }
+}
+
+// Un JPEG se decodifica ya reducido y gasta poca memoria. Los demás formatos se abren enteros.
+priv const JPEG_PIXELS: u64 = 250_000_000
+priv const OTHER_PIXELS: u64 = 50_000_000
+
+/// Escala de decodificación JPEG, en octavos: la menor que sigue cubriendo `PHOTO_SIDE`.
+priv fn jpeg_scale(w: u32, h: u32) -> u32 {
+    let side = std.num.max(w, h).to_u64()
+    for s in [1u32, 2u32, 4u32] {
+        if side * s.to_u64() / 8 >= PHOTO_SIDE.to_u64() { return s }
+    }
+    8
+}
+
+priv fn decode(bytes: [u8]) -> image.Image fails { image.Error } {
+    let jpeg = image.Caps { max_pixels: JPEG_PIXELS }
+    let head = image.inspect(bytes, jpeg)?
+    if head.format is .Jpeg {
+        return image.jpeg_decode_with(bytes, jpeg, image.JpegOptions { scale: jpeg_scale(head.w, head.h) })?
+    }
+    image.decode(bytes, image.Caps { max_pixels: OTHER_PIXELS })?
+}
+
+/// Reduce la imagen promediando en luz lineal los píxeles que caen en cada píxel de salida. Hacerlo
+/// sobre los valores sRGB oscurecería los detalles finos.
+priv fn shrink(move img: image.Image, limit: u32) -> image.Image {
+    let side = std.num.max(img.w, img.h)
+    if side <= limit { return img }
+    let scale = limit.to_f64() / side.to_f64()
+    let w = std.num.max(std.f64.round(img.w.to_f64() * scale).to_u64(), 1u64)
+    let h = std.num.max(std.f64.round(img.h.to_f64() * scale).to_u64(), 1u64)
+    let sw = img.w.to_u64()
+    let sh = img.h.to_u64()
+    let linear = linear_table()
+    let out = Vec.with_capacity<u8>(w * h * 4)
+    for y in 0u64..h {
+        let y0 = y * sh / h
+        let y1 = std.num.max((y + 1) * sh / h, y0 + 1)
+        for x in 0u64..w {
+            let x0 = x * sw / w
+            let x1 = std.num.max((x + 1) * sw / w, x0 + 1)
+            let r = 0.0
+            let g = 0.0
+            let b = 0.0
+            let alpha = 0.0
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let p = (sy * sw + sx) * 4
+                    let a = img.pixels[p + 3].to_f64()
+                    r += linear[img.pixels[p].to_u64()] * a
+                    g += linear[img.pixels[p + 1].to_u64()] * a
+                    b += linear[img.pixels[p + 2].to_u64()] * a
+                    alpha += a
+                }
+            }
+            let weight = if alpha > 0.0 { alpha } else { 1.0 }
+            let count = ((y1 - y0) * (x1 - x0)).to_f64()
+            out.push(color.to_srgb_u8_f64(r / weight))
+            out.push(color.to_srgb_u8_f64(g / weight))
+            out.push(color.to_srgb_u8_f64(b / weight))
+            out.push(std.f64.round(alpha / count).to_u8())
+        }
+    }
+    image.Image { w: w.to_u32(), h: h.to_u32(), pixels: move out }
+}
+
+pub fn open_photo(bytes: [u8]) -> Photo fails { PhotoError } {
+    let full = decode(bytes) catch { e => fail photo_error(e) }
+    let small = shrink(move full, PHOTO_SIDE)
+    upright(move small, exif_orientation(bytes))
+}
+
+/// Color del píxel que hay en una posición relativa, con `x` e `y` en `[0, 1]`.
+pub fn Photo.at(p: Photo, x: f64, y: f64) -> Option<Rgb8> {
+    if p.w == 0 || p.h == 0 { return .None }
+    let px = std.num.min((unit(x) * p.w.to_f64()).to_u64(), p.w.to_u64() - 1)
+    let py = std.num.min((unit(y) * p.h.to_f64()).to_u64(), p.h.to_u64() - 1)
+    let i = (py * p.w.to_u64() + px) * 4
+    if i + 3 >= p.rgba.len() { return .None }
+    .Some(Rgb8 { r: p.rgba[i], g: p.rgba[i + 1], b: p.rgba[i + 2] })
+}
+
+/// Un punto de la foto y el color exacto de su píxel. `x` e `y` van de 0 a 1.
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    pub x: f64
+    pub y: f64
+    pub rgb: Rgb8
+}
+
+priv fn gap2(rgba: [u8], px: u64, c: Rgb8) -> i64 {
+    let r = rgba[px * 4].to_i64() - c.r.to_i64()
+    let g = rgba[px * 4 + 1].to_i64() - c.g.to_i64()
+    let b = rgba[px * 4 + 2].to_i64() - c.b.to_i64()
+    // El ojo distingue mejor los verdes.
+    3 * r * r + 4 * g * g + 2 * b * b
+}
+
+/// Busca en la foto el punto que mejor representa cada color: el píxel tiene que parecerse, y también
+/// lo que lo rodea, para no caer en una mota suelta. Evita el borde y los puntos ya puestos.
+pub fn Photo.locate(p: Photo, colors: [Rgb8]) -> Vec<Spot> {
+    let out: Vec<Spot> = []
+    let w = p.w.to_u64()
+    let h = p.h.to_u64()
+    if w == 0 || h == 0 { return out }
+    for c in colors {
+        let best: u64 = 0
+        let top: i64 = 9_000_000_000
+        for y in 0u64..h {
+            let up = if y >= 2 { y - 2 } else { y }
+            let down = if y + 2 < h { y + 2 } else { y }
+            let edge_y = y * 33 < h || (h - 1 - y) * 33 < h
+            for x in 0u64..w {
+                let at = y * w + x
+                if p.rgba[at * 4 + 3] < 128 { continue }
+                let score = gap2(p.rgba, at, c) * 4
+                if score >= top { continue }
+                let left = if x >= 2 { at - 2 } else { at }
+                let right = if x + 2 < w { at + 2 } else { at }
+                score += gap2(p.rgba, left, c) + gap2(p.rgba, right, c)
+                score += gap2(p.rgba, up * w + x, c) + gap2(p.rgba, down * w + x, c)
+                if edge_y || x * 33 < w || (w - 1 - x) * 33 < w { score += 400 }
+                if score >= top { continue }
+                let fx = (x.to_f64() + 0.5) / w.to_f64()
+                let fy = (y.to_f64() + 0.5) / h.to_f64()
+                for s in out { if std.f64.abs(s.x - fx) < 0.06 && std.f64.abs(s.y - fy) < 0.08 { score += 1200 } }
+                if score < top { top = score; best = at }
+            }
+        }
+        let x = ((best % w).to_f64() + 0.5) / w.to_f64()
+        let y = ((best / w).to_f64() + 0.5) / h.to_f64()
+        if p.at(x, y) is .Some(rgb) { out.push(Spot { x, y, rgb }) }
+    }
+    out
+}
+
+priv fn be16(d: [u8], at: u64) -> u64 { (d[at].to_u64() << 8) | d[at + 1].to_u64() }
+
+priv fn tiff16(d: [u8], at: u64, le: bool) -> u64 {
+    if le { d[at].to_u64() | (d[at + 1].to_u64() << 8) } else { be16(d, at) }
+}
+
+priv fn tiff32(d: [u8], at: u64, le: bool) -> u64 {
+    if le { tiff16(d, at, le) | (tiff16(d, at + 2, le) << 16) }
+    else { (tiff16(d, at, le) << 16) | tiff16(d, at + 2, le) }
+}
+
+/// Orientación EXIF (1 a 8) de un JPEG. Devuelve 1, "sin girar", si no la hay o está mal escrita.
+pub fn exif_orientation(d: [u8]) -> u8 {
+    let n = d.len()
+    if n < 4 || d[0] != 0xff || d[1] != 0xd8 { return 1 }
+    let at: u64 = 2
+    while at + 4 <= n && d[at] == 0xff {
+        let marker = d[at + 1]
+        // Desde SOS empiezan los datos de imagen: ya no habrá más metadatos.
+        if marker == 0xda { return 1 }
+        let len = be16(d, at + 2)
+        let end = at + 2 + len
+        if len < 2 || end > n { return 1 }
+        if marker == 0xe1 && len >= 16 && std.bytes.eq(d[(at + 4)..(at + 10)], [69u8, 120u8, 105u8, 102u8, 0u8, 0u8]) {
+            return tiff_orientation(d[(at + 10)..end])
+        }
+        at = end
+    }
+    1
+}
+
+priv fn tiff_orientation(t: [u8]) -> u8 {
+    let n = t.len()
+    if n < 8 { return 1 }
+    let le = t[0] == 'I'
+    let dir = tiff32(t, 4, le)
+    if dir + 2 > n { return 1 }
+    let count = tiff16(t, dir, le)
+    for i in 0u64..count {
+        let e = dir + 2 + i * 12
+        if e + 12 > n { return 1 }
+        if tiff16(t, e, le) == 0x0112 {
+            let v = tiff16(t, e + 8, le)
+            return if v >= 1 && v <= 8 { v.to_u8() } else { 1 }
+        }
+    }
+    1
+}
+
+/// Endereza la imagen según su orientación EXIF.
+priv fn upright(move img: image.Image, orientation: u8) -> Photo {
+    if orientation <= 1 || orientation > 8 { return Photo { w: img.w, h: img.h, rgba: move img.pixels } }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let swap = orientation >= 5
+    let (ow, oh) = if swap { (h, w) } else { (w, h) }
+    let out: Vec<u8> = Vec.filled(ow * oh * 4, 0u8)
+    for y in 0u64..oh {
+        for x in 0u64..ow {
+            let (sx, sy): (u64, u64) = match orientation {
+                2 => (w - 1 - x, y),
+                3 => (w - 1 - x, h - 1 - y),
+                4 => (x, h - 1 - y),
+                5 => (y, x),
+                6 => (y, h - 1 - x),
+                7 => (w - 1 - y, h - 1 - x),
+                _ => (w - 1 - y, x),
+            }
+            let from = (sy * w + sx) * 4
+            let to = (y * ow + x) * 4
+            for k in 0u64..4u64 { out[to + k] = img.pixels[from + k] }
+        }
+    }
+    Photo { w: ow.to_u32(), h: oh.to_u32(), rgba: move out }
+}

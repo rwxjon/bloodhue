@@ -1,0 +1,104 @@
+/// La paleta de cinco colores: un color base, una armonía y los retoques hechos a mano.
+namespace bloodhue
+
+/// Saturación y luminosidad puestas a mano en un color.
+@derive(Copy, Eq, Show)
+pub struct Retouch { pub s: f64, pub l: f64 }
+
+@derive(Eq, Show)
+pub struct Palette {
+    pub rule: Harmony
+    pub model: Model
+    pub base: Hsl
+    /// Apertura en grados. Solo cuenta si la armonía la admite.
+    pub spread: f64
+    /// Uno por color. El del color base no se usa: retocarlo cambia la paleta entera.
+    pub retouches: Vec<Option<Retouch>>
+    /// Los cinco colores de la paleta personalizada. Vacío con cualquier otra armonía.
+    pub free: Vec<Hsl>
+}
+
+priv fn untouched() -> Vec<Option<Retouch>> { Vec.filled(STOPS, .None) }
+
+pub fn Palette.new(base: Hsl, rule: Harmony, model: Model) -> Palette {
+    let p = Palette { rule: .Mono, model, base, spread: 0.0, retouches: untouched(), free: [] }
+    p.set_rule(rule)
+    p
+}
+
+/// Paleta personalizada con estos colores. Si faltan, se completa con tonos del primero.
+pub fn Palette.custom(colors: [Rgb8], model: Model) -> Palette {
+    let first = if colors.is_empty() { Hsl { h: 0.0, s: 0.0, l: 0.5 } } else { colors[0].to_hsl() }
+    let p = Palette.new(first, .Shades, model)
+    let free = p.colors()
+    for i in 0u64..std.num.min(colors.len(), STOPS) { free[i] = colors[i].to_hsl() }
+    p.rule = .Custom
+    p.free = move free
+    p
+}
+
+/// Los cinco colores, con el base primero.
+pub fn Palette.colors(p: Palette) -> Vec<Hsl> {
+    if p.rule is .Custom { return p.free.clone() }
+    let out: Vec<Hsl> = []
+    let stops = p.rule.stops()
+    for i in 0u64..STOPS {
+        let c = stops[i].color(p.base, p.model, p.spread)
+        out.push(match p.retouches[i] { .Some(t) => Hsl { h: c.h, s: t.s, l: t.l }, .None => c })
+    }
+    out
+}
+
+pub fn Palette.rgb(p: Palette) -> Vec<Rgb8> {
+    let out: Vec<Rgb8> = []
+    for c in p.colors() { out.push(c.to_rgb()) }
+    out
+}
+
+/// Ángulo de la rueda en el que cae el color `i`.
+pub fn Palette.angle(p: Palette, i: u64) -> f64 { p.model.angle_of(p.colors()[i].h) }
+
+/// Cambia de armonía. Pasar a la personalizada conserva los colores que se ven; volver a una regla
+/// parte del primero.
+pub fn Palette.set_rule(mut p: Palette, rule: Harmony) {
+    if rule == p.rule { return }
+    if rule is .Custom {
+        p.free = p.colors()
+    } else {
+        if p.rule is .Custom { p.base = p.free[0] }
+        p.free = []
+        p.spread = match rule.spread() { .Some(x) => x.start, .None => 0.0 }
+    }
+    p.retouches = untouched()
+    p.rule = rule
+}
+
+pub fn Palette.set_spread(mut p: Palette, deg: f64) {
+    if p.rule.spread() is .Some(x) { p.spread = std.f64.max(x.min, std.f64.min(x.max, deg)) }
+}
+
+/// Gira la paleta entera hasta que el color `i` caiga en `angle`.
+priv fn rotate(mut p: Palette, i: u64, angle: f64) {
+    let at = p.rule.stops()[i]
+    p.base = Hsl { h: p.model.hue_at(angle - at.turn - at.reach * p.spread), ..p.base }
+}
+
+/// Lleva el color `i` a un ángulo de la rueda sin romper la armonía. Los colores sujetos a la
+/// apertura la abren o la cierran; los demás giran la paleta entera.
+pub fn Palette.turn_to(mut p: Palette, i: u64, angle: f64) {
+    if p.rule is .Custom { p.free[i] = Hsl { h: p.model.hue_at(angle), ..p.free[i] }; return }
+    let at = p.rule.stops()[i]
+    if at.reach == 0.0 { rotate(mut p, i, angle); return }
+    let from = p.model.angle_of(p.base.h) + at.turn
+    let away = wrap(angle - from + 180.0) - 180.0
+    p.set_spread(away / at.reach)
+}
+
+/// Pone un color exacto en el puesto `i`. Con una regla, la paleta gira para seguir cumpliéndola.
+pub fn Palette.set(mut p: Palette, i: u64, c: Hsl) {
+    if p.rule is .Custom { p.free[i] = c; return }
+    if i == 0 { p.base = c; return }
+    // Un gris no apunta a ningún ángulo, así que no hace girar nada.
+    if c.s > 0.0 && c.h != p.colors()[i].h { rotate(mut p, i, p.model.angle_of(c.h)) }
+    p.retouches[i] = .Some(Retouch { s: unit(c.s), l: unit(c.l) })
+}

@@ -1,0 +1,77 @@
+/// Accesibilidad: contraste WCAG y simulación de daltonismo.
+namespace bloodhue
+
+/// Contraste WCAG 2 entre dos colores, de 1 a 21.
+pub fn contrast(a: Rgb8, b: Rgb8) -> f64 {
+    color.contrast_ratio(color.Rgb.from_srgb_u8(a.r, a.g, a.b), color.Rgb.from_srgb_u8(b.r, b.g, b.b))
+}
+
+pub const AA_TEXT: f64 = 4.5
+pub const AA_LARGE: f64 = 3.0
+pub const AAA_TEXT: f64 = 7.0
+
+/// El color más parecido a `text`, con su mismo matiz, que llega a `min` de contraste sobre `back`.
+/// Con 4,5 siempre existe, porque el blanco o el negro lo alcanzan sobre cualquier fondo.
+pub fn readable(text: Hsl, back: Rgb8, min: f64) -> Option<Hsl> {
+    for i in 0u64..201u64 {
+        let d = i.to_f64() / 200.0
+        for l in [text.l - d, text.l + d] {
+            // Con pasos de hasta 1, recortar garantiza que se prueban también el negro y el blanco.
+            let c = Hsl { l: unit(l), ..text }
+            if contrast(c.to_rgb(), back) >= min { return .Some(c) }
+        }
+    }
+    .None
+}
+
+/// Formas de daltonismo en las que falta por completo un tipo de cono.
+@derive(Copy, Eq, Show)
+pub enum Vision {
+    /// Sin conos rojos.
+    Protan
+    /// Sin conos verdes. La más frecuente.
+    Deutan
+    /// Sin conos azules. Muy rara.
+    Tritan
+}
+
+pub const VISIONS: [Vision; 3] = [.Deutan, .Protan, .Tritan]
+
+// Machado, Oliveira y Fernandes (2009), severidad 1. Se aplican sobre luz lineal.
+priv fn matrix(v: Vision) -> [f64; 9] {
+    match v {
+        .Protan => [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+        .Deutan => [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881],
+        .Tritan => [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900],
+    }
+}
+
+/// Cómo ve este color, de forma aproximada, una persona con esa visión.
+pub fn Rgb8.seen_by(c: Rgb8, v: Vision) -> Rgb8 {
+    let r = color.from_srgb_u8(c.r).to_f64()
+    let g = color.from_srgb_u8(c.g).to_f64()
+    let b = color.from_srgb_u8(c.b).to_f64()
+    let m = matrix(v)
+    Rgb8 {
+        r: color.to_srgb_u8_f64(m[0] * r + m[1] * g + m[2] * b),
+        g: color.to_srgb_u8_f64(m[3] * r + m[4] * g + m[5] * b),
+        b: color.to_srgb_u8_f64(m[6] * r + m[7] * g + m[8] * b),
+    }
+}
+
+// Distancia Oklab al cuadrado por debajo de la cual dos colores cuestan de distinguir (0,08).
+priv const CONFUSED_DIST2: f64 = 0.0064
+
+/// Parejas de colores que se distinguen con visión normal y se confunden con esta.
+pub fn confusions(colors: [Rgb8], v: Vision) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for i in 0u64..colors.len() {
+        for j in (i + 1u64)..colors.len() {
+            let a = colors[i]
+            let b = colors[j]
+            if a.to_lab().dist2(b.to_lab()) < CONFUSED_DIST2 { continue }
+            if a.seen_by(v).to_lab().dist2(b.seen_by(v).to_lab()) < CONFUSED_DIST2 { out.push((i, j)) }
+        }
+    }
+    out
+}

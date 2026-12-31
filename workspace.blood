@@ -1,0 +1,5 @@
+// Bloodhue: aprende teoría del color con una rueda y tus propias fotos.
+Workspace {
+    toolchain: "0.0.28"
+    members: ["core", "ui", "wasm", "site"]
+}

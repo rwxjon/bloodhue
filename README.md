@@ -1,0 +1,84 @@
+# Bloodhue
+
+[Español](README.es.md)
+
+Learn color theory with a color wheel and your own photos. Bloodhue is a test project to try out WebAssembly with [Blood](https://github.com/anomalyco/blood) and [blood-web](https://github.com/anomalyco/blood-web).
+
+**[Open Bloodhue](https://rwxjon.github.io/bloodhue/)**. There is nothing to install, and your photos never leave the browser.
+
+![The wheel screen: sliders for the active color, a color wheel with five linked points, the explanation of the harmony, and the palette along the bottom](docs/wheel.png)
+
+## What it does
+
+There are three screens (Wheel, Photo and Legibility), and the palette always stays at the bottom. What you change in one shows up in all of them.
+
+- **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
+- **Sliders and codes.** HSL, HSB and RGB controls. Copy as HEX, RGB, HSL, HSB or OKLCH.
+- **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights.
+- **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
+- **Save and export.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG. Saved palettes stay in your browser.
+- **English and Spanish.** It starts in your browser's language and remembers your choice.
+
+## Which wheel it uses
+
+Harmonies change with the wheel, so there are two and the app always says which one is active:
+
+| Wheel | Opposite red | Used for |
+|---|---|---|
+| Light (RGB), default | Cyan | Screens, cameras and editing |
+| Paint (RYB) | Green | The traditional pigment wheel |
+
+The RYB wheel is a piecewise approximation (`PAINT_KNOTS` in `core/wheel.blood`), because there is no official conversion. Saturation and lightness are those of HSL, which is easy to grasp but not perceptual: at the same value, a yellow looks lighter than a blue.
+
+## How it reads a photo
+
+1. It scales the photo down to 960 px on its long side, averaging in linear light, and straightens it using its EXIF data.
+2. It groups the pixels in Oklab, which is closer to how the eye sees, and merges colors that are nearly the same.
+3. It spreads the color around the wheel, by area and vividness, and looks for the simplest harmony that explains it better than chance. "No clear harmony" and "almost no color" are valid answers.
+
+The colors shown are always real pixels of that 960 px copy. The "Colorful" mood is tuned to resemble the one in Adobe Color. Color blindness is simulated with the matrices by Machado, Oliveira and Fernandes (2009) in linear light, and is an approximation.
+
+Known limits:
+
+- It opens JPG, PNG, WebP, GIF, BMP and TIFF, but not HEIC (iPhone) or RAW.
+- There is no CMYK: without the printer's profile, the values would be misleading.
+- It does not apply ICC color profiles: a Display P3 or Adobe RGB photo is read as if it were sRGB.
+- Very large JPGs are decoded at a reduced size to save memory, and that first reduction is not done in linear light.
+
+## Code
+
+| Folder | Contents |
+|---|---|
+| `core/` | Color theory and photo reading. Pure functions, no interface |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood` |
+| `wasm/` | WebAssembly entry point |
+| `site/` | Generator of the single page, styles, icon and font |
+
+Code comments are in Spanish.
+
+## Build and test
+
+You need Blood **0.0.28** (the version pinned in `workspace.blood`), clang 16 or later, and `wasm-ld`.
+
+```sh
+blood check
+blood lint
+blood test --engine native
+./build.sh        # on Windows: .\build.ps1
+```
+
+The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `build.ps1` has not been tested on a real Windows machine yet.
+
+Every change on `main` is checked, tested and published to GitHub Pages by [`pages.yml`](.github/workflows/pages.yml).
+
+## Third-party material
+
+The text of these licenses is also inside the built page.
+
+- [Jost](https://github.com/indestructible-type/Jost) typeface, OFL 1.1 license (`site/assets/jost-OFL.txt`).
+- Blood and blood-web, MIT license (`site/assets/vendor/blood-web-LICENSE.txt`). The built page contains parts of their libraries, and with them the code listed in `blood-THIRD-PARTY-NOTICES.md`.
+- `blood-canvas2d.min.js` is the only piece of blood-web copied by hand, because its `web.runtime` package does not include it. When updating blood-web, copy it from the same commit.
+
+## License
+
+[MIT](LICENSE) © 2026 [rwxjon](https://github.com/rwxjon).

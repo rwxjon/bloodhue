@@ -1,0 +1,79 @@
+namespace bloodhue
+
+/// Franjas de color liso, cada una con su número de píxeles.
+priv fn stripes(parts: [(Rgb8, u64)]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for p in parts {
+        let (c, n) = p
+        for _i in 0u64..n { out.push(c.r); out.push(c.g); out.push(c.b); out.push(255) }
+    }
+    out
+}
+
+priv fn at_angle(m: Model, deg: f64) -> Rgb8 { Hsl { h: m.hue_at(deg), s: 0.7, l: 0.5 }.to_rgb() }
+
+priv fn expect_follows(parts: [(Rgb8, u64)], m: Model, h: Harmony) {
+    let v = read_pixels(stripes(parts)).verdict(m)
+    let .Follows(found) = v else { assert false; return }
+    assert found.harmony == h
+    assert found.coverage > 0.9
+}
+
+test "saca los colores dominantes en orden y con su superficie" {
+    let a = Rgb8 { r: 200, g: 60, b: 30 }
+    let b = Rgb8 { r: 20, g: 80, b: 160 }
+    let c = Rgb8 { r: 240, g: 240, b: 240 }
+    let r = read_pixels(stripes([(b, 300u64), (a, 600u64), (c, 100u64)]))
+    assert r.swatches.len() == 3
+    assert r.swatches[0].rgb == a && std.f64.abs(r.swatches[0].share - 0.6) < 1.0e-9
+    assert r.swatches[1].rgb == b && std.f64.abs(r.swatches[1].share - 0.3) < 1.0e-9
+    assert r.swatches[2].rgb == c
+    assert std.f64.abs(r.colorful - 0.9) < 1.0e-9
+}
+
+test "un acento pequeño y distinto no se pierde entre muchos matices" {
+    let parts: Vec<(Rgb8, u64)> = []
+    for i in 0u64..40u64 {
+        parts.push((Rgb8 { r: (20 + i * 2).to_u8(), g: (60 + i * 3).to_u8(), b: (120 + i * 3).to_u8() }, 100u64))
+    }
+    parts.push((Rgb8 { r: 255, g: 60, b: 0 }, 80u64))
+    let r = read_pixels(stripes(parts))
+    let found = false
+    for s in r.swatches { if s.rgb == (Rgb8 { r: 255, g: 60, b: 0 }) { found = true } }
+    assert found
+}
+
+test "reconoce cada armonía en las dos ruedas, esté donde esté" {
+    for m in [Model.Light, Model.Paint] {
+        for k in 0u64..12u64 {
+            let o = k.to_f64() * 30.0 + 7.0
+            expect_follows([(at_angle(m, o), 500u64)], m, .Mono)
+            expect_follows([(at_angle(m, o), 300u64), (at_angle(m, o + 32.0), 300u64), (at_angle(m, o - 32.0), 300u64)], m, .Analogous)
+            expect_follows([(at_angle(m, o), 600u64), (at_angle(m, o + 180.0), 250u64)], m, .Complementary)
+            expect_follows([(at_angle(m, o), 500u64), (at_angle(m, o + 120.0), 250u64), (at_angle(m, o + 240.0), 200u64)], m, .Triad)
+            expect_follows([(at_angle(m, o), 400u64), (at_angle(m, o + 180.0), 300u64), (at_angle(m, o + 60.0), 200u64), (at_angle(m, o + 240.0), 200u64)], m, .Tetrad)
+        }
+    }
+}
+
+test "el radio principal apunta al color que más pesa" {
+    let r = read_pixels(stripes([(at_angle(.Light, 215.0), 200u64), (at_angle(.Light, 35.0), 700u64)]))
+    let .Follows(found) = r.verdict(.Light) else { assert false; return }
+    assert hue_gap(found.angle, 35.0) < 3.0
+}
+
+test "una foto sin color es neutra y un arcoíris no sigue ninguna armonía" {
+    let gray = Rgb8 { r: 120, g: 120, b: 120 }
+    assert read_pixels(stripes([(gray, 900u64), (Rgb8 { r: 255, g: 0, b: 0 }, 20u64)])).verdict(.Light) is .Neutral
+    let parts: Vec<(Rgb8, u64)> = []
+    for i in 0u64..36u64 { parts.push((at_angle(.Light, i.to_f64() * 10.0), 50u64)) }
+    assert read_pixels(stripes(parts)).verdict(.Light) is .Loose(_)
+}
+
+test "una foto vacía o transparente no rompe nada" {
+    let none: Vec<u8> = []
+    let r = read_pixels(none)
+    assert r.swatches.is_empty()
+    assert r.verdict(.Paint) is .Neutral
+    assert read_pixels([255u8, 0u8, 0u8, 0u8]).swatches.is_empty()
+}

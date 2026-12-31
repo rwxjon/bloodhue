@@ -1,0 +1,11 @@
+/// `bloodhue.ui`: la aplicación (estado, mensajes y vista) sobre `blood-web`.
+Package {
+    name: "bloodhue.ui"
+    src: "."
+    caps: []
+    deps: [
+        Dep { name: "bloodhue" }
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "d911f71ef4308dad524a250ea89bcdeea77603f5", path: "pkg/web" } }
+    ]
+    test_deps: [Dep { name: "image", source: .Blood }]
+}

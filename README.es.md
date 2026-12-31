@@ -1,0 +1,89 @@
+# Bloodhue
+
+[English](README.md)
+
+Un proyecto para probar WebAssembly con Blood. Aprende teoría del color con una rueda y con tus propias fotos. Está escrito en [Blood](https://github.com/anomalyco/blood) con [blood-web](https://github.com/anomalyco/blood-web).
+
+**[Abrir Bloodhue](https://rwxjon.github.io/bloodhue/)**. No hay que instalar nada y tus fotos no salen del navegador.
+
+![Pantalla de la rueda: controles del color activo, rueda con cinco puntos enlazados, explicación de la armonía y la paleta abajo](docs/wheel.png)
+
+## Qué hace
+
+Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. Lo que se cambia en una se ve en todas.
+
+- **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
+- **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
+- **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. La foto se procesa en el navegador y no se envía a ningún sitio.
+- **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
+- **Español e inglés.** Empieza en el idioma del navegador (en inglés si no es español) y recuerda el que se elija.
+- **Acerca de.** Qué es el proyecto y qué hace con los datos: las fotos no salen del navegador, y solo se guardan en él las paletas, el idioma y el fondo. En el móvil está dentro del botón «?».
+- **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
+
+## Diseño
+
+La interfaz es gris neutro, clara u oscura, para no teñir la percepción: el único color es el de la paleta. La rueda sigue las de Johannes Itten, con 24 matices y 6 pasos de saturación en colores planos, y usa la luminosidad del color activo, salvo que sea muy oscuro o muy claro. Las ayudas salen al detenerse sobre un control o al llegar a él con el teclado; en pantallas táctiles están en el botón «?». Escape las aparta. Los estilos están en `site/assets/bloodhue.css`.
+
+## Qué rueda usa
+
+Las armonías cambian según la rueda, así que hay dos y siempre se indica cuál está activa:
+
+| Rueda | Enfrente del rojo | Para qué |
+|---|---|---|
+| Luz (RGB), por defecto | Cian | Pantallas, cámaras y edición |
+| Pintura (RYB) | Verde | La rueda tradicional de pigmentos |
+
+La rueda RYB es una aproximación por tramos (`PAINT_KNOTS`, en `core/wheel.blood`); no existe una conversión oficial. La saturación y la luminosidad son las de HSL, que es fácil de entender pero no perceptual: con el mismo valor, un amarillo se ve más claro que un azul. La paleta de la foto sí se agrupa en Oklab, que se parece más a cómo ve el ojo.
+
+## Cómo lee una foto
+
+1. La reduce a 960 px de lado, promediando en luz lineal, y la endereza según su EXIF.
+2. Agrupa los píxeles en Oklab y funde los colores casi iguales.
+3. Reparte el color por la rueda, según superficie y viveza, y busca la armonía más simple que lo explique mejor que el azar. "Sin una armonía clara" y "casi sin color" son respuestas válidas.
+
+Los cinco colores de cada ambiente se eligen en Oklab, según viveza, luminosidad, superficie y lo distintos que sean entre sí (`core/themes.blood`). El código que se muestra es siempre el de un píxel de la copia de 960 px, sin redondear. «Colorido» se ajustó para parecerse al modo del mismo nombre de Adobe Color, que redondea el brillo a diez niveles; por eso los códigos no coinciden exactamente.
+
+El daltonismo se simula con las matrices de Machado, Oliveira y Fernandes (2009) sobre luz lineal, y es una aproximación.
+
+Límites conocidos:
+
+- Abre JPG, PNG, WebP, GIF, BMP y TIFF. No abre HEIC (iPhone) ni RAW.
+- No hay CMYK: sin el perfil de la imprenta, los valores engañarían.
+- No aplica perfiles de color ICC: una foto en Display P3 o Adobe RGB se lee como si fuera sRGB.
+- Los JPG muy grandes se decodifican ya reducidos para gastar menos memoria, y esa primera reducción no se hace en luz lineal.
+
+## Código
+
+| Carpeta | Contenido |
+|---|---|
+| `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` |
+| `wasm/` | Punto de entrada de WebAssembly |
+| `site/` | Generador de la página única, estilos, icono y fuente |
+
+## Compilar y probar
+
+Hace falta Blood **0.0.28** (la versión fijada en `workspace.blood`), clang 16 o posterior y `wasm-ld`.
+
+```sh
+blood check
+blood lint
+blood test --engine native
+./build.sh        # en Windows: .\build.ps1
+```
+
+El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. `build.ps1` todavía no se ha probado en un Windows real.
+
+Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [`pages.yml`](.github/workflows/pages.yml).
+
+## Material de terceros
+
+Los textos de estas licencias van también dentro de la página compilada.
+
+- Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
+- Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
+- `blood-canvas2d.min.js` es la única pieza de blood-web copiada a mano, porque su paquete `web.runtime` no la incluye. Al actualizar blood-web hay que copiarla del mismo commit.
+
+## Licencia
+
+[MIT](LICENSE) © 2026 [rwxjon](https://github.com/rwxjon).
