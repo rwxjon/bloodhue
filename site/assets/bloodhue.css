@@ -783,19 +783,18 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
     border: 1px solid var(--control); border-radius: 99px; background: var(--paper); animation: fade .2s;
   }
   .history--empty, .app:has(.notice) .history { display: none; }
-  .history__go { width: 2.5rem; height: 2.4rem; }
+  /* As tall as "More controls", which goes in the same row. */
+  .history__go { width: 2.5rem; height: 2.5rem; }
   .history__go:first-child { margin-left: .15rem; }
   .history__go--redo { margin-right: .15rem; }
   /* The last control can go up until they do not cover it. */
   .app:has(.history:not(.history--empty)) .screen { padding-bottom: 4.5rem; }
 }
-/* On the narrowest phones, "More controls" makes room for them. */
-@media (max-width: 400px) { .app:has(.history:not(.history--empty)) .down .action { translate: -1.9rem; } }
 
 /* Learn next to its picture, which stays in sight while the panel moves. */
 @media (min-width: 1081px), (min-width: 761px) and (orientation: landscape) {
   .plate { position: sticky; top: .75rem; }
-  .learn ~ .down { left: auto; right: var(--side); width: var(--col); }
+  .learn ~ .down { left: auto; right: var(--side); width: var(--col); padding-inline: 0; }
 }
 @media (min-width: 761px) and (max-width: 1080px) and (orientation: landscape) {
   .learn, .learn ~ .down { --col: 18rem; }
@@ -920,7 +919,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .photo--look > * { grid-area: auto; }
   .photo--look > .pick--small { order: 1; margin: 0; }
   .photo--look > .examples--small { order: 1; place-self: stretch; }
-  .compare { top: 0; z-index: 1; height: auto; padding-bottom: .75rem; background: var(--paper); }
+  /* From edge to edge, because the ring of what is chosen goes a little past the column. */
+  .compare { top: 0; z-index: 1; height: auto; margin-inline: calc(-1 * var(--side)); padding: 0 var(--side) .75rem; background: var(--paper); }
 }
 @media (max-width: 640px) {
   .look__why, .look__about { min-height: 0; }
@@ -934,10 +934,15 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 .down .action { display: flex; align-items: center; gap: .6rem; pointer-events: auto; background: var(--paper); place-self: end center; }
 .down .action::after { content: ""; width: .5rem; height: .5rem; margin-top: -.25rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
-@media (max-width: 640px) { .down { height: 3.75rem; } }
+/* On phones it starts where the controls start, and undo and redo end where the controls end. The controls
+   are gone before they reach the button, so that its edge does not cut them. */
+@media (max-width: 640px), (max-height: 500px) {
+  .down { height: 4.6rem; padding-inline: var(--side); background: linear-gradient(transparent, var(--paper) .95rem); }
+  .down .action { place-self: end start; }
+}
 /* Next to a photo, only its panel goes on below. */
-@media (min-width: 1081px) { .photo--ready:not(.photo--look) ~ .down { left: auto; right: var(--side); width: var(--col); } }
-@media (min-width: 1241px) { .photo--look ~ .down { left: auto; right: var(--side); width: 39rem; } }
+@media (min-width: 1081px) { .photo--ready:not(.photo--look) ~ .down { left: auto; right: var(--side); width: var(--col); padding-inline: 0; } }
+@media (min-width: 1241px) { .photo--look ~ .down { left: auto; right: var(--side); width: 39rem; padding-inline: 0; } }
 
 /* La cabecera pasa a dos filas, y «Acerca de», al botón «?». */
 @media (max-width: 1240px) {
