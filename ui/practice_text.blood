@@ -87,7 +87,7 @@ pub fn sight_name(x: bloodhue.Vision) -> str {
 priv fn es_practice() -> PracticeTexts {
     PracticeTexts {
         nav: "Práctica",
-        tip_nav: "Entrena el ojo con retos cortos",
+        tip_nav: "Entrena el ojo con el reto del día y otros sueltos",
         exercises_label: "Retos",
         match_title: "Iguala este color",
         match_ask: "Mueve los controles hasta que no se vea la línea que separa los dos colores.",
@@ -142,7 +142,7 @@ priv fn es_practice() -> PracticeTexts {
 priv fn en_practice() -> PracticeTexts {
     PracticeTexts {
         nav: "Practice",
-        tip_nav: "Train your eye with short challenges",
+        tip_nav: "Train your eye with the daily challenge and other short ones",
         exercises_label: "Challenges",
         match_title: "Match this color",
         match_ask: "Move the sliders until the line between the two colors disappears.",

@@ -29,7 +29,7 @@ There are six screens. Wheel, Photo, Grading and Legibility work on the same pal
 
 <img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Learn.** Six lessons of about a minute: contrast, light, saturation, temperature, proportion and culture. Each one starts with a question and a picture to change by hand, and the answer comes after you try.
 
-<img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. Streaks and results stay in your browser.
+<img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. The daily challenge has five rounds, the same for everyone, and its result can be sent without giving the colors away. Streaks and results stay in your browser.
 
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save, share and export.** Saved palettes stay in your browser. Share one as a link or as an image with your photo and its colors, or export it as CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG.
 
@@ -109,6 +109,14 @@ The difference between your color and the right one is measured with CIEDE2000 (
 
 Every challenge says which wheel it uses, because the right answer depends on it. Colors are always named, and if you are color blind you can have the difference measured as you would see it, with the same simulation as in Legibility.
 
+## How the daily challenge works
+
+There is no server that gives it out. The five questions are computed from the date on the player's own calendar (`core/daily.blood`), so a date has the same challenge all over the world, it starts at each player's midnight, and it works offline. Someone who knows how can look at tomorrow's, as in any game without a server.
+
+What a date asks must never change once it has arrived: people compare their results, and a new version can come in the middle of a challenge. A test freezes the questions of the first three years. To change them, keep the current function for the dates before one still to come.
+
+Every question can be told apart with normal vision and with the three types of color blindness that the app simulates. The browser keeps the points of each date, and the streak is counted from them, so a day with the clock wrong does not break it. The message to send has a moon for each round, fuller with more points, the streak and a link that opens the challenge (`#daily`).
+
 ## How sharing works
 
 There is no server, so a link carries the palette in the part of the address after `#`, which browsers don't send to the site. It holds the five color codes and, after them, the harmony, the wheel and the base color, so the palette can still be played with. If that second part is missing or doesn't match, the five codes win. Opening a link never touches saved palettes. The format is described in `core/share.blood`.
@@ -122,7 +130,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon, font, sample photos, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
 | `heic/` | HEIC decoder, in Rust. Its result is in the repository (`site/assets/vendor/heic.wasm`), so Rust is only needed to change it: `heic/build.sh` |

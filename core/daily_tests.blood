@@ -1,0 +1,197 @@
+namespace bloodhue
+
+// 2027-01-01
+priv const NEW_YEAR: i64 = 20819
+priv const YEARS: i64 = 1096
+
+priv fn log_of(text: str) -> DailyLog { read_daily(text.replace(",", "\n")) }
+
+/// A question in a few words, with everything that matters in it.
+priv fn question_code(q: Question) -> str {
+    match q {
+        .Match { target, start } => "match ${target.to_rgb().hex()} from ${start.to_rgb().hex()}",
+        .Opposite { model, base, start } => "$model ${base.to_rgb().hex()} from ${start.to_rgb().hex()}",
+        .Harmony { palette, order, options } => "${palette.rule} ${palette.model} ${palette.base.to_rgb().hex()} $order $options",
+    }
+}
+
+test "the day is the one on the player's calendar" {
+    assert local_day(0, 0) == 0
+    // 2026-12-31 23:30 UTC: already 2027 in Madrid and India, but not in New York.
+    let instant: i64 = 1_798_759_800_000
+    assert local_day(instant, 0) == NEW_YEAR - 1
+    assert local_day(instant, -60) == NEW_YEAR && local_day(instant, -330) == NEW_YEAR
+    assert local_day(instant, 300) == NEW_YEAR - 1
+    // The first and the last time zone.
+    assert local_day(instant, -840) == NEW_YEAR && local_day(instant, 720) == NEW_YEAR - 1
+    assert std.time.format_date(std.time.civil_from_days(NEW_YEAR)) == "2027-01-01"
+}
+
+test "a day starts at local midnight, also before 1970" {
+    for day in [NEW_YEAR, 1, 0, -1, -400] {
+        for behind in [0i32, -60, 300] {
+            let midnight = day * DAY_MS + behind.to_i64() * MINUTE_MS
+            assert local_day(midnight, behind) == day && local_day(midnight - 1, behind) == day - 1
+            assert local_day(midnight + DAY_MS - 1, behind) == day
+        }
+    }
+}
+
+// If this fails, a change has altered challenges that people have already played, or are playing right
+// now. Do not update the numbers: `daily_questions` explains how to change what comes next.
+test "the challenge of each date is the one that was published" {
+    let codes = [question_code(q) for q in daily_questions(NEW_YEAR)]
+    assert codes == [
+        "match #a015c6 from #40b9bf",
+        "Model.Light #504bf1 from #4b5bf1",
+        "Harmony.Square Model.Light #7de506 [0, 1, 2, 3, 4] [Harmony.Complementary, Harmony.Split, Harmony.Triad, Harmony.Square]",
+        "match #d3a892 from #9540bf",
+        "Model.Paint #2ff99b from #432ff9",
+    ]
+    let sum: u64 = 14695981039346656037
+    for day in NEW_YEAR..NEW_YEAR + YEARS {
+        for q in daily_questions(day) {
+            for b in std.bytes.of_str(question_code(q)) { sum = (sum ^ b.to_u64()).wrapping_mul(1099511628211) }
+        }
+    }
+    // The first three years.
+    assert sum == 1_940_785_700_596_806_400
+}
+
+test "every date asks the same kinds of question, with other colors" {
+    let seen: Vec<str> = []
+    let rules: Vec<Harmony> = []
+    for day in NEW_YEAR..NEW_YEAR + 60 {
+        let all = daily_questions(day)
+        assert all == daily_questions(day)
+        assert [q.exercise() for q in all] == [Exercise.Match, .Opposite, .Harmony, .Match, .Opposite]
+        assert all[1] is .Opposite { model: .Light, .. } && all[4] is .Opposite { model: .Paint, .. }
+        for q in all {
+            let code = question_code(q)
+            assert !seen.contains(code)
+            seen.push(move code)
+            if q is .Harmony { palette, .. } { if !rules.contains(palette.rule) { rules.push(palette.rule) } }
+        }
+    }
+    assert rules.len() == NAMEABLE.len()
+}
+
+test "no question starts near its answer, whoever looks at it" {
+    for day in NEW_YEAR..NEW_YEAR + YEARS {
+        for q in daily_questions(day) {
+            let (answer, start): (Hsl, Hsl) = match q {
+                .Match { target, start } => (target, start),
+                .Opposite { model, base, start } => (base.opposite(model), start),
+                .Harmony { .. } => continue,
+            }
+            for sight in sights() { assert points(start.gap(answer, sight)) < 50 }
+        }
+    }
+}
+
+test "the sliders can reach the exact answer of every date" {
+    for day in NEW_YEAR..NEW_YEAR + YEARS {
+        for q in daily_questions(day) {
+            let (answer, wheel): (Hsl, Model) = match q {
+                .Match { target, .. } => (target, .Light),
+                .Opposite { model, base, .. } => (base.opposite(model), model),
+                .Harmony { .. } => continue,
+            }
+            let reached = Hsl {
+                h: wheel.hue_at(std.f64.round(wheel.angle_of(answer.h))),
+                s: std.f64.round(answer.s * 100.0) / 100.0,
+                l: std.f64.round(answer.l * 100.0) / 100.0,
+            }
+            assert reached.to_rgb() == answer.to_rgb()
+        }
+    }
+}
+
+test "the harmony of every date has one right answer, and color blind people can see its hues" {
+    for day in NEW_YEAR..NEW_YEAR + YEARS {
+        let .Harmony { palette, order, options } = daily_questions(day)[2] else { assert false; return }
+        assert is_clear_to_all(palette) && palette.model == .Light
+        assert options.len() == OPTIONS && [h for h in options if h == palette.rule].len() == 1
+        for i in 0u64..STOPS { assert order.contains(i) }
+    }
+}
+
+test "the five questions of a date use different parts of the wheel" {
+    for day in NEW_YEAR..NEW_YEAR + YEARS {
+        let hues = [daily_color(q).h for q in daily_questions(day)]
+        for i in 0u64..ROUNDS { for j in (i + 1u64)..ROUNDS { assert hue_gap(hues[i], hues[j]) > 30.0 } }
+    }
+}
+
+test "a clock that is very wrong still gets a challenge" {
+    // The first and last days that a browser can tell.
+    for day in [-100_000_000i64, -1, 0, 100_000_000] { assert daily_questions(day).len() == ROUNDS }
+}
+
+test "a challenge is finished after five answers and then it does not change" {
+    let log = DailyLog.default()
+    assert log.of(7).points.is_empty() && log.of(7).score() == 0
+    for x in [100u64, 90, 0, 70, 62] { assert !log.of(7).done(); log.add(7, x) }
+    assert log.of(7).done() && log.of(7).score() == 64
+    log.add(7, 100)
+    assert log.of(7).points == [100u64, 90, 0, 70, 62] && log.results.len() == 1
+}
+
+test "the streak counts finished days in a row and waits for today" {
+    let log = log_of("1 9 9 9 9 9,3 9 9 9 9 9,4 9 9 9 9 9,5 9 9 9 9 9,6 9 9")
+    // Today's is half done, so the streak goes up to yesterday.
+    assert log.streak(6) == 3 && log.streak(5) == 3 && log.streak(4) == 2
+    assert log.streak(7) == 0 && log.streak(3) == 1 && log.streak(2) == 1
+    assert log.best() == 3
+    for x in [9u64, 9, 9] { log.add(6, x) }
+    assert log.streak(6) == 4 && log.streak(7) == 4 && log.best() == 4 && log.streak(8) == 0
+    assert DailyLog.default().streak(0) == 0 && DailyLog.default().best() == 0
+}
+
+test "a day played with a wrong clock does not touch the streak" {
+    let log = log_of("20 9 9 9 9 9,21 9 9 9 9 9")
+    for day in [-5i64, 3, 9000] { for _i in 0u64..ROUNDS { log.add(day, 50) } }
+    assert log.streak(21) == 2 && log.streak(22) == 2 && log.best() == 2
+    assert [r.day for r in log.results] == [-5i64, 3, 20, 21, 9000]
+}
+
+test "the precision is the average of the last ten finished challenges" {
+    let log = DailyLog.default()
+    assert log.precision() is .None
+    log.add(0, 100)
+    assert log.precision() is .None
+    for day in 1i64..14i64 { for _i in 0u64..ROUNDS { log.add(day, if day < 4 { 0 } else { 80 }) } }
+    log.add(14, 0)
+    assert log.precision() == .Some(80u64)
+}
+
+test "the results survive being written and read" {
+    let log = log_of("-3 1 2 3 4 5,20819 100 0 80 99 7,20820 55")
+    assert log.results.len() == 3 && read_daily(write_daily(log)) == log
+    assert write_daily(log) == "-3 1 2 3 4 5\n20819 100 0 80 99 7\n20820 55\n"
+    assert read_daily("") == DailyLog.default()
+}
+
+test "damaged results are ignored line by line" {
+    for text in [
+        "\n\n", "20819", "x 1 2", "20819 101", "20819 -1", "20819 1 2 3 4 5 6", "20819 1  2", "20819 a", "1.5 3", "<b> 1", "ñ 1",
+        "99999999999999999999 1", "9000000000000000000 1", "-1000000000 1",
+    ] {
+        assert read_daily(text) == DailyLog.default()
+    }
+    let log = read_daily("5 80\nnothing\n3 70 60\n5 90 90")
+    // In date order and with a single result for each one.
+    assert write_daily(log) == "3 70 60\n5 90 90\n"
+}
+
+test "with two tabs open, the first answer to each question counts" {
+    let log = log_of("4 9 9 9 9 9,5 50 60 70")
+    log.keep_stored(log_of("3 1 1 1 1 1,5 90 80"))
+    assert write_daily(log) == "3 1 1 1 1 1\n4 9 9 9 9 9\n5 90 80 70\n"
+    log.keep_stored(DailyLog.default())
+    assert log.results.len() == 3
+}
+
+test "the moon grows with the points" {
+    assert [phase(x) for x in [0u64, 19, 20, 49, 50, 79, 80, 94, 95, 100]] == [0u64, 0, 1, 1, 2, 2, 3, 3, FULL_MOON, FULL_MOON]
+}

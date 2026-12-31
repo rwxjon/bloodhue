@@ -1,0 +1,248 @@
+/// The daily challenge: five questions that come from the date and nothing else, so that everybody gets
+/// the same ones, and the results kept between visits.
+///
+/// There is no server, so the date is the one on the player's own calendar. A date has the same
+/// challenge all over the world, although it starts some hours earlier in the east.
+namespace bloodhue
+
+/// Questions in a challenge.
+pub const ROUNDS: u64 = 5
+
+priv const MINUTE_MS: i64 = 60_000
+priv const DAY_MS: i64 = 86_400_000
+
+/// Days from 1970-01-01 to the date on the player's calendar. `behind` is how many minutes the local
+/// clock is behind UTC, the way browsers tell it.
+pub fn local_day(epoch_ms: i64, behind: i32) -> i64 { std.i64.div_floor(epoch_ms - behind.to_i64() * MINUTE_MS, DAY_MS) }
+
+// The questions
+
+// No date that a browser can tell is this far from 1970, so adding it always gives a positive number.
+priv const FAR_DAY: i64 = 1_000_000_000
+// The hues of a harmony must differ at least this much (ΔE), whoever looks at them.
+priv const CLEAR_TO_ALL: f64 = 8.0
+
+/// How different two colors look to whoever has the most trouble telling them apart.
+priv fn least_gap(a: Hsl, b: Hsl) -> f64 {
+    let least = a.gap(b, .None)
+    for v in VISIONS { least = std.f64.min(least, a.gap(b, .Some(v))) }
+    least
+}
+
+/// `from` with a random hue that clearly differs from `answer`, whoever looks at it.
+priv fn start_away(answer: Hsl, from: Hsl, mut r: std.rand.Rng) -> Hsl {
+    let best = from
+    let top = -1.0
+    for _i in 0u64..TRIES {
+        let c = Hsl { h: between(mut r, 0, 359), ..from }
+        let d = least_gap(c, answer)
+        if d > top { top = d; best = c }
+        if d >= FAR { break }
+    }
+    best
+}
+
+/// Whether everybody can tell apart the hues that define the harmony.
+priv fn is_clear_to_all(p: Palette) -> bool {
+    if !is_clear(p) { return false }
+    let turns = p.rule.turns()
+    for i in 0u64..turns.len() {
+        for j in (i + 1u64)..turns.len() {
+            if hue_gap(turns[i], turns[j]) < APART_DEGREES { continue }
+            let from = p.model.angle_of(p.base.h)
+            let a = Hsl { h: p.model.hue_at(from + turns[i]), ..p.base }
+            let b = Hsl { h: p.model.hue_at(from + turns[j]), ..p.base }
+            if least_gap(a, b) < CLEAR_TO_ALL { return false }
+        }
+    }
+    true
+}
+
+priv fn daily_palette(mut r: std.rand.Rng) -> Palette {
+    let rule = NAMEABLE[r.below(NAMEABLE.len())]
+    loop (tries: u64 = 1) {
+        let base = Hsl { h: between(mut r, 0, 359), s: between(mut r, 70, 95) / 100.0, l: between(mut r, 45, 60) / 100.0 }
+        let p = Palette.new(base, rule, .Light)
+        if tries >= 1000 || is_clear_to_all(p) { break move p }
+        continue(tries + 1)
+    }
+}
+
+/// The five questions of a date: a vivid color, its opposite, a harmony, a muted color and an opposite on
+/// the other wheel.
+///
+/// What a date gives must never change once that date has come: people compare their results, and some
+/// have the challenge half done when a new version arrives. To ask other things, keep this function
+/// for the dates before one still to come, and use the new one from then on. A test compares it with
+/// the results it had when it was published.
+pub fn daily_questions(day: i64) -> Vec<Question> {
+    let r = std.rand.seeded((day + FAR_DAY).to_u64())
+    let palette = daily_palette(mut r)
+    let order = [i for i in 0u64..STOPS]
+    r.shuffle(mut order)
+    let options = options_with(palette.rule, mut r)
+
+    // The other colors share out the rest of the wheel, so that no two questions of a day look alike.
+    let steps: Vec<u64> = [1, 2, 3, 4]
+    r.shuffle(mut steps)
+    let hues = [std.f64.round(wrap(palette.base.h + (k * 72).to_f64() + between(mut r, 0, 36) - 18.0)) for k in steps]
+
+    let vivid = Hsl { h: hues[0], s: between(mut r, 60, 90) / 100.0, l: between(mut r, 40, 65) / 100.0 }
+    let base = Hsl { h: hues[1], s: between(mut r, 65, 95) / 100.0, l: between(mut r, 42, 62) / 100.0 }
+    let muted = Hsl { h: hues[2], s: between(mut r, 25, 50) / 100.0, l: between(mut r, 35, 70) / 100.0 }
+    // A whole step of the other wheel, for the slider to reach its opposite.
+    let paint = Model.Paint.hue_at(std.f64.round(Model.Paint.angle_of(hues[3])))
+    let other = Hsl { h: paint, s: between(mut r, 65, 95) / 100.0, l: between(mut r, 42, 62) / 100.0 }
+
+    let middle = Hsl { h: 0.0, s: 0.5, l: 0.5 }
+    [
+        .Match { target: vivid, start: start_away(vivid, middle, mut r) },
+        .Opposite { model: .Light, base, start: start_away(base.opposite(.Light), base, mut r) },
+        .Harmony { palette: move palette, order: move order, options: move options },
+        .Match { target: muted, start: start_away(muted, middle, mut r) },
+        .Opposite { model: .Paint, base: other, start: start_away(other.opposite(.Paint), other, mut r) },
+    ]
+}
+
+/// The color that stands for a question among the five of its date.
+pub fn daily_color(q: Question) -> Hsl {
+    match q { .Match { target, .. } => target, .Opposite { base, .. } => base, .Harmony { palette, .. } => palette.base }
+}
+
+// The results
+
+/// Points for each question of a challenge, in order. With fewer than `ROUNDS`, it is not finished.
+@derive(Eq, Show)
+pub struct DailyResult {
+    pub day: i64
+    pub points: Vec<u64>
+}
+
+pub fn DailyResult.done(r: DailyResult) -> bool { r.points.len() == ROUNDS }
+
+/// Average points of some questions.
+priv fn average(points: [u64]) -> u64 {
+    let sum: u64 = 0
+    for x in points { sum += x }
+    std.f64.round(sum.to_f64() / points.len().to_f64()).to_u64()
+}
+
+/// Points of the whole challenge, out of `FULL_SCORE`.
+pub fn DailyResult.score(r: DailyResult) -> u64 { if r.points.is_empty() { 0 } else { average(r.points) } }
+
+/// Every challenge played, from the oldest date to the newest. Streaks are counted from here and not
+/// written down, so a day played with a wrong clock is only one more day and does not break them.
+@derive(Eq, Show, Default)
+pub struct DailyLog { pub results: Vec<DailyResult> }
+
+/// The result of a date, or an empty one.
+pub fn DailyLog.of(log: DailyLog, day: i64) -> DailyResult {
+    for r in log.results { if r.day == day { return r.clone() } }
+    DailyResult { day, points: [] }
+}
+
+/// Puts a result in its place, instead of the one that date had.
+priv fn put_result(mut log: DailyLog, move r: DailyResult) {
+    let day = r.day
+    let after: Vec<DailyResult> = []
+    for x in log.results { if x.day > day { after.push(x.clone()) } }
+    log.results.retain { x => x.day < day }
+    log.results.push(move r)
+    for x in after { log.results.push(x.clone()) }
+}
+
+/// Writes down the points of the next question. A finished challenge does not change.
+pub fn DailyLog.add(mut log: DailyLog, day: i64, points: u64) {
+    let r = log.of(day)
+    if r.done() { return }
+    r.points.push(points)
+    put_result(mut log, move r)
+}
+
+/// Adds what another tab wrote down. When both answered the same question, the answer that was already
+/// there counts.
+pub fn DailyLog.keep_stored(mut log: DailyLog, stored: DailyLog) {
+    for old in stored.results {
+        let ours = log.of(old.day).points
+        let points = old.points.clone()
+        for i in points.len()..ours.len() { points.push(ours[i]) }
+        put_result(mut log, DailyResult { day: old.day, points: move points })
+    }
+}
+
+/// Days in a row with the challenge finished, up to today. While today's is not, up to yesterday.
+pub fn DailyLog.streak(log: DailyLog, today: i64) -> u64 {
+    let n: u64 = 0
+    let day = if log.of(today).done() { today } else { today - 1 }
+    for i in 0u64..log.results.len() {
+        let r = log.results[log.results.len() - 1 - i]
+        if r.day > day { continue }
+        if r.day < day || !r.done() { break }
+        n += 1
+        day -= 1
+    }
+    n
+}
+
+/// The longest streak.
+pub fn DailyLog.best(log: DailyLog) -> u64 {
+    let best: u64 = 0
+    let n: u64 = 0
+    let last: i64 = 0
+    for r in log.results {
+        if !r.done() { continue }
+        n = if n > 0 && r.day == last + 1 { n + 1 } else { 1 }
+        last = r.day
+        best = std.num.max(best, n)
+    }
+    best
+}
+
+/// Average points of the last `RECENT` challenges finished.
+pub fn DailyLog.precision(log: DailyLog) -> Option<u64> {
+    let scores = [r.score() for r in log.results if r.done()]
+    if scores.is_empty() { return .None }
+    let from = if scores.len() > RECENT { scores.len() - RECENT } else { 0 }
+    .Some(average(scores[from..]))
+}
+
+/// How a score is drawn: from 0, a new moon, to `FULL_MOON`. The phases differ in shape and not in color,
+/// so everybody can tell them apart. The third one starts where a streak does in the free practice.
+pub fn phase(points: u64) -> u64 {
+    if points >= 95 { FULL_MOON } else if points >= HIT { 3 } else if points >= 50 { 2 } else if points >= 20 { 1 } else { 0 }
+}
+
+pub const FULL_MOON: u64 = 4
+
+/// One line per date: the day, counted from 1970-01-01, and the points of each question.
+pub fn write_daily(log: DailyLog) -> str {
+    let out = ""
+    for r in log.results {
+        out.push("${r.day}")
+        for x in r.points { out.push(" $x") }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn read_result(line: str) -> Option<DailyResult> {
+    let words = line.split(" ")
+    let day = std.num.parse_i64(words[0]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if day <= -FAR_DAY || day >= FAR_DAY || words.len() < 2 || words.len() > ROUNDS + 1 { return .None }
+    let points: Vec<u64> = []
+    for w in words[1..] {
+        let n = std.num.parse_u64(w) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+        if n > FULL_SCORE { return .None }
+        points.push(n)
+    }
+    .Some(DailyResult { day, points: move points })
+}
+
+/// Reads what `write_daily` wrote. Skips the lines it does not understand.
+pub fn read_daily(text: str) -> DailyLog {
+    let log = DailyLog.default()
+    for line in text.split("\n") {
+        if read_result(line) is .Some(r) { put_result(mut log, r.clone()) }
+    }
+    log
+}

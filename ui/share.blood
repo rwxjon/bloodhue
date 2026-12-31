@@ -14,11 +14,16 @@ pub const SITE_NAME: str = "bloodhue.com"
 /// Links always point to the public site, also from a copy of the app saved on a computer.
 pub fn share_url(p: bloodhue.Palette) -> str { "https://$SITE_NAME/#${bloodhue.as_link(p)}" }
 
-/// Opens the palette in the address, if there is one. It only changes what is on screen: saved
+/// Opens the palette in the address, if there is one, or the daily challenge. A palette only changes what is on screen: saved
 /// palettes stay as they were.
 priv fn arrive(mut s: State, hash: str) {
     if !hash.starts_with("#") { return }
     let link = hash[1u64..hash.len()]
+    if link == DAILY_MARK {
+        s.screen = .Practice
+        s.practice.daily.on = true
+        return
+    }
     if !bloodhue.is_link(link) { return }
     match bloodhue.read_link(link) {
         .Some(p) => {

@@ -1,0 +1,110 @@
+/// Texts of the daily challenge, in both languages.
+namespace bloodhue.ui
+
+pub struct DailyTexts {
+    /// Next to the names of the free exercises.
+    pub tab: str
+    pub title: str
+    pub tip: str
+    /// For the help panel.
+    pub help: str
+    /// `{date}` is the day and the month.
+    pub about: str
+    /// `{n}` is the round and `{all}`, how many there are.
+    pub round: str
+    pub rounds_label: str
+    /// How a screen reader tells each round. `{name}` is the exercise.
+    pub round_told: str
+    pub round_now: str
+    pub round_later: str
+    pub see_result: str
+    pub over: str
+    /// When the next one comes tomorrow, and when it is already here.
+    pub tomorrow: str
+    pub already: str
+    pub open_today: str
+    pub keep_going: str
+    pub send: str
+    pub copy: str
+    pub share_note: str
+    pub days: str
+    pub tip_days: str
+    pub tip_best: str
+    pub tip_precision: str
+    /// The first line of the message that is shared, and the one that says the streak.
+    pub shared: str
+    pub shared_days: str
+}
+
+pub fn daily_texts(l: Lang) -> DailyTexts {
+    match l {
+        .Es => DailyTexts {
+            tab: "Hoy",
+            title: "Reto del día",
+            tip: "Reto del día: cinco rondas, las mismas para todos",
+            help: "Cinco rondas que salen de la fecha, así que ese día son las mismas para todos. Cambian a medianoche",
+            about: "{date}. Es igual para todos, y cada ronda se responde una sola vez.",
+            round: "Ronda {n} de {all}.",
+            rounds_label: "Rondas del reto",
+            round_told: "Ronda {n}, {name}: {points} puntos",
+            round_now: "Ronda {n}, {name}: es la de ahora",
+            round_later: "Ronda {n}, {name}: pendiente",
+            see_result: "Ver resultado",
+            over: "Has terminado el reto del {date}.",
+            tomorrow: "Mañana habrá otro.",
+            already: "Ya está el de hoy.",
+            open_today: "Empezar el de hoy",
+            keep_going: "Seguir practicando",
+            send: "Enviar resultado",
+            copy: "Copiar resultado",
+            share_note: "Lleva tu puntuación y el enlace, pero no los colores.",
+            days: "Días seguidos",
+            tip_days: "Días en los que has terminado el reto, sin saltarte ninguno",
+            tip_best: "Los días seguidos que más has aguantado",
+            tip_precision: "Media de tus diez últimos retos del día",
+            shared: "Bloodhue, reto del {date}",
+            shared_days: "{n} días seguidos",
+        },
+        .En => DailyTexts {
+            tab: "Today",
+            title: "Daily challenge",
+            tip: "Daily challenge: five rounds, the same for everyone",
+            help: "Five rounds that come from the date, so they are the same for everyone that day. They change at midnight",
+            about: "{date}. It is the same for everyone, and each round takes a single answer.",
+            round: "Round {n} of {all}.",
+            rounds_label: "Rounds of the challenge",
+            round_told: "Round {n}, {name}: {points} points",
+            round_now: "Round {n}, {name}: the current one",
+            round_later: "Round {n}, {name}: still to come",
+            see_result: "See result",
+            over: "You finished the {date} challenge.",
+            tomorrow: "There will be another one tomorrow.",
+            already: "Today's is ready.",
+            open_today: "Start today's",
+            keep_going: "Keep practicing",
+            send: "Send result",
+            copy: "Copy result",
+            share_note: "It has your score and the link, but not the colors.",
+            days: "Days in a row",
+            tip_days: "Days you finished the challenge without skipping any",
+            tip_best: "The most days in a row you have kept it up",
+            tip_precision: "Average of your last ten daily challenges",
+            shared: "Bloodhue, {date} challenge",
+            shared_days: "{n} days in a row",
+        },
+    }
+}
+
+priv const ES_MONTHS: [str; 12] = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]
+
+/// The day and the month, as they are said in each language.
+pub fn date_text(l: Lang, day: i64) -> str {
+    let date = std.time.civil_from_days(day)
+    let n = date.day.to_u64()
+    match l {
+        .Es => "$n de ${ES_MONTHS[date.month.to_u64() - 1]}",
+        .En => "${std.time.month_long(date.month)} $n",
+    }
+}
