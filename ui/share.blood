@@ -1,0 +1,138 @@
+/// Sharing: the window with the image and the link, and what happens when someone opens a link.
+namespace bloodhue.ui
+
+/// What the share window shows. `Photo` only when a photo is open.
+@derive(Copy, Eq, Show)
+pub enum Share { Closed, Palette, Photo }
+
+/// What happened with the link the page was opened with.
+@derive(Copy, Eq, Show)
+pub enum Arrival { None, Opened, Kept, Broken }
+
+pub const SITE_NAME: str = "bloodhue.com"
+
+/// Links always point to the public site, also from a copy of the app saved on a computer.
+pub fn share_url(p: bloodhue.Palette) -> str { "https://$SITE_NAME/#${bloodhue.as_link(p)}" }
+
+/// Opens the palette in the address, if there is one. It only changes what is on screen: saved
+/// palettes stay as they were.
+priv fn arrive(mut s: State, hash: str) {
+    if !hash.starts_with("#") { return }
+    let link = hash[1u64..hash.len()]
+    if !bloodhue.is_link(link) { return }
+    match bloodhue.read_link(link) {
+        .Some(p) => {
+            s.palette = move p
+            s.active = 0
+            refresh(mut s)
+            s.arrival = .Opened
+        },
+        .None => { s.arrival = .Broken },
+    }
+}
+
+priv fn show_card(s: State, mut c: web.Cmds<Msg>) { if !(s.share is .Closed) { c.canvas2d(CARD_CANVAS, draw_card(s)) } }
+
+priv fn open_share(mut s: State, mut c: web.Cmds<Msg>) {
+    // Once the palette has left the photo behind, the photo no longer explains it.
+    s.share = if s.from_photo() { .Photo } else { .Palette }
+    s.copy = .Idle
+    c.show_modal(web.Id.root().child(SHARE_KEY))
+    show_card(s, mut c)
+}
+
+pub const SHARE_KEY: str = "share"
+
+priv fn draw_share_button(l: Lang, mut v: web.View<Msg>) {
+    let w = share_texts(l)
+    v.el("button", key: "share", class: "tool") { v =>
+        v.attr("type", "button")
+        v.aria(.Other("haspopup", "dialog"))
+        tip(w.tip, mut v)
+        v.on_click(.OpenShare)
+        v.text(w.title)
+    }
+}
+
+/// The buttons `share.js` listens to. They need the browser to read the canvas, which blood-web can't.
+priv fn draw_card_button(action: str, name: str, class: str, mut v: web.View<Msg>) {
+    v.el("button", key: action, class: class) { v =>
+        v.attr("type", "button")
+        v.attr("data-card", action)
+        v.text(name)
+    }
+}
+
+priv fn draw_image_part(s: State, w: ShareTexts, mut v: web.View<Msg>) {
+    v.section(key: "image", class: "share__part", label: w.image_title) { v =>
+        v.h3 { v => v.text(w.image_title) }
+        if s.shot is .Ready(_) {
+            let options: [(Share, str, str); 2] = [(.Photo, w.with_photo.clone(), ""), (.Palette, w.only_palette.clone(), "")]
+            draw_switch(w.image_of, options, s.share, mut v) { x => .SetShare(x) }
+        }
+        v.div(class: "share__actions") { v =>
+            // Only shown where the system can send files, which is mostly on phones.
+            draw_card_button("send", w.send_image, "action action--main", mut v)
+            draw_card_button("save", w.save_image, "action action--main", mut v)
+        }
+        v.p(class: "quiet") { v => v.text(w.image_note) }
+    }
+}
+
+priv fn draw_link_part(s: State, t: Texts, w: ShareTexts, mut v: web.View<Msg>) {
+    let url = share_url(s.palette)
+    v.section(key: "link", class: "share__part", label: w.link_title) { v =>
+        v.h3 { v => v.text(w.link_title) }
+        v.el("input", key: "url", class: "share__url", label: w.link_label) { v =>
+            v.attr("type", "text")
+            v.attr("readonly", "")
+            v.value(url)
+        }
+        draw_copy(s, t, url, mut v, w.copy_link, "action")
+        v.p(class: "quiet") { v => v.text(if s.shot is .Ready(_) { "${w.link_note} ${w.link_no_photo}" } else { w.link_note.clone() }) }
+    }
+}
+
+/// The window is always on the page, but empty until it opens.
+priv fn draw_share(s: State, t: Texts, mut v: web.View<Msg>) {
+    let w = share_texts(s.lang)
+    v.el("dialog", key: SHARE_KEY, class: "share", label: w.title) { v =>
+        // Lets a click outside close it. Where it isn't supported, the button and Escape still do.
+        v.attr("closedby", "any")
+        v.on_close(.SetShare(.Closed))
+        if s.share is .Closed { return }
+        v.div(key: "head", class: "share__head") { v =>
+            v.h2(class: "name") { v => v.text(w.title) }
+            v.el("button", key: "close", class: "share__close", label: w.close) { v =>
+                v.attr("type", "button")
+                v.on_click(.CloseShare)
+                v.text("×")
+            }
+        }
+        v.div(key: "view", class: "share__view") { v => v.el("canvas", key: "card", class: "card", role: "img", label: w.preview) { _ => } }
+        v.div(key: "side", class: "share__side") { v =>
+            draw_image_part(s, w, mut v)
+            draw_link_part(s, t, w, mut v)
+            draw_export(s, t, mut v)
+            v.p(class: "visually-hidden", role: "status") { v => v.text(copy_status(s, t)) }
+        }
+    }
+}
+
+/// Says that the palette came from a link, and offers to keep it.
+priv fn draw_arrival(s: State, mut v: web.View<Msg>) {
+    let w = share_texts(s.lang)
+    v.div(key: "arrival", role: "status") { v =>
+        let text = match s.arrival {
+            .None => return,
+            .Opened => w.opened.clone(),
+            .Kept => w.kept.clone(),
+            .Broken => w.broken.clone(),
+        }
+        v.div(class: "notice") { v =>
+            v.p { v => v.text(text) }
+            if s.arrival is .Opened { v.button("keep", w.keep, .KeepArrival, class: "notice__action") }
+            v.button("dismiss", "×", .DismissArrival, class: "notice__close", label: w.dismiss)
+        }
+    }
+}

@@ -284,10 +284,10 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .verdict p { min-height: 3lh; }
 .verdict .action { margin-top: .25rem; }
 .gradient { border-top: 1px solid var(--line); padding-top: 1rem; }
-.gradient summary { display: grid; grid-template-columns: 1fr auto; gap: .5rem; cursor: pointer; list-style: none; }
-.gradient summary::-webkit-details-marker { display: none; }
-.gradient summary::after { content: "+" / ""; grid-area: 1 / 2; font-size: 1.375rem; line-height: 1; color: var(--soft); }
-.gradient[open] summary::after { content: "−" / ""; }
+.more summary { display: grid; grid-template-columns: 1fr auto; gap: .5rem; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: "+" / ""; grid-area: 1 / 2; font-size: 1.375rem; line-height: 1; color: var(--soft); }
+.more[open] summary::after { content: "−" / ""; }
 .gradient__band { grid-column: 1 / -1; height: 1.5rem; }
 .gradient[open] { display: grid; }
 .gradient > :not(summary) { margin-top: .75rem; }
@@ -314,6 +314,54 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .vision { display: grid; align-content: start; gap: 1rem; }
 .vision .strip { height: 2.75rem; }
 .vision__row { display: grid; gap: .35rem; }
+
+/* Share */
+.verdict__actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.share {
+  width: min(66rem, 100vw - 2rem);
+  height: min(46rem, 100dvh - 2rem);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line), 0 1.5rem 4rem rgb(0 0 0 / .18);
+  overscroll-behavior: contain;
+}
+.share[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 24rem; }
+.share::backdrop { background: rgb(0 0 0 / .45); }
+/* The size containment keeps the image inside its cell, whatever its shape. */
+.share__view { grid-area: 1 / 1 / -1; display: grid; place-items: center; min-height: 0; padding: 2.5rem; background: var(--plane); container-type: size; }
+.card { display: block; max-width: 100cqw; max-height: 100cqh; box-shadow: 0 .75rem 2.5rem rgb(0 0 0 / .18); }
+.share__head { display: flex; justify-content: space-between; align-items: center; padding: 1.75rem 1.25rem 1.5rem 2rem; }
+.share__side { display: grid; align-content: start; gap: 2.25rem; min-height: 0; padding: .25rem 2rem 2rem; overflow: auto; }
+.share__close { width: 2.75rem; height: 2.75rem; border-radius: 50%; font-size: 1.75rem; line-height: 1; color: var(--soft); }
+.share__close:hover { color: var(--ink); }
+.share__part { display: grid; gap: .75rem; }
+.share h3 { margin: 0; font-size: 1.125rem; font-weight: 500; }
+.share__actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.action--main { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.action--main:hover { background: none; color: var(--ink); }
+/* Sending comes first where the system can do it, and saving steps back. */
+:root:not([data-sends-files]) [data-card="send"] { display: none; }
+:root[data-sends-files] [data-card="save"]:not(:hover) { background: none; border-color: var(--control); color: inherit; }
+:root[data-sends-files] [data-card="save"]:hover { color: var(--paper); background: var(--ink); }
+.share__export { padding-top: 1rem; border-top: 1px solid var(--line); }
+.share__export > :not(summary) { margin-top: .75rem; }
+.share__url { width: 100%; padding: .4rem 0; text-overflow: ellipsis; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--soft); }
+.notice {
+  /* It fits in the empty strip over the palette it talks about. */
+  position: fixed; bottom: calc(var(--band) - .5rem); left: 50%; translate: -50%; z-index: 4;
+  display: flex; align-items: center; gap: .75rem;
+  width: max-content; max-width: calc(100vw - 2rem); padding: .35rem .5rem .35rem 1.25rem; line-height: 1.3;
+  border-radius: 6px; background: var(--ink); color: var(--paper);
+  box-shadow: 0 .5rem 2rem rgb(0 0 0 / .25);
+}
+.notice__action { padding: .25rem .5rem; text-decoration: underline; text-underline-offset: .25em; }
+.notice__close { width: 2rem; height: 2rem; font-size: 1.375rem; line-height: 1; }
+.notice :focus-visible { outline-color: var(--paper); outline-offset: 0; }
 
 /* En ventanas medianas, «Texto» y «Fondo» van sobre sus colores para dejar sitio al resultado. */
 @media (min-width: 1081px) and (max-width: 1300px) {
@@ -349,6 +397,16 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   #help .about { display: grid; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 }
 
+/* The share window with the image on top. */
+@media (max-width: 860px) {
+  .share { height: auto; max-height: calc(100dvh - 2rem); overflow: auto; }
+  .share[open] { grid-template: auto / minmax(0, 1fr); }
+  .share__head { position: sticky; top: 0; z-index: 1; padding: .75rem .75rem .75rem 1.5rem; background: var(--paper); }
+  .share__head .name { font-size: 1.75rem; }
+  .share__view { grid-area: auto; height: min(26rem, 55dvh); padding: 1.5rem; }
+  .share__side { padding: 1.5rem; overflow: visible; }
+}
+
 /* Móvil: una columna y la paleta como una tira de muestras. */
 @media (max-width: 640px) {
   :root { --band: 4.75rem; }
@@ -367,7 +425,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 @media (max-width: 380px) {
   .head__name { font-size: 1.2rem; }
   .head__nav { gap: 1.25rem; }
-  .head__tools { gap: .6rem; font-size: .9375rem; }
+  .head__tools { gap: .5rem; font-size: .875rem; }
   .choice { grid-template-columns: 4rem 1fr; }
   .plane__hex { font-size: .8125rem; }
 }

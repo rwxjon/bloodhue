@@ -1,0 +1,217 @@
+/// The image people share: the photo with its five colors, or only the palette. It is painted like a
+/// print on a neutral gray mount, so that nothing around the colors changes how they look.
+namespace bloodhue.ui
+
+/// A rectangle of the image, in pixels.
+@derive(Copy, Eq, Show)
+pub struct Area { pub x: u64, pub y: u64, pub w: u64, pub h: u64 }
+
+/// Where each piece goes.
+@derive(Eq, Show)
+pub struct Layout {
+    pub w: u64
+    pub h: u64
+    pub photo: Option<Area>
+    pub colors: Vec<Area>
+}
+
+pub const CARD_CANVAS: str = ".card"
+priv const MARGIN: u64 = 60
+/// The strip under the content, with the credit line.
+priv const FOOT: u64 = 112
+priv const GAP: u64 = 10
+/// Width of the image without margins, and height of an upright photo. It is also the longest side of
+/// the open photo, so photos are not scaled up unless they are small.
+priv const CONTENT: u64 = 960
+/// The height that fills most of a phone screen: four wide by five high.
+priv const TALL: u64 = 1350
+priv const COLUMN: u64 = 240
+/// Smallest width of an upright image. Narrower ones get cropped by social networks.
+priv const NARROW: u64 = 784
+
+/// `size` scaled by `to / from`, at least one pixel.
+priv fn scaled(size: u64, to: u64, from: u64) -> u64 { std.num.max((size * to + from / 2) / from, 1u64) }
+
+/// Splits `length` in proportion to `shares`. The pieces always add up to `length`.
+priv fn split(length: u64, shares: [u32]) -> Vec<(u64, u64)> {
+    let total: u64 = 0
+    for x in shares { total += x.to_u64() }
+    let out: Vec<(u64, u64)> = []
+    let sum: u64 = 0
+    for x in shares {
+        let from = length * sum / total
+        sum += x.to_u64()
+        out.push((from, length * sum / total - from))
+    }
+    out
+}
+
+priv const EVEN: [u32; 5] = [1, 1, 1, 1, 1]
+
+/// The photo with its colors beside it if it is upright, or below it otherwise.
+pub fn photo_layout(w: u64, h: u64) -> Layout {
+    let colors: Vec<Area> = []
+    if w * 10 <= h * 9 {
+        let pw = scaled(w, CONTENT, h)
+        let column = std.num.max(COLUMN, NARROW - std.num.min(NARROW, pw))
+        let x = MARGIN + pw + GAP
+        for part in split(CONTENT, EVEN) {
+            let (from, size) = part
+            colors.push(Area { x, y: MARGIN + from, w: column, h: size })
+        }
+        return Layout {
+            w: x + column + MARGIN, h: MARGIN + CONTENT + FOOT,
+            photo: .Some(Area { x: MARGIN, y: MARGIN, w: pw, h: CONTENT }), colors: move colors,
+        }
+    }
+    let ph = scaled(h, CONTENT, w)
+    let y = MARGIN + ph + GAP
+    let used = y + FOOT
+    let size = std.num.max(210u64, std.num.min(300u64, TALL - std.num.min(TALL, used)))
+    for part in split(CONTENT, EVEN) {
+        let (from, width) = part
+        colors.push(Area { x: MARGIN + from, y, w: width, h: size })
+    }
+    Layout {
+        w: CONTENT + 2 * MARGIN, h: used + size,
+        photo: .Some(Area { x: MARGIN, y: MARGIN, w: CONTENT, h: ph }), colors: move colors,
+    }
+}
+
+/// The colors one above another. The height of each one suggests how much space to give it.
+pub fn palette_layout(shares: [u32]) -> Layout {
+    let colors: Vec<Area> = []
+    for part in split(TALL - MARGIN - FOOT, shares) {
+        let (from, size) = part
+        colors.push(Area { x: MARGIN, y: MARGIN + from, w: CONTENT, h: size })
+    }
+    Layout { w: CONTENT + 2 * MARGIN, h: TALL, photo: .None, colors: move colors }
+}
+
+/// Neutral grays of the mount, the same ones as the page.
+@derive(Copy)
+priv struct Mount { paper: bloodhue.Rgb8, ink: bloodhue.Rgb8, soft: bloodhue.Rgb8 }
+
+priv fn gray(x: u8) -> bloodhue.Rgb8 { bloodhue.Rgb8 { r: x, g: x, b: x } }
+
+priv fn mount_of(dark: bool) -> Mount {
+    if dark { Mount { paper: gray(27), ink: gray(242), soft: gray(171) } }
+    else { Mount { paper: gray(246), ink: gray(26), soft: gray(91) } }
+}
+
+priv fn px(x: u64) -> f32 { x.to_f64().to_f32() }
+
+priv fn fill_area(mut g: web.Canvas2d, a: Area, c: bloodhue.Rgb8) {
+    g.fill_rgba(c.r, c.g, c.b, 1.0)
+    g.fill_rect(px(a.x), px(a.y), px(a.w), px(a.h))
+}
+
+@derive(Copy, Eq, Show)
+priv enum Side { Left, Right }
+
+/// One line of text. `x` is the end the text starts or finishes at and `y`, its baseline.
+@derive(Copy)
+priv struct Line { x: u64, y: u64, size: u64, weight: u64 = 400, side: Side = .Left }
+
+priv fn write_line(mut g: web.Canvas2d, text: str, c: bloodhue.Rgb8, at: Line) {
+    g.font("${at.weight} ${at.size}px Jost, system-ui, sans-serif")
+    g.text_align(match at.side { .Left => 0u8, .Right => 2u8 })
+    g.fill_rgba(c.r, c.g, c.b, 1.0)
+    g.fill_text(text, px(at.x), px(at.y))
+}
+
+/// A sample. If it is so close to the mount that it would get lost, it gets a thin outline.
+priv fn fill_sample(mut g: web.Canvas2d, a: Area, c: bloodhue.Rgb8, m: Mount) {
+    fill_area(mut g, a, c)
+    if bloodhue.contrast(c, m.paper) >= 1.2 { return }
+    g.line_width(2.0)
+    g.stroke_rgba(m.soft.r, m.soft.g, m.soft.b, 0.35)
+    g.stroke_rect(px(a.x + 1), px(a.y + 1), px(a.w - 2), px(a.h - 2))
+}
+
+/// Black or white, whichever reads better on `c`.
+priv fn ink_on(c: bloodhue.Rgb8) -> bloodhue.Rgb8 { if c.wants_dark_text() { gray(0) } else { gray(255) } }
+
+/// Color names start with a plain letter in both languages.
+priv fn capital(name: str) -> str {
+    if name.is_empty() { return "" }
+    let first = name[0u64..1u64].clone()
+    let out = std.text.ascii_upper_str(first)
+    out.push(name[1u64..name.len()])
+    out
+}
+
+/// The name in one line or, if it has more than `room` letters, in two, cut at the last space.
+pub fn two_lines(name: str, room: u64) -> Vec<str> {
+    if name.len() <= room { return [name.clone()] }
+    let words = name.split(" ")
+    let .Some(last) = words.get_cloned(words.len() - 1) else { return [] }
+    if words.len() == 1 { return [move last] }
+    words.truncate(words.len() - 1)
+    [std.text.join(words, " "), move last]
+}
+
+/// Letters that fit in a line of a small sample. At 28 px, Jost takes about 14 px per letter.
+pub fn letters_in(a: Area) -> u64 { (a.w - 36) / 14 }
+
+/// A small sample: the name and, under it, the code.
+priv fn paint_sample(mut g: web.Canvas2d, a: Area, c: bloodhue.Rgb8, m: Mount, name: str) {
+    fill_sample(mut g, a, c, m)
+    let x = a.x + 20
+    let y = a.y + a.h - 24
+    write_line(mut g, c.hex(), ink_on(c), Line { x, y, size: 32 })
+    let lines = two_lines(name, letters_in(a))
+    for i in 0u64..lines.len() { write_line(mut g, lines[i], ink_on(c), Line { x, y: y - 38 - 31 * (lines.len() - 1 - i), size: 28 }) }
+}
+
+/// A wide sample: the name on the left and the code on the right.
+priv fn paint_wide_sample(mut g: web.Canvas2d, a: Area, c: bloodhue.Rgb8, m: Mount, name: str) {
+    fill_sample(mut g, a, c, m)
+    let y = a.y + a.h - 36
+    write_line(mut g, name, ink_on(c), Line { x: a.x + 32, y, size: if a.h > 300 { 76 } else { 46 }, weight: 300 })
+    write_line(mut g, c.hex(), ink_on(c), Line { x: a.x + a.w - 32, y, size: 36, side: .Right })
+}
+
+/// The photo goes through a second canvas because pixels put straight on this one would ignore the
+/// size and the transparent parts.
+priv fn paint_photo_in(mut g: web.Canvas2d, a: Area, p: bloodhue.Photo) {
+    g.offscreen_begin(1, p.w, p.h)
+    g.put_rgba(0, 0, p.w, p.h, p.rgba)
+    g.offscreen_end()
+    g.draw_offscreen(1, px(a.x), px(a.y), px(a.w), px(a.h))
+}
+
+/// The harmony with its wheel, because the same name gives other colors on the other wheel. Empty if
+/// the palette has none: it is free, or its base is a gray.
+priv fn harmony_line(s: State) -> str {
+    if s.palette.rule is .Custom || s.is_gray() { return "" }
+    let t = texts(s.lang)
+    let wheel = match s.palette.model { .Light => t.light_short.clone(), .Paint => t.paint_short.clone() }
+    share_texts(s.lang).made_with.replace("{name}", lesson(s.lang, s.palette.rule).name).replace("{wheel}", wheel)
+}
+
+priv fn paint_foot(mut g: web.Canvas2d, l: Layout, m: Mount, harmony: str) {
+    let y = l.h - 44
+    if harmony.is_empty() { write_line(mut g, "Bloodhue", m.ink, Line { x: MARGIN, y, size: 34, weight: 500 }) }
+    else { write_line(mut g, harmony, m.ink, Line { x: MARGIN, y, size: 28 }) }
+    write_line(mut g, SITE_NAME, m.soft, Line { x: l.w - MARGIN, y, size: 28, side: .Right })
+}
+
+/// The whole image as drawing orders.
+pub fn draw_card(s: State) -> Vec<u8> {
+    let g = web.Canvas2d.new()
+    let m = mount_of(s.dark)
+    let colors = s.palette.rgb()
+    let photo = s.share is .Photo && s.shot is .Ready(_)
+    let l = palette_layout(s.palette.rule.shares())
+    if s.shot is .Ready(shot) { if photo { l = photo_layout(shot.photo.w.to_u64(), shot.photo.h.to_u64()) } }
+    g.size(px(l.w), px(l.h), 1.0)
+    fill_area(mut g, Area { x: 0, y: 0, w: l.w, h: l.h }, m.paper)
+    if s.shot is .Ready(shot) { if l.photo is .Some(a) { paint_photo_in(mut g, a, shot.photo) } }
+    for i in 0u64..colors.len() {
+        let name = capital(color_name(s.lang, colors[i]))
+        if photo { paint_sample(mut g, l.colors[i], colors[i], m, name) } else { paint_wide_sample(mut g, l.colors[i], colors[i], m, name) }
+    }
+    paint_foot(mut g, l, m, if photo { "" } else { harmony_line(s) })
+    g.to_vec()
+}
