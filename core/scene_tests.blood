@@ -1,0 +1,177 @@
+namespace bloodhue
+
+/// A scene file with a pixel for each entry: the white of the picture and how much of each part it has.
+priv fn scene_file(w: u32, h: u32, pixels: [([u8; 3], [u8; 6])]) -> Vec<u8> fails { image.Error } {
+    let layers: [Vec<u8>; 3] = [[], [], []]
+    for x in pixels {
+        let (white, parts) = x
+        for k in 0u64..3u64 {
+            layers[0].push(white[k])
+            layers[1].push(parts[k])
+            layers[2].push(parts[k + 3])
+        }
+        for k in 0u64..3u64 { layers[k].push(255) }
+    }
+    let out: Vec<u8> = []
+    for k in 0u64..3u64 { out.push_bytes(image.webp_encode(image.Image { w, h, pixels: layers[k].clone() })?) }
+    out
+}
+
+/// What average light looks like on something white.
+priv const PLAIN: [u8; 3] = [197, 197, 197]
+priv const NOTHING: [u8; 6] = [0, 0, 0, 0, 0, 0]
+
+priv fn only(part: u64) -> [u8; 6] {
+    let out = NOTHING
+    out[part] = 255
+    out
+}
+
+/// A color for each part.
+priv fn six(c: Rgb8) -> Vec<Rgb8> { Vec.filled(SCENE_PARTS, c) }
+
+priv fn pixel(rgba: [u8], i: u64) -> Rgb8 { Rgb8 { r: rgba[i * 4], g: rgba[i * 4 + 1], b: rgba[i * 4 + 2] } }
+
+priv fn close(a: Rgb8, b: Rgb8, by: u64) -> bool {
+    std.num.max(a.r, b.r) - std.num.min(a.r, b.r) <= by.to_u8() && std.num.max(a.g, b.g) - std.num.min(a.g, b.g) <= by.to_u8()
+        && std.num.max(a.b, b.b) - std.num.min(a.b, b.b) <= by.to_u8()
+}
+
+test "in average light a part shows the code of its color" {
+    let s = open_scene(scene_file(1, 1, [(PLAIN, only(0))])?)?
+    for r in [0u8, 1, 12, 60, 130, 200, 235] {
+        for g in [0u8, 40, 128, 235] {
+            for b in [0u8, 7, 90, 235] {
+                let c = Rgb8 { r, g, b }
+                assert close(pixel(s.paint(six(c)), 0), c, 1)
+            }
+        }
+    }
+    // Lighter ones stay short of it, to leave room for the highlights.
+    let white = pixel(s.paint(six(Rgb8 { r: 255, g: 255, b: 255 })), 0)
+    assert white.r > 244 && white.r < 255 && white.r == white.g && white.g == white.b
+}
+
+test "each part takes its own color and the rest of the picture stays as it was" {
+    let pixels: Vec<([u8; 3], [u8; 6])> = []
+    for k in 0u64..SCENE_PARTS { pixels.push((PLAIN, only(k))) }
+    pixels.push(([90u8, 140, 60], NOTHING))
+    let colors: Vec<Rgb8> = []
+    for k in 0u64..SCENE_PARTS { colors.push(Rgb8 { r: (k * 40).to_u8(), g: 100, b: (200 - k * 30).to_u8() }) }
+    let out = open_scene(scene_file(7, 1, pixels)?)?.paint(colors)
+    assert out.len() == 28
+    for k in 0u64..SCENE_PARTS { assert close(pixel(out, k), colors[k], 1) }
+    assert pixel(out, 6) == Rgb8 { r: 90, g: 140, b: 60 }
+    for i in 0u64..7u64 { assert out[i * 4 + 3] == 255 }
+}
+
+test "light and shadow are multiplied in linear light" {
+    // A shadow with a quarter of the average light.
+    let shade = color.to_srgb_u8_f64(WHITE / 4.0)
+    let c = Rgb8 { r: 220, g: 120, b: 40 }
+    let out = pixel(open_scene(scene_file(1, 1, [([shade, shade, shade], only(1))])?)?.paint(six(c)), 0)
+    let lit = c.to_linear()
+    let expected = Rgb8 { r: color.to_srgb_u8_f64(lit.r / 4.0), g: color.to_srgb_u8_f64(lit.g / 4.0), b: color.to_srgb_u8_f64(lit.b / 4.0) }
+    assert close(out, expected, 1)
+    // The edge between two parts mixes their light and not their codes: half red and half green is not a dark brown.
+    let edge = open_scene(scene_file(1, 1, [(PLAIN, [128u8, 127, 0, 0, 0, 0])])?)?
+    let mixed = pixel(edge.paint([Rgb8 { r: 220, g: 0, b: 0 }, Rgb8 { r: 0, g: 220, b: 0 }]), 0)
+    let half = color.to_srgb_u8_f64(Rgb8 { r: 220, g: 0, b: 0 }.to_linear().r / 2.0)
+    assert close(mixed, Rgb8 { r: half, g: half, b: 0 }, 1)
+}
+
+test "more light never gives a darker color, and highlights keep their order" {
+    for c in [Rgb8 { r: 230, g: 167, b: 60 }, Rgb8 { r: 255, g: 255, b: 255 }, Rgb8 { r: 20, g: 24, b: 80 }] {
+        let last: u8 = 0
+        for v in 0u64..256u64 {
+            let x = v.to_u8()
+            let out = pixel(open_scene(scene_file(1, 1, [([x, x, x], only(5))])?)?.paint(six(c)), 0)
+            assert out.r >= last
+            last = out.r
+        }
+    }
+    assert soften(0.5) == 0.5 && soften(1.0) < soften(1.5) && soften(1.5) < 1.0
+    assert std.f64.abs(soften(KNEE) - KNEE) < 1.0e-9
+}
+
+test "black stays black under any light, and a gray has no tint" {
+    let s = open_scene(scene_file(2, 1, [(PLAIN, only(2)), ([255u8, 255, 255], only(2))])?)?
+    let dark = s.paint(six(Rgb8 { r: 0, g: 0, b: 0 }))
+    assert pixel(dark, 0) == Rgb8 { r: 0, g: 0, b: 0 } && pixel(dark, 1) == Rgb8 { r: 0, g: 0, b: 0 }
+    let gray = s.paint(six(Rgb8 { r: 128, g: 128, b: 128 }))
+    for i in 0u64..2u64 { let c = pixel(gray, i); assert c.r == c.g && c.g == c.b }
+}
+
+test "a scene knows how much of it each part and each color takes" {
+    let s = open_scene(scene_file(4, 1, [(PLAIN, only(0)), (PLAIN, only(0)), (PLAIN, only(4)), (PLAIN, NOTHING)])?)?
+    assert std.f64.abs(s.shares[0] - 2.0 / 3.0) < 1.0e-9 && std.f64.abs(s.shares[4] - 1.0 / 3.0) < 1.0e-9 && s.shares[1] == 0.0
+    let colors = s.color_shares([1u64, 0, 0, 0, 1, 2])
+    assert std.f64.abs(colors[1] - 1.0) < 1.0e-9 && colors[0] == 0.0 && colors.len() == STOPS
+}
+
+test "the part under a finger is the thin one when there are two, and none where nothing can be painted" {
+    // A wall with a thin line of another part in the middle and a strip that cannot be painted at the bottom.
+    let w: u64 = 320
+    let pixels: Vec<([u8; 3], [u8; 6])> = []
+    for y in 0u64..40u64 { for x in 0u64..w { pixels.push((PLAIN, if y >= 25 { NOTHING } else if x == 160 { only(5) } else { only(0) })) } }
+    let s = open_scene(scene_file(320, 40, pixels)?)?
+    assert s.part_at(0.5, 0.2) == .Some(5) && s.part_at(0.504, 0.2) == .Some(5)
+    assert s.part_at(0.1, 0.2) == .Some(0) && s.part_at(0.0, 0.0) == .Some(0)
+    assert s.part_at(0.5, 0.99) is .None && s.part_at(1.0, 1.0) is .None
+    assert s.part_at(-3.0, -3.0) == .Some(0)
+}
+
+test "a damaged scene is refused" {
+    let good = scene_file(2, 2, [(PLAIN, only(0)), (PLAIN, only(1)), (PLAIN, only(2)), (PLAIN, only(3))])?
+    assert open_scene(good)?.w == 2
+    for n in [0u64, 7, 11, 40, good.len() - 1] { assert (try { open_scene(good[0u64..n])? }) is .Err(_) }
+    // The pictures of a scene have the same size.
+    let other = scene_file(4, 1, [(PLAIN, only(0)), (PLAIN, only(1)), (PLAIN, only(2)), (PLAIN, only(3))])?
+    let first = 8 + tiff32(good, 4, true)
+    let skip = 8 + tiff32(other, 4, true)
+    let mixed: Vec<u8> = []
+    mixed.push_bytes(good[0u64..first])
+    mixed.push_bytes(other[skip..other.len()])
+    assert (try { open_scene(mixed)? }) is .Err(.Damaged)
+}
+
+/// Palettes of every kind, with grays, repeated colors and the limits of sRGB.
+priv fn palettes() -> Vec<Vec<Rgb8>> {
+    let out: Vec<Vec<Rgb8>> = [Vec.filled(STOPS, Rgb8 { r: 128, g: 128, b: 128 }), Vec.filled(STOPS, Rgb8 { r: 0, g: 0, b: 0 })]
+    for h in HARMONIES {
+        for hue in [0.0f64, 47.0, 210.0, 359.0] {
+            for s in [0.0f64, 0.4, 1.0] { out.push(Palette.new(Hsl { h: hue, s, l: 0.5 }, h, .Light).rgb()) }
+        }
+    }
+    out
+}
+
+test "both scenes use the five colors, whichever leads" {
+    for colors in palettes() {
+        for lead in 0u64..STOPS {
+            let poster = print_poster(colors, lead)
+            assert poster.len() == 5 && poster[0] == lead
+            for i in 0u64..STOPS { assert poster.contains(i) }
+            let room = furnish(colors, lead)
+            assert room.len() == 6 && room[0] == lead
+            let rest = room.clone()
+            rest.truncate(5)
+            for i in 0u64..STOPS { assert rest.contains(i) }
+            // The lamp never disappears into the wall if any color can avoid it.
+            for i in 0u64..STOPS {
+                assert colors[room[5]].to_lab().dist2(colors[lead].to_lab()) >= colors[i].to_lab().dist2(colors[lead].to_lab())
+            }
+        }
+    }
+}
+
+test "the title of the poster takes the color that reads best on its ground" {
+    for colors in palettes() {
+        for lead in 0u64..STOPS {
+            let plan = print_poster(colors, lead)
+            for i in 0u64..STOPS { assert contrast(colors[plan[1]], colors[lead]) >= contrast(colors[i], colors[lead]) }
+            let dark = colors[plan[4]].to_linear().luminance()
+            for part in [2u64, 3] { assert dark <= colors[plan[part]].to_linear().luminance() }
+        }
+    }
+}
