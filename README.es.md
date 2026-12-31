@@ -21,7 +21,7 @@ Hay cinco pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma pa
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
 
-<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. Si no hay una foto a mano, trae cinco de ejemplo, una por cada armonía que reconoce; van dentro de la página y funcionan sin conexión. La foto se procesa en el navegador y no se envía a ningún sitio.
+<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. Abre JPG, HEIC (iPhone), PNG, WebP, GIF, BMP y TIFF, y la vista previa que llevan dentro los RAW. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. Si no hay una foto a mano, trae cinco de ejemplo, una por cada armonía que reconoce; van dentro de la página y funcionan sin conexión. La foto se procesa en el navegador y no se envía a ningún sitio.
 
 <img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, a partir de la armonía que la foto ya sigue, y explica qué hace cada cambio. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo, y como un perfil `.xmp` para Lightroom y Camera Raw.
 
@@ -52,13 +52,21 @@ La rueda RYB es una aproximación por tramos (`PAINT_KNOTS`, en `core/wheel.bloo
 
 ## Cómo lee una foto
 
-1. La reduce a 960 px de lado, promediando en luz lineal, y la endereza según su EXIF.
+1. La reduce a 960 px de lado, promediando en luz lineal, la convierte a sRGB si viene en otro espacio de color y la endereza según su EXIF.
 2. Agrupa los píxeles en Oklab y funde los colores casi iguales.
 3. Reparte el color por la rueda, según superficie y viveza, y busca la armonía más simple que lo explique mejor que el azar. "Sin una armonía clara" y "casi sin color" son respuestas válidas.
 
 Los cinco colores de cada ambiente se eligen en Oklab, según viveza, luminosidad, superficie y lo distintos que sean entre sí (`core/themes.blood`). El código que se muestra es siempre el de un píxel de la copia de 960 px, sin redondear. «Colorido» se ajustó para parecerse al modo del mismo nombre de Adobe Color, que redondea el brillo a diez niveles; por eso los códigos no coinciden exactamente.
 
 El daltonismo se simula con las matrices de Machado, Oliveira y Fernandes (2009) sobre luz lineal, y es una aproximación.
+
+### Espacios de color, HEIC y RAW
+
+Las fotos de un iPhone están en Display P3 y, leídas como sRGB, se verían más apagadas de lo que son. Las JPG y HEIC se convierten con el perfil ICC que llevan, o desde Adobe RGB cuando la cámara solo lo dice en el EXIF (`core/space.blood`). Lo que no cabe en sRGB se recorta a su borde.
+
+Blood no tiene descodificador de HEIC y, entre los navegadores, solo Safari lo abre. Lo hace un pequeño programa de WebAssembly escrito en Rust (`heic/`), de unos 95 KB comprimido, igual en todos. La página nunca lo espera: solo lo pide cuando alguien abre una foto HEIC, y la web guarda una copia en segundo plano para funcionar sin conexión; el archivo único lo lleva al final del todo. blood-web no puede llamar a otro programa de WebAssembly, así que `site/assets/heic.js` lleva la foto al descodificador y devuelve los píxeles a la app.
+
+Los RAW no se revelan. La app abre la vista previa JPG más grande que la cámara dejó dentro y lo dice debajo de la foto, porque los colores son los de la cámara y no los de tu revelado (`core/raw.blood`).
 
 ## Cómo hace el grading
 
@@ -72,9 +80,10 @@ Lightroom y Camera Raw no abren archivos `.cube`, así que para ellos la app esc
 
 ## Límites conocidos
 
-- Abre JPG, PNG, WebP, GIF, BMP y TIFF. No abre HEIC (iPhone) ni RAW.
+- Los RAW solo se abren si llevan una vista previa de al menos 320 px. La búsqueda no depende de la marca, pero solo se ha probado con una vista previa real, de una Canon R6. Con las demás marcas se han usado cabeceras de archivos reales con una vista previa añadida.
+- Las fotos HDR en PQ o HLG, que algunas cámaras Canon y Sony guardan como HEIC, se rechazan con un mensaje. Las HDR de un iPhone se abren en su versión normal. No abre AVIF.
 - No hay CMYK: sin el perfil de la imprenta, los valores engañarían.
-- No aplica perfiles de color ICC: una foto en Display P3 o Adobe RGB se lee como si fuera sRGB.
+- No aplica el perfil de color de las fotos PNG, WebP y TIFF: se leen como si fueran sRGB.
 - Los JPG muy grandes se decodifican ya reducidos para gastar menos memoria, y esa primera reducción no se hace en luz lineal.
 
 ## Cómo puntúa la práctica
@@ -98,7 +107,8 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
 | `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
-| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
+| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
+| `heic/` | Descodificador de HEIC, en Rust. El resultado está en el repositorio (`site/assets/vendor/heic.wasm`), así que Rust solo hace falta para cambiarlo: `heic/build.sh` |
 
 ## Compilar y probar
 
@@ -122,6 +132,7 @@ Los textos de estas licencias van también dentro de la página compilada.
 - Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
 - Fotos de ejemplo de Sagar Ladani, Brandon Zhang, Raúl Castro Acuña y Milan Ivanović, del WordPress Photo Directory, licencia CC0 ([enlaces](site/assets/photos/CREDITS.md)).
 - Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
+- [heic-rs](https://crates.io/crates/heic-rs), licencia MIT, y la biblioteca estándar de Rust, dentro de `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC usa HEVC, un estándar con patentes, y estas licencias no las cubren.
 - `blood-canvas2d.min.js` y `blood-gpu.min.js` son las únicas piezas de blood-web copiadas a mano, porque su paquete `web.runtime` no las incluye. Al actualizar blood-web hay que copiarlas del mismo commit.
 
 ## Licencia

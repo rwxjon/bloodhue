@@ -2,40 +2,42 @@
 //
 // The network always goes first, so a new version is there on the next visit. The copy kept here is
 // only for when there is no connection, the server fails or the answer takes too long. Every page
-// carries the whole app, so the last one that was opened is all it takes.
+// carries the whole app, so the last one that was opened is all it takes, plus the decoder of HEIC photos.
 
 const CACHE = "bloodhue";
 const COPY = "/";
 const PAGES = ["/", "/es/", "/en/"];
+const DECODER = "/heic.wasm";
 const PATIENCE_MS = 4000;
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.add(COPY)));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([COPY, DECODER])));
 });
 
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.mode === "navigate") event.respondWith(openPage(event));
+  if (event.request.mode === "navigate") event.respondWith(open(event, COPY));
+  else if (new URL(event.request.url).pathname === DECODER) event.respondWith(open(event, DECODER));
 });
 
-async function openPage(event) {
+async function open(event, name) {
   const network = fetch(event.request);
   // This comes before the race: a slow answer still becomes the copy for the next visit, and `keep`
   // has to clone it before the page reads it.
-  event.waitUntil(network.then(keep).catch(() => {}));
+  event.waitUntil(network.then((response) => keep(response, name)).catch(() => {}));
   const response = await Promise.race([network.catch(() => null), wait(PATIENCE_MS)]);
   if (response && response.status < 500) return response;
-  const copy = await caches.match(COPY).catch(() => null);
+  const copy = await caches.match(name).catch(() => null);
   return copy ?? network;
 }
 
-async function keep(response) {
-  if (!response.ok || !PAGES.includes(new URL(response.url).pathname)) return;
+async function keep(response, name) {
+  if (!response.ok || ![...PAGES, DECODER].includes(new URL(response.url).pathname)) return;
   const copy = response.clone();
   const cache = await caches.open(CACHE);
-  await cache.put(COPY, copy);
+  await cache.put(name, copy);
 }
 
 function wait(ms) {

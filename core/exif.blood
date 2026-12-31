@@ -1,0 +1,102 @@
+/// Reads the metadata of a photo: the pieces of a JPEG, and the TIFF block where cameras write down what
+/// they know, which is also how most RAW files start.
+namespace bloodhue
+
+/// What the app needs to know from the camera.
+@derive(Copy, Eq, Show)
+pub struct Exif {
+    /// From 1, "as it is", to 8. See `upright`.
+    pub orientation: Option<u8> = .None
+    /// The camera was set to Adobe RGB. Many only say so here, without adding a color profile.
+    pub adobe_rgb: bool = false
+}
+
+priv const TAG_ORIENTATION: u64 = 0x0112
+priv const TAG_EXIF: u64 = 0x8769
+priv const TAG_COLOR_SPACE: u64 = 0xa001
+priv const TAG_INTEROP: u64 = 0xa005
+priv const TAG_INTEROP_INDEX: u64 = 0x0001
+
+/// Whether `d` has exactly `what` at `at`.
+priv fn has(d: [u8], at: u64, what: [u8]) -> bool {
+    at + what.len() <= d.len() && std.bytes.eq(d[at..(at + what.len())], what)
+}
+
+priv fn is_tiff_like(t: [u8]) -> bool { t.len() >= 8 && (has(t, 0, b"II") || has(t, 0, b"MM")) }
+
+/// Where the entry of a tag is in the directory that starts at `dir`.
+priv fn tiff_entry(t: [u8], dir: u64, tag: u64) -> Option<u64> {
+    if dir + 2 > t.len() { return .None }
+    let le = t[0] == 'I'
+    for i in 0u64..tiff16(t, dir, le) {
+        let at = dir + 2 + i * 12
+        if at + 12 > t.len() { return .None }
+        if tiff16(t, at, le) == tag { return .Some(at) }
+    }
+    .None
+}
+
+/// The number that a tag holds. If the tag has something longer, it is the place where that starts.
+priv fn tiff_value(t: [u8], dir: u64, tag: u64) -> Option<u64> {
+    let .Some(at) = tiff_entry(t, dir, tag) else { return .None }
+    let le = t[0] == 'I'
+    let short = tiff16(t, at + 2, le) == 3
+    .Some(if short { tiff16(t, at + 8, le) } else { tiff32(t, at + 8, le) })
+}
+
+/// Reads a TIFF block. What is missing or badly written is left out.
+pub fn read_exif(t: [u8]) -> Exif {
+    if !is_tiff_like(t) { return Exif {} }
+    let main = tiff32(t, 4, t[0] == 'I')
+    let orientation: Option<u8> = match tiff_value(t, main, TAG_ORIENTATION) {
+        .Some(v) if v >= 1 && v <= 8 => .Some(v.to_u8()),
+        _ => .None,
+    }
+    // CR3 files keep this directory in a block of its own, where it is the main one.
+    let camera = tiff_value(t, main, TAG_EXIF) ?? main
+    Exif { orientation, adobe_rgb: says_adobe(t, camera) }
+}
+
+/// The standard has no code for Adobe RGB. Some cameras write a 2, and most write "none of these" and give
+/// the name of the rule they follow, R03.
+priv fn says_adobe(t: [u8], camera: u64) -> bool {
+    if tiff_value(t, camera, TAG_COLOR_SPACE) == .Some(2u64) { return true }
+    let .Some(interop) = tiff_value(t, camera, TAG_INTEROP) else { return false }
+    let .Some(at) = tiff_entry(t, interop, TAG_INTEROP_INDEX) else { return false }
+    has(t, at + 8, b"R03")
+}
+
+/// The pieces of a JPEG with this marker whose content starts with `name`, without the name: where each one
+/// starts and ends.
+priv fn jpeg_parts(d: [u8], marker: u8, name: [u8]) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    if !has(d, 0, [0xffu8, 0xd8u8]) { return out }
+    let at: u64 = 2
+    while at + 4 <= d.len() && d[at] == 0xff {
+        // The picture itself starts here, and there is no more metadata.
+        if d[at + 1] == 0xda { break }
+        let len = be16(d, at + 2)
+        let end = at + 2 + len
+        if len < 2 || end > d.len() { break }
+        let from = at + 4 + name.len()
+        if d[at + 1] == marker && from <= end && has(d, at + 4, name) { out.push((from, end)) }
+        at = end
+    }
+    out
+}
+
+pub fn jpeg_exif(d: [u8]) -> Exif {
+    let parts = jpeg_parts(d, 0xe1, b"Exif\0\0")
+    if parts.is_empty() { Exif {} } else { read_exif(d[parts[0].0..parts[0].1]) }
+}
+
+/// The color profile of a JPEG, or nothing. A long one comes in several pieces, already in order, and each
+/// one starts with its number and how many there are.
+pub fn jpeg_icc(d: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for part in jpeg_parts(d, 0xe2, b"ICC_PROFILE\0") {
+        let (from, end) = part
+        if from + 2 <= end { out.append_copy(d[(from + 2)..end].to_vec()) }
+    }
+    out
+}

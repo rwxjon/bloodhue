@@ -1,0 +1,74 @@
+namespace bloodhue
+
+/// The start of a file of the family of HEIC, with its kind and the kinds it is compatible with.
+priv fn ftyp(kind: str, others: [str]) -> Vec<u8> {
+    let out = num(16 + 4 * others.len(), 4, false)
+    out.append_copy(b"ftyp".to_vec())
+    out.append_copy(std.bytes.of_str(kind))
+    out.append_copy(num(0, 4, false))
+    for other in others { out.append_copy(std.bytes.of_str(other)) }
+    // And what follows in a real file.
+    out.append_copy(b"\0\0\0\x20meta".to_vec())
+    out
+}
+
+test "HEIC photos are told apart by their content" {
+    // The iPhone, Canon and Sony cameras, and other phones.
+    assert is_heic(ftyp("heic", ["mif1", "MiHB", "heic"]))
+    assert is_heic(ftyp("heix", ["mif1", "heix"]))
+    assert is_heic(ftyp("mif1", ["mif1", "heic"]))
+    assert is_heic(ftyp("msf1", ["heic", "hevc"]))
+    // AVIF, a video, a RAW photo of Canon and a JPEG.
+    assert !is_heic(ftyp("avif", ["mif1", "miaf"]))
+    assert !is_heic(ftyp("mif1", ["avif", "mif1"]))
+    assert !is_heic(ftyp("isom", ["mp42"]))
+    assert !is_heic(ftyp("crx ", ["crx ", "isom"]))
+    assert !is_heic([0xff, 0xd8, 0xff, 0xe0]) && !is_heic([]) && !is_heic(b"ftypheic")
+    // Nothing is read beyond the box of kinds, nor beyond the end of the file.
+    let two = ftyp("isom", ["mp42"])
+    two.append_copy(ftyp("heic", []))
+    assert !is_heic(two)
+    let cut = ftyp("isom", ["heic"])
+    assert !is_heic(cut[0..18])
+}
+
+priv fn answer(numbers: [u64], icc: [u8], rgba: [u8]) -> Vec<u8> {
+    let out = b"BHPX".to_vec()
+    for n in numbers { out.append_copy(num(n, 4, true)) }
+    out.append_copy(num(icc.len(), 4, true))
+    out.append_copy(icc.to_vec())
+    out.append_copy(rgba.to_vec())
+    out
+}
+
+test "the decoded photo opens as it comes, or converted if it is in another space" {
+    let px: [u8; 8] = [200, 90, 40, 255, 90, 120, 160, 255]
+    let plain = open_photo(answer([0, 2, 1, 1, 13], [], px))?
+    assert plain.w == 2 && plain.h == 1 && plain.rgba == px.to_vec() && !plain.raw
+    let p3 = Space.new(.DisplayP3, .Srgb)
+    let by_code = open_photo(answer([0, 2, 1, 12, 13], [], px))?
+    let by_profile = open_photo(answer([0, 1, 2, 1, 13], profile(P3_PRIMARIES, srgb_formula()), px))?
+    assert by_profile.w == 1 && by_profile.h == 2
+    for i in 0u64..2u64 {
+        let want = p3.convert(Rgb8 { r: px[i * 4], g: px[i * 4 + 1], b: px[i * 4 + 2] })
+        for rgba in [by_code.rgba.clone(), by_profile.rgba.clone()] {
+            assert_near(Rgb8 { r: rgba[i * 4], g: rgba[i * 4 + 1], b: rgba[i * 4 + 2] }, want)
+        }
+    }
+}
+
+test "each thing that can go wrong with a HEIC photo has its own error" {
+    let px: [u8; 4] = [1, 2, 3, 255]
+    let cases: [(u64, PhotoError); 5] = [(1, .Damaged), (2, .Unsupported), (3, .TooLarge), (4, .NoDecoder), (99, .Damaged)]
+    for (status, want) in cases {
+        let .Err(got) = try open_photo(answer([status, 0, 0, 0, 0], [], [])) else { assert false; return }
+        assert got == want
+    }
+    // PQ and HLG.
+    for transfer in [16u64, 18u64] { assert (try open_photo(answer([0, 1, 1, 9, transfer], [], px))) is .Err(.Hdr) }
+    // The size does not match, or the answer is cut.
+    assert (try open_photo(answer([0, 2, 2, 1, 13], [], px))) is .Err(.Damaged)
+    assert (try open_photo(answer([0, 0, 0, 1, 13], [], []))) is .Err(.Damaged)
+    let whole = answer([0, 1, 1, 1, 13], [], px)
+    for n in 4u64..whole.len() { assert (try open_photo(whole[0..n])) is .Err(.Damaged) }
+}

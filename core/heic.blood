@@ -1,0 +1,63 @@
+/// HEIC photos. Blood can't decode them yet, so the page does it with the small program in `heic/`, and the
+/// app opens its answer as if it were the chosen file.
+///
+/// The answer starts with `BHPX` and six numbers of 4 bytes, lowest first: how it went (`Status` in
+/// `heic/src/lib.rs`), width, height, primaries, transfer curve and length of the color profile. Then come
+/// the profile and the pixels, in RGBA.
+namespace bloodhue
+
+priv const ANSWER_HEAD: u64 = 28
+
+/// Whether a file is a HEIC photo. Phones also give them names such as .jpg, so only the content counts.
+pub fn is_heic(d: [u8]) -> bool {
+    if d.len() < 16 || !has(d, 4, b"ftyp") { return false }
+    let end = std.num.min(be32(d, 0), d.len())
+    let found = false
+    let at: u64 = 8
+    // The kind of file, and then the other kinds it is compatible with. Between them there is a number.
+    while at + 4 <= end {
+        // AVIF photos use the same container, with another codec.
+        if has(d, at, b"avif") || has(d, at, b"avis") { return false }
+        for brand in [b"heic", b"heix", b"heim", b"heis", b"mif1"] { if has(d, at, brand) { found = true } }
+        at += if at == 8 { 8 } else { 4 }
+    }
+    found
+}
+
+pub fn is_answer(d: [u8]) -> bool { has(d, 0, b"BHPX") }
+
+pub fn open_answer(d: [u8]) -> Photo fails { PhotoError } {
+    if d.len() < ANSWER_HEAD { fail .Damaged }
+    let n = [0u64; 6]
+    for i in 0u64..6u64 { n[i] = tiff32(d, 4 + i * 4, true) }
+    let (w, h, icc) = (n[1], n[2], n[5])
+    match n[0] {
+        0 => {},
+        2 => fail .Unsupported,
+        3 => fail .TooLarge,
+        // This one comes from site/assets/heic.js.
+        4 => fail .NoDecoder,
+        _ => fail .Damaged,
+    }
+    if w == 0 || h == 0 || d.len() != ANSWER_HEAD + icc + w * h * 4 { fail .Damaged }
+    let start = ANSWER_HEAD + icc
+    let photo = Photo { w: w.to_u32(), h: h.to_u32(), rgba: d[start..].to_vec() }
+    let space: Option<Space> = match read_icc(d[ANSWER_HEAD..start]) {
+        .Some(s) => .Some(s),
+        .None => coded_space(n[3], n[4])?,
+    }
+    if space is .Some(s) { s.apply(mut photo.rgba) }
+    photo
+}
+
+/// The space that a video-like file names with the codes of ITU-T H.273. Nothing if it is sRGB, or if the
+/// file does not say.
+priv fn coded_space(primaries: u64, transfer: u64) -> Option<Space> fails { PhotoError } {
+    // PQ and HLG describe light brighter than white. Read as a normal photo, they look washed out.
+    if transfer == 16 || transfer == 18 { fail .Hdr }
+    match primaries {
+        9 => .Some(Space.new(.Rec2020, .Srgb)),
+        12 => .Some(Space.new(.DisplayP3, .Srgb)),
+        _ => .None,
+    }
+}

@@ -1,0 +1,167 @@
+namespace bloodhue
+
+/// The number format of ICC profiles: 32 bits with sign, 16 of them for decimals.
+priv fn icc_number(v: f64) -> Vec<u8> {
+    let steps = std.f64.round(v * 65536.0)
+    num((if steps < 0.0 { steps + 4294967296.0 } else { steps }).to_u64(), 4, false)
+}
+
+/// A profile with these primaries, a row for each, and the same curve for the three channels.
+priv fn profile(primaries: [[f64; 3]], curve: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(128, 0u8)
+    let marks: [(u64, str); 3] = [(12u64, "mntr"), (16u64, "RGB XYZ "), (36u64, "acsp")]
+    for (at, text) in marks { for i in 0u64..text.len() { out[at + i] = std.bytes.of_str(text)[i] } }
+    out.append_copy(num(6, 4, false))
+    let content = 132u64 + 6 * 12
+    let names = ["rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC"]
+    for i in 0u64..6u64 {
+        let place = content + std.num.min(i, 3) * 20
+        out.append_copy(std.bytes.of_str(names[i]))
+        out.append_copy(num(place, 4, false))
+        out.append_copy(num(if i < 3 { 20 } else { curve.len() }, 4, false))
+    }
+    for p in primaries {
+        out.append_copy(b"XYZ \0\0\0\0".to_vec())
+        for v in p { out.append_copy(icc_number(v)) }
+    }
+    out.append_copy(curve.to_vec())
+    out
+}
+
+/// A curve given by a formula.
+priv fn formula(kind: u64, numbers: [f64]) -> Vec<u8> {
+    let out = b"para\0\0\0\0".to_vec()
+    out.append_copy(num(kind, 2, false))
+    out.append_copy(num(0, 2, false))
+    for v in numbers { out.append_copy(icc_number(v)) }
+    out
+}
+
+/// A curve given by its points.
+priv fn curve_points(values: [u64]) -> Vec<u8> {
+    let out = b"curv\0\0\0\0".to_vec()
+    out.append_copy(num(values.len(), 4, false))
+    for v in values { out.append_copy(num(v, 2, false)) }
+    out
+}
+
+/// The curve of sRGB, which Display P3 shares.
+priv fn srgb_formula() -> Vec<u8> { formula(3, [2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045]) }
+
+// The numbers in the profiles that come with the iPhone and with most sRGB photos.
+priv const P3_PRIMARIES: [[f64; 3]; 3] = [[0.51512, 0.2412, -0.00105], [0.29198, 0.69225, 0.04189], [0.1571, 0.06657, 0.78407]]
+priv const SRGB_PRIMARIES: [[f64; 3]; 3] = [[0.43607, 0.22249, 0.01392], [0.38515, 0.71687, 0.09708], [0.14307, 0.06061, 0.7141]]
+
+priv fn assert_near(got: Rgb8, want: Rgb8) {
+    assert as_near(got.r, want.r) && as_near(got.g, want.g) && as_near(got.b, want.b)
+}
+
+test "Display P3 and Adobe RGB give the reference colors in sRGB" {
+    // Worked out apart from the app, from the primaries of each standard.
+    let p3: [(Rgb8, Rgb8); 5] = [
+        (Rgb8 { r: 234, g: 51, b: 35 }, Rgb8 { r: 255, g: 0, b: 0 }),
+        (Rgb8 { r: 117, g: 251, b: 76 }, Rgb8 { r: 3, g: 255, b: 0 }),
+        (Rgb8 { r: 200, g: 90, b: 40 }, Rgb8 { r: 216, g: 81, b: 13 }),
+        (Rgb8 { r: 90, g: 120, b: 160 }, Rgb8 { r: 81, g: 121, b: 164 }),
+        (Rgb8 { r: 180, g: 60, b: 60 }, Rgb8 { r: 196, g: 47, b: 54 }),
+    ]
+    let .Some(icc) = read_icc(profile(P3_PRIMARIES, srgb_formula())) else { assert false; return }
+    let coded = Space.new(.DisplayP3, .Srgb)
+    for (from, to) in p3 { assert_near(icc.convert(from), to); assert_near(coded.convert(from), to) }
+    let adobe: [(Rgb8, Rgb8); 3] = [
+        (Rgb8 { r: 200, g: 90, b: 40 }, Rgb8 { r: 228, g: 90, b: 31 }),
+        (Rgb8 { r: 90, g: 120, b: 160 }, Rgb8 { r: 72, g: 121, b: 163 }),
+        (Rgb8 { r: 180, g: 60, b: 60 }, Rgb8 { r: 208, g: 57, b: 57 }),
+    ]
+    for (from, to) in adobe { assert_near(Space.adobe_rgb().convert(from), to) }
+    assert_near(Space.new(.Rec2020, .Srgb).convert(Rgb8 { r: 90, g: 120, b: 160 }), Rgb8 { r: 52, g: 123, b: 164 })
+}
+
+test "black, white and greys have no hue in any space" {
+    for space in [Space.new(.DisplayP3, .Srgb), Space.new(.Rec2020, .Srgb), Space.adobe_rgb()] {
+        for v in 0u32..256u32 {
+            let grey = v.to_u8()
+            let c = space.convert(Rgb8 { r: grey, g: grey, b: grey })
+            assert as_near(c.r, c.g) && as_near(c.g, c.b) && as_near(c.r, c.b)
+            if v == 0 || v == 255 { assert c.r == grey && c.g == grey && c.b == grey }
+        }
+    }
+}
+
+test "colors outside sRGB stay at its edge and do not wrap around" {
+    let p3 = Space.new(.DisplayP3, .Srgb)
+    assert p3.convert(Rgb8 { r: 255, g: 0, b: 0 }) == Rgb8 { r: 255, g: 0, b: 0 }
+    assert p3.convert(Rgb8 { r: 0, g: 255, b: 0 }) == Rgb8 { r: 0, g: 255, b: 0 }
+    // More light in never means less light out.
+    let last: u8 = 0
+    for v in 0u32..256u32 {
+        let red = p3.convert(Rgb8 { r: v.to_u8(), g: 0, b: 0 }).r
+        assert red >= last
+        last = red
+    }
+}
+
+test "a photo that already is in sRGB is not touched" {
+    // Many sRGB profiles carry their curve as points, a little rounded.
+    let steps: Vec<u64> = []
+    for i in 0u64..1024u64 { steps.push(std.f64.round(color.Transfer.Srgb.decode(i.to_f64() / 1023.0) * 65535.0).to_u64()) }
+    let pixels: Vec<u8> = []
+    for i in 0u64..4096u64 { pixels.push((i * 7 % 256).to_u8()) }
+    for curve in [srgb_formula(), curve_points(steps)] {
+        let .Some(space) = read_icc(profile(SRGB_PRIMARIES, curve)) else { assert false; return }
+        assert space.is_srgb()
+        let out = pixels.clone()
+        space.apply(mut out)
+        assert out == pixels
+    }
+    let .Some(p3) = read_icc(profile(P3_PRIMARIES, curve_points(steps))) else { assert false; return }
+    assert !p3.is_srgb()
+    let out = pixels.clone()
+    p3.apply(mut out)
+    assert out != pixels
+    // Transparency is not a color.
+    for i in 0u64..1024u64 { assert out[i * 4 + 3] == pixels[i * 4 + 3] }
+}
+
+test "each kind of curve gives the light it describes" {
+    let cases: [(Vec<u8>, f64, f64); 9] = [
+        (curve_points([]), 0.25, 0.25),
+        // One point is a power, with 8 bits of decimals: 2.
+        (curve_points([512]), 0.5, 0.25),
+        (curve_points([0, 32768, 65535]), 0.75, 0.75),
+        (formula(0, [2.0]), 0.5, 0.25),
+        (formula(1, [2.0, 2.0, -1.0]), 0.25, 0.0),
+        (formula(1, [2.0, 2.0, -1.0]), 0.75, 0.25),
+        (formula(2, [2.0, 2.0, -1.0, 0.125]), 0.25, 0.125),
+        (srgb_formula(), 0.5, 0.21404),
+        (formula(4, [2.0, 1.0, 0.0, 0.5, 0.5, 0.0, 0.125]), 0.25, 0.25),
+    ]
+    for (curve, x, light) in cases {
+        let .Some(k) = icc_curve(curve, 0) else { assert false; return }
+        assert std.f64.abs(light_at(k, x) - light) < 0.0001
+    }
+}
+
+test "a broken profile, or one of a printer, is ignored" {
+    let whole = profile(P3_PRIMARIES, srgb_formula())
+    for n in 0u64..whole.len() { assert read_icc(whole[0..n]) is .None }
+    let printer = whole.clone()
+    for i in 0u64..8u64 { printer[16 + i] = b"CMYKLab "[i] }
+    assert read_icc(printer) is .None
+    assert read_icc(profile(P3_PRIMARIES, formula(9, [1.0]))) is .None
+}
+
+test "a JPEG in Display P3 is converted, and one in sRGB is not" {
+    let px: Vec<u8> = []
+    for _i in 0u64..(64u64 * 64u64) { px.push(200); px.push(90); px.push(40); px.push(255) }
+    let plain = image.jpeg_encode(image.Image { w: 64, h: 64, pixels: move px }, 95)?
+    let .Some(before) = open_photo(plain)?.at(0.5, 0.5) else { assert false; return }
+    let part = icc_part(1, profile(P3_PRIMARIES, srgb_formula()))
+    let tagged: Vec<u8> = [0xff, 0xd8, 0xff, 0xe2]
+    tagged.append_copy(num(part.len() + 2, 2, false))
+    tagged.append_copy(part)
+    tagged.append_copy(plain[2..].to_vec())
+    let .Some(after) = open_photo(tagged)?.at(0.5, 0.5) else { assert false; return }
+    assert_near(after, Space.new(.DisplayP3, .Srgb).convert(before))
+    assert after.r > before.r + 10
+}
