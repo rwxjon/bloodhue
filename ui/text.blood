@@ -143,6 +143,8 @@ pub struct Texts {
     pub canvas_label: str
     /// `{name}` is the subject of the sample photo.
     pub example_canvas: str
+    /// Goes before the name of the author.
+    pub photo_by: str
     pub examples_label: str
     pub examples_note: str
     pub examples_license: str
@@ -372,6 +374,7 @@ priv fn es() -> Texts {
         privacy: "También puedes soltarla aquí. JPG, PNG o WebP. Se analiza en tu navegador y no sale de tu dispositivo.",
         reading: "Leyendo la foto…",
         canvas_label: "Tu foto, con un punto en el sitio del que sale cada color",
+        photo_by: "Foto:",
         example_canvas: "{name}, con un punto en el sitio del que sale cada color",
         examples_label: "Fotos de ejemplo",
         examples_note: "¿No tienes una a mano? Prueba con estas: cada una sigue una armonía distinta en la rueda de luz (RGB).",
@@ -618,6 +621,7 @@ priv fn en() -> Texts {
         privacy: "You can also drop it here. JPG, PNG or WebP. It is analyzed in your browser and never leaves your device.",
         reading: "Reading the photo…",
         canvas_label: "Your photo, with a dot where each color comes from",
+        photo_by: "Photo:",
         example_canvas: "{name}, with a dot where each color comes from",
         examples_label: "Sample photos",
         examples_note: "No photo at hand? Try these: each one follows a different harmony on the light (RGB) wheel.",

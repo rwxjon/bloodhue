@@ -1,6 +1,6 @@
 # Sample photos
 
-Five photos from the [WordPress Photo Directory](https://wordpress.org/photos/), published by their authors under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). License and author were checked on the page of each photo on 2026-12-31. CC0 does not require attribution; it is given here as a courtesy.
+Five photos from the [WordPress Photo Directory](https://wordpress.org/photos/), published by their authors under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). License and author were checked on the page of each photo on 2026-12-31. CC0 does not require attribution, but Bloodhue always names the author: in the gallery, next to the open photo, in the images made from it and in the About panel.
 
 | File | Subject | Author | Source |
 |---|---|---|---|

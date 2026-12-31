@@ -480,7 +480,8 @@ priv fn draw_examples(s: State, t: Texts, mut v: web.View<Msg>) {
                 let harmony = lesson(s.lang, e.harmony).name
                 let subject = subject_name(s.lang, e.subject)
                 // The note that names the wheel is gone by then, and on the paint wheel the harmony may differ.
-                let label = if ready && s.palette.model is .Paint { subject } else { "$harmony. $subject" }
+                let credited = "$subject. ${t.photo_by} ${e.author}"
+                let label = if ready && s.palette.model is .Paint { credited } else { "$harmony. $credited" }
                 let open = s.example == .Some(i)
                 v.el("button", key: e.file, class: "example", label: label) { v =>
                     v.attr("type", "button")
@@ -492,10 +493,20 @@ priv fn draw_examples(s: State, t: Texts, mut v: web.View<Msg>) {
                             draw_glyph(e.harmony, mut v)
                             v.text(harmony)
                         }
+                        v.span(class: "example__author") { v => v.text(e.author) }
                     }
                 }
             }
         }
+    }
+}
+
+/// The author of the open sample photo, right under it.
+priv fn draw_credit(e: Example, t: Texts, mut v: web.View<Msg>) {
+    v.p(key: "credit", class: "credit quiet") { v =>
+        v.text("${t.photo_by} ")
+        draw_link(e.author, e.source, mut v)
+        v.text(", CC0")
     }
 }
 
@@ -583,12 +594,14 @@ pub fn photo_size(p: bloodhue.Photo) -> str {
 priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
     v.main(key: "photo", class: if ready { "photo photo--ready" } else { "photo" }) { v =>
+        if s.example is .Some(_) { v.class("photo--credited") }
         if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
         draw_picker(s, t, mut v)
         draw_examples(s, t, mut v)
         match s.shot {
             .Ready(shot) => {
                 draw_stage(s, t, mut v)
+                if s.example is .Some(i) { draw_credit(examples()[i], t, mut v) }
                 v.div(key: "read", class: "photo__read") { v =>
                     v.div { v =>
                         let moods: Vec<(bloodhue.Mood, str, str)> = []

@@ -23,7 +23,8 @@ test "without a photo, the samples are offered with their harmony in both langua
         assert html.contains(texts(lang).examples_note)
         for e in examples() {
             let harmony = lesson(lang, e.harmony).name
-            assert html.contains("aria-label=\"$harmony. ${subject_name(lang, e.subject)}\"")
+            assert html.contains("aria-label=\"$harmony. ${subject_name(lang, e.subject)}. ${texts(lang).photo_by} ${e.author}\"")
+            assert html.contains(">${e.author}</span>")
             assert html.contains("example__photo--${e.file}")
         }
         assert !html.contains("aria-current=\"true\"")
@@ -47,10 +48,11 @@ test "opening a sample shows its palette and harmony, marks it and keeps the oth
     assert html.contains(texts(.Es).example_canvas.replace("{name}", subject_name(.Es, .Kingfisher)))
     assert html.contains("examples--small") && html.contains("aria-current=\"true\"")
     for e in examples() { assert html.contains("example__photo--${e.file}") }
-    assert html.contains("data-tip=\"${lesson(.Es, .Triad).name}. ${subject_name(.Es, .WaterLilies)}\"")
+    let tip = "${subject_name(.Es, .WaterLilies)}. Foto: Raúl Castro Acuña"
+    assert html.contains("data-tip=\"${lesson(.Es, .Triad).name}. $tip\"")
     // The harmonies are those of the light wheel.
     t.send(.SetModel(.Paint))
-    assert t.render_html().contains("data-tip=\"${subject_name(.Es, .WaterLilies)}\"")
+    assert t.render_html().contains("data-tip=\"$tip\"")
     t.send(.OpenExample(9))
     assert t.state().example == .Some(2)
 }
@@ -88,4 +90,30 @@ test "the author of each sample photo is credited with a link" {
     let t = with_examples()?
     let html = t.render_html()
     for e in examples() { assert html.contains("href=\"${e.source}\"") && html.contains(", ${e.author}</li>") }
+}
+
+test "an open sample names its author next to the photo and in the image to share" {
+    let t = with_examples()?
+    let all = examples()
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        for i in 0u64..all.len() {
+            t.send(.OpenExample(i))
+            assert t.render_html().contains("class=\"credit quiet\"") && t.render_html().contains(">${all[i].author}</a>, CC0</p>")
+            t.send(.OpenShare)
+            assert card_note(t.state()) == "${texts(lang).photo_by} ${all[i].author}"
+            // The image with only the palette does not show the photo.
+            t.send(.SetShare(.Palette))
+            assert card_note(t.state()).is_empty()
+        }
+    }
+}
+
+test "nobody is credited for a photo of one's own" {
+    let t = with_examples()?
+    t.send(.OpenExample(1))
+    t.send(.PhotoChosen)
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    t.send(.OpenShare)
+    assert !t.render_html().contains("class=\"credit") && card_note(t.state()).is_empty()
 }

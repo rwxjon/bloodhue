@@ -253,6 +253,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .photo { display: grid; grid-template-rows: 1fr; width: 100%; padding: .75rem var(--side) 2.25rem; }
 .photo--ready {
   --tall: calc(100dvh - var(--head) - var(--band) - 3rem);
+  --credit: 0rem;
+  --wide: min(100%, (var(--tall) - var(--credit)) * var(--ratio), max(20rem, var(--own, 100%)));
   grid-template: auto 1fr / minmax(0, 1fr) minmax(18rem, 24rem);
   column-gap: clamp(2rem, 4vw, 5rem);
 }
@@ -278,9 +280,10 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .examples__row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.25rem; }
 .example { display: grid; gap: .5rem; text-align: left; color: var(--soft); }
 .example:hover { color: var(--ink); }
-.example__photo { display: block; height: clamp(5.5rem, 26dvh - 5.5rem, 12rem); background: var(--plane) center / cover; }
+.example__photo { display: block; height: clamp(4.25rem, 26dvh - 7rem, 12rem); background: var(--plane) center / cover; }
 .example__name { display: flex; align-items: center; gap: .4rem; margin-left: -.3rem; }
 .example__name .glyph { flex: none; width: 1.875rem; color: inherit; }
+.example__author { margin-top: -.5rem; font-size: .9375rem; }
 /* With a photo open they go next to «Elegir otra foto», without taking any more height. */
 .examples--small { grid-area: 2 / 2; place-self: end; margin: 0; }
 .examples--small .examples__row { grid-template-columns: repeat(5, 1.9rem); gap: .4rem; }
@@ -288,10 +291,18 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .example[aria-current] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
 .stage {
   position: relative; grid-area: 1 / 1 / span 2;
-  place-self: center; width: min(100%, var(--tall) * var(--ratio), max(20rem, var(--own, 100%)));
+  place-self: center; width: var(--wide); margin-bottom: var(--credit);
   touch-action: none; cursor: crosshair;
 }
 .shot__canvas { display: block; width: 100%; }
+/* It shares the cell of the photo and leaves out the height of the photo, so it ends up right under it. */
+.photo--credited { --credit: 2rem; }
+.credit {
+  grid-area: 1 / 1 / span 2; place-self: center; width: var(--wide); height: var(--credit);
+  margin-top: calc(var(--wide) / (var(--ratio))); padding-top: .4rem; font-size: .9375rem;
+}
+.credit a { color: inherit; text-underline-offset: .2em; }
+.credit a:hover { color: var(--ink); }
 .spot {
   position: absolute; width: 1.75rem; height: 1.75rem; margin: -.875rem;
   border: 2px solid #fff; border-radius: 50%;
@@ -397,7 +408,9 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .wheel { width: min(100%, 30rem); }
   .photo--ready { --tall: 65dvh; grid-template: auto auto auto / minmax(0, 1fr); row-gap: 1.75rem; align-content: start; }
   .photo--ready::before { content: none; }
-  .stage { grid-area: auto; }
+  .stage, .credit { grid-area: auto; }
+  .stage { margin-bottom: 0; }
+  .credit { height: auto; margin-top: -1.5rem; padding: 0; }
   .photo__read, .pick--small, .examples--small { grid-area: auto; }
   .pick--small { order: 1; margin: 0; }
   .examples--small { place-self: stretch; }
