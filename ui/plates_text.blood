@@ -1,0 +1,443 @@
+/// Every phrase of the pictures in the Learn screen, in both languages.
+///
+/// A harmony is presented as something that an image does, never as a rule that makes it good. What is said about
+/// other times and places comes from the museum that keeps each piece, and names its place and its date.
+namespace bloodhue.ui
+
+/// What a page says before its pictures.
+@derive(Eq, Show)
+pub struct PageText {
+    pub name: str
+    pub line: str
+    /// What to watch out for in a harmony, or how to use a lesson.
+    pub note: str
+}
+
+/// An object in a picture: who made it and when.
+@derive(Eq, Show)
+pub struct Work {
+    pub title: str
+    pub author: str
+    pub made: str
+}
+
+@derive(Eq, Show)
+pub struct PlateText {
+    /// Its name among the three pictures of the page.
+    pub tab: str
+    /// What color does there, and how.
+    pub why: str
+    pub text: str
+    /// One for each `Plate.kept`.
+    pub works: Vec<Work>
+    /// The names at the left and at the right of the divider.
+    pub sides: Vec<str> = []
+    /// The two places that are compared, the two objects or the three colors.
+    pub spots: Vec<str> = []
+}
+
+/// Each phrase comes in Spanish and in English.
+priv fn say(l: Lang, x: (str, str)) -> str { let (es, en) = x; match l { .Es => es.clone(), .En => en.clone() } }
+
+priv fn work(l: Lang, title: (str, str), author: str, made: (str, str)) -> Work {
+    Work { title: say(l, title), author: author.clone(), made: say(l, made) }
+}
+
+priv fn plate(l: Lang, tab: (str, str), why: (str, str), text: (str, str), move works: Vec<Work>) -> PlateText {
+    PlateText { tab: say(l, tab), why: say(l, why), text: say(l, text), works: move works }
+}
+
+/// Adds the names that a lesson needs: both sides of the divider and both places.
+priv fn PlateText.naming(move x: PlateText, l: Lang, left: (str, str), right: (str, str), first: (str, str), second: (str, str)) -> PlateText {
+    PlateText { sides: [say(l, left), say(l, right)], spots: [say(l, first), say(l, second)], ..x }
+}
+
+priv fn PlateText.and(move x: PlateText, l: Lang, third: (str, str)) -> PlateText { x.spots.push(say(l, third)); x }
+
+priv fn page(l: Lang, name: (str, str), line: (str, str), note: (str, str)) -> PageText {
+    PageText { name: say(l, name), line: say(l, line), note: say(l, note) }
+}
+
+pub fn Chapter.name(c: Chapter, l: Lang) -> str {
+    match c { .Harmonies => say(l, ("Armonías", "Harmonies")), .Basics => say(l, ("Fundamentos", "Basics")) }
+}
+
+/// The collection that keeps a picture.
+pub fn Keeper.name(k: Keeper, l: Lang) -> str {
+    match k {
+        .Congress(_) => say(l, ("Biblioteca del Congreso de EE. UU.", "Library of Congress")),
+        .Chicago(_) => "Art Institute of Chicago",
+        .Met(_) => say(l, ("Museo Metropolitano, Nueva York", "The Metropolitan Museum of Art")),
+        .Cleveland(_) => "Cleveland Museum of Art",
+    }
+}
+
+pub fn Page.text(p: Page, l: Lang) -> PageText {
+    match p { .Harmony(h) => harmony_page(l, h), .Topic(x) => topic_page(l, x) }
+}
+
+/// Its name on the shelf, where a long one does not fit.
+pub fn Page.short(p: Page, l: Lang) -> str {
+    match p { .Harmony(.Split) => say(l, ("Dividida", "Split")), _ => p.text(l).name }
+}
+
+priv fn harmony_page(l: Lang, h: bloodhue.Harmony) -> PageText {
+    let x: ((str, str), (str, str)) = match h {
+        .Mono => (
+            ("Un solo matiz, más claro o más oscuro, más vivo o más apagado.", "A single hue, lighter or darker, more vivid or more muted."),
+            ("Con un solo matiz, lo que separa unas cosas de otras es la luz. Conviene que haya claros y oscuros.", "With a single hue, light is what tells things apart. It helps to have both lights and darks."),
+        ),
+        .Shades => (
+            ("Un mismo color que solo cambia de claro a oscuro.", "One color that only goes from light to dark."),
+            ("Al oscurecerse, algunos colores cambian de nombre: un amarillo oscuro ya se ve marrón u oliva.", "Some colors change their name as they get darker: a dark yellow already looks brown or olive."),
+        ),
+        .Analogous => (
+            ("Matices vecinos en la rueda. Como se parecen, dan unidad a la imagen.", "Neighbors on the wheel. Because they are alike, they hold the image together."),
+            ("Si todos pesan igual, cuesta saber dónde mirar. Suele ayudar que uno mande.", "If they all weigh the same, it is hard to know where to look. It often helps to let one lead."),
+        ),
+        .Complementary => (
+            ("Dos matices opuestos en la rueda: el mayor contraste de matiz que hay.", "Two hues across the wheel: the strongest contrast of hue there is."),
+            ("Cuando los dos son igual de vivos, compiten. Suele bastar con apagar u oscurecer uno para que mande el otro.", "When both are equally vivid, they compete. Muting or darkening one is often enough for the other to lead."),
+        ),
+        .Split => (
+            ("Un color y los dos vecinos de su opuesto. Contrasta con menos choque que una pareja.", "A color and the two neighbors of its opposite. It contrasts with less of a clash than a pair."),
+            ("Son tres matices en vez de dos, así que hay más que decidir: cuál manda y cuáles acompañan.", "There are three hues instead of two, so there is more to decide: which one leads and which ones follow."),
+        ),
+        .DoubleSplit => (
+            ("Un color con sus dos vecinos y, enfrente, los dos vecinos de su opuesto.", "A color with its two neighbors and, across the wheel, the two neighbors of its opposite."),
+            ("Con cinco matices es fácil llenar la imagen de ruido. Ayuda que varios estén apagados u ocupen poco.", "With five hues it is easy to fill the image with noise. It helps if some are muted or cover little."),
+        ),
+        .Triad => (
+            ("Tres matices a la misma distancia en la rueda. Ninguno se parece a otro.", "Three hues at the same distance on the wheel. None of them is like another."),
+            ("Los tres llaman a la vez. Suele hacerse con uno que manda y los otros dos como acentos.", "All three call at once. It is often done with one that leads and the other two as accents."),
+        ),
+        .Square => (
+            ("Cuatro matices repartidos por igual, a un cuarto de vuelta uno de otro.", "Four hues evenly spread, a quarter turn from each other."),
+            ("Pocas imágenes la siguen con exactitud. Úsala para repartir los colores, no para medirlos.", "Few images follow it exactly. Use it to spread your colors, not to measure them."),
+        ),
+        .Tetrad => (
+            ("Dos parejas de opuestos, que forman un rectángulo en la rueda.", "Two pairs of opposites, which make a rectangle on the wheel."),
+            ("Dos parejas son dos contrastes a la vez. Prueba a que uno sea el principal y el otro acompañe.", "Two pairs are two contrasts at once. Try to make one the main one and let the other follow."),
+        ),
+        .Compound => (
+            ("Un color, un vecino suyo y otro que está casi enfrente.", "A color, one of its neighbors and another one almost across the wheel."),
+            ("Mezcla parecido y contraste. Si solo quieres un acento, deja que el color de enfrente ocupe poco.", "It mixes likeness and contrast. If you only want an accent, let the color across cover little."),
+        ),
+        .Custom => (("", ""), ("", "")),
+    }
+    let (line, note) = x
+    PageText { name: lesson(l, h).name, line: say(l, line), note: say(l, note) }
+}
+
+priv fn topic_page(l: Lang, x: Topic) -> PageText {
+    match x {
+        .Light => page(l,
+            ("Luz y color", "Light and color"),
+            ("Arrastra el divisor para quitar el color y mira qué se pierde.", "Drag the divider to take the color away and see what gets lost."),
+            ("Antes de tocar el color, mira tu foto en blanco y negro. Si el sujeto sigue ahí, la luz ya hace su trabajo.", "Before you touch the color, look at your photo in black and white. If the subject is still there, light is already doing its job."),
+        ),
+        .Around => page(l,
+            ("Contraste", "Contrast"),
+            ("El mismo jarrón dos veces. Arrastra el divisor hasta un borde y verás que son iguales.", "The same vase twice. Drag the divider to one edge and you will see that they are the same."),
+            ("Antes de corregir un color, mira qué tiene al lado. A veces basta con cambiar el fondo.", "Before you correct a color, look at what is next to it. Sometimes changing the background is enough."),
+        ),
+        .Saturation => page(l,
+            ("Saturación", "Saturation"),
+            ("Un color destaca cuando los demás están más apagados. Arrastra el divisor para avivarlos.", "A color stands out when the others are more muted. Drag the divider to make them vivid."),
+            ("Para que algo destaque, prueba a apagar lo que tiene alrededor antes de avivarlo.", "To make something stand out, try muting what is around it before making it more vivid."),
+        ),
+        .Temperature => page(l,
+            ("Temperatura", "Temperature"),
+            ("La misma escena bajo otra luz. Arrastra el divisor y mira cómo cambia la hora del día.", "The same scene under another light. Drag the divider and see how the time of day changes."),
+            ("Es lo que hace el balance de blancos de una cámara. No siempre hay que buscar un blanco perfecto: la luz también cuenta la escena.", "This is what the white balance of a camera does. A perfect white is not always the goal: light also tells the story."),
+        ),
+        .Proportion => page(l,
+            ("Proporción", "Proportion"),
+            ("Cuánto ocupa cada color importa tanto como el color. Arrastra el divisor para dejar solo tres.", "How much each color covers matters as much as the color. Drag the divider to leave only three."),
+            ("60, 30 y 10 % es una guía para empezar, no una ley: un color que manda, otro que acompaña y un acento.", "60, 30 and 10% is a guide to start with, not a law: a color that leads, one that follows and an accent."),
+        ),
+        .Culture => page(l,
+            ("Cultura", "Culture"),
+            ("Un color no dice lo mismo en todas partes ni en todas las épocas. Toca una prenda para verla sola.", "A color does not say the same everywhere, or at all times. Tap a garment to see it on its own."),
+            ("Si tu imagen va a otro país, pregunta allí qué dice ese color antes de elegirlo.", "If your image goes to another country, ask there what that color says before you choose it."),
+        ),
+    }
+}
+
+// Names that repeat
+
+priv const PHOTO: (str, str) = ("Foto", "Photo")
+priv const POSTER: (str, str) = ("Cartel", "Poster")
+priv const PAINTING: (str, str) = ("Cuadro", "Painting")
+priv const OBJECT: (str, str) = ("Objeto", "Object")
+priv const CLOTH: (str, str) = ("Tejido", "Textile")
+priv const HIGHSMITH: str = "Carol M. Highsmith"
+priv const LAUTREC: str = "Henri de Toulouse-Lautrec"
+priv const ORIGINAL: (str, str) = ("Original", "Original")
+
+priv fn unknown(l: Lang) -> str { say(l, ("Autor desconocido", "Unknown author")) }
+
+/// A year, or anything else that is written the same in both languages.
+priv fn same_in_both(x: str) -> (str, str) { (x.clone(), x.clone()) }
+
+/// What is said about a picture. `None` if there is no picture with that name.
+pub fn plate_text(l: Lang, file: str) -> Option<PlateText> {
+    if harmony_plate(l, file) is .Some(x) { return .Some(x) }
+    topic_plate(l, file)
+}
+
+priv fn harmony_plate(l: Lang, file: str) -> Option<PlateText> {
+    .Some(match file {
+        // Monochromatic
+        "sunset" => plate(l, PHOTO,
+            ("Dar un ambiente", "Set a mood"),
+            ("Todo es rojo, de las rocas casi negras al cielo. Sin otros matices, la foto habla de una sola cosa: la luz de esa hora.", "Everything is red, from the nearly black rocks to the sky. With no other hue, the photo is about one thing: the light of that hour."),
+            [work(l, ("Atardecer en la costa rocosa de Oregón", "Sunset on the rocky Oregon coast"), HIGHSMITH, ("entre 1980 y 2006", "between 1980 and 2006"))]),
+        "concert-poster" => plate(l, POSTER,
+            ("Decirlo con muy poco", "Say it with very little"),
+            ("Un amarillo mostaza, papel crudo y letras casi negras. Con tan pocos colores, el nombre y las fechas se leen a la primera.", "A mustard yellow, bare paper and nearly black letters. With so few colors, you read the name and the dates at once."),
+            [work(l, ("Conciertos de Beethoven, Nueva York", "Beethoven concerts, New York"), "Vera Bock", ("entre 1936 y 1941", "between 1936 and 1941"))]),
+        "noh-robe" => plate(l, CLOTH,
+            ("Lucir el material", "Show off the material"),
+            ("Un mismo naranja rojizo, más claro arriba y más oscuro abajo. Sin otros matices, lo que se mira es el dibujo y el brillo de la tela.", "The same reddish orange, lighter at the top and darker below. With no other hue, what you look at is the pattern and the shine of the cloth."),
+            [work(l, ("Traje de teatro noh (surihaku), Japón", "Surihaku (Noh costume), Japan"), unknown(l), same_in_both("1775–1825"))]),
+        // Shades
+        "aspens" => plate(l, PHOTO,
+            ("Dar profundidad", "Give depth"),
+            ("De las hojas al sol a los troncos en sombra hay un amarillo con más o menos luz. Lo oscuro dibuja el suelo y los troncos; lo claro abre el fondo.", "From the leaves in the sun to the trunks in the shade there is one yellow with more or less light. The darks draw the ground and the trunks; the lights open up the background."),
+            [work(l, ("Otoño en las montañas de San Juan, Colorado", "Autumn in the San Juan Mountains, Colorado"), HIGHSMITH, same_in_both("2015"))]),
+        "fern" => plate(l, ("Lámina", "Print"),
+            ("Separar con claridad", "Tell things apart"),
+            ("Azul oscuro y azul casi blanco, nada más. Con tanta distancia entre los dos tonos, se distingue hasta la última hoja.", "Dark blue and nearly white blue, nothing else. With so much distance between both tones, you can make out every last leaf."),
+            [work(l, ("Cianotipia de un helecho, Inglaterra", "Cyanotype of a fern, England"), unknown(l), ("hacia 1850", "about 1850"))]),
+        "toile" => plate(l, CLOTH,
+            ("Hacer un fondo tranquilo", "Make a quiet background"),
+            ("Un rojo apagado en tres tonos que se parecen mucho. El dibujo se vuelve fondo y deja sitio a lo que se ponga delante.", "A muted red in three tones that are very close. The drawing becomes a background and makes room for whatever goes in front."),
+            [work(l, ("Amorcillos y medallones, tela de Jouy", "Cupid and medallions, toile de Jouy"), "Jean-Baptiste Huet", ("hacia 1810", "about 1810"))]),
+        // Analogous
+        "fireworks" => plate(l, PHOTO,
+            ("Envolver la escena", "Wrap the scene"),
+            ("Violeta, rosa y rojo van seguidos en la rueda y lo tiñen todo: el cielo, el humo y la nieve. El estallido destaca por su luz, no por tener otro color.", "Violet, pink and red follow each other on the wheel and tint it all: the sky, the smoke and the snow. The burst stands out because of its light, not because of another color."),
+            [work(l, ("Fuegos artificiales del carnaval de invierno, Steamboat Springs, Colorado", "Fireworks at the Winter Carnival, Steamboat Springs, Colorado"), HIGHSMITH, same_in_both("2016"))]),
+        "photographer-poster" => plate(l, POSTER,
+            ("Dar calidez", "Bring warmth"),
+            ("El amarillo hace de fondo y el naranja dice qué importa: la mujer y el nombre del fotógrafo. El mostaza los une.", "Yellow is the background and orange says what matters: the woman and the name of the photographer. Mustard ties them together."),
+            [work(l, ("El fotógrafo Sescau", "The Photographer Sescau"), LAUTREC, same_in_both("1896"))]),
+        "quilt" => plate(l, CLOTH,
+            ("Unir muchas piezas", "Join many pieces"),
+            ("Treinta bloques se leen como uno solo. El mostaza hace de rejilla y el rojo queda en el centro de cada bloque.", "Thirty blocks read as one. Mustard makes the grid and red sits at the center of each block."),
+            [work(l, ("Colcha con firmas, Estados Unidos", "“Album patch” or signature quilt, United States"), unknown(l), same_in_both("1847"))]),
+        // Complementary
+        "building" => plate(l, PHOTO,
+            ("Separar el sujeto del fondo", "Set the subject apart"),
+            ("El edificio salta a la vista porque el cielo es casi su color opuesto. El azul, más oscuro, le deja el protagonismo.", "The building jumps out because the sky is almost its opposite color. The blue, which is darker, lets it lead."),
+            [work(l, ("Edificio comercial en Yale, Oklahoma", "Commercial building in Yale, Oklahoma"), HIGHSMITH, same_in_both("2020"))]),
+        "ice-poster" => plate(l, POSTER,
+            ("Que se entienda de un vistazo", "Make it clear at a glance"),
+            ("Chéret viste a la patinadora de naranja y rojo, y deja al público en azul. Se sabe quién es la protagonista antes de leer nada.", "Chéret dresses the skater in orange and red, and leaves the crowd in blue. You know who the star is before you read a word."),
+            [work(l, ("Palais de Glace", "Palais de Glace"), "Jules Chéret", same_in_both("1891"))]),
+        "vase" => plate(l, OBJECT,
+            ("Dar vida a una pieza", "Bring a piece to life"),
+            ("Flores rojizas sobre vidrio azul. Los dos están algo apagados, y por eso se avivan sin llegar a competir.", "Reddish flowers on blue glass. Both are a little muted, so they liven each other up without competing."),
+            [work(l, ("Jarrón de vidrio favrile", "Favrile glass vase"), "Tiffany Studios", ("hacia 1902–1915", "about 1902–1915"))]),
+        // Split complementary
+        "court" => plate(l, PHOTO,
+            ("Contrastar con más variedad", "Contrast with more variety"),
+            ("El azul del cielo no tiene enfrente a su opuesto exacto, sino a dos vecinos: el naranja de la pista y el oliva de los árboles.", "The blue of the sky does not face its exact opposite, but two neighbors of it: the orange of the court and the olive of the trees."),
+            [work(l, ("Canchas de baloncesto en Liberty City, Miami", "Basketball courts in Liberty City, Miami"), HIGHSMITH, same_in_both("2020"))]),
+        "apartments-poster" => plate(l, POSTER,
+            ("Dar a cada color una tarea", "Give each color a job"),
+            ("Azul para el cielo, marrón para el edificio y amarillo para el jardín. El cartel se entiende antes de leerlo.", "Blue for the sky, brown for the building and yellow for the garden. You understand the poster before you read it."),
+            [work(l, ("Viviendas Lakeview Terrace, Cleveland", "Lakeview Terrace housing, Cleveland"), "Stanley Thomas Clough", ("entre 1936 y 1940", "between 1936 and 1940"))]),
+        "mihrab-tile" => plate(l, OBJECT,
+            ("Ordenar mucho detalle", "Bring order to detail"),
+            ("Las letras van en azul, los arcos en turquesa y el adorno en marrón. Cada cosa tiene su matiz y se distingue de las demás.", "The letters are blue, the arches turquoise and the ornament brown. Each thing has its own hue and can be told from the rest."),
+            [work(l, ("Azulejo con doble arco de mihrab, Irán, probablemente Kashan", "Tile with a double-arched mihrab, Iran, probably Kashan"), unknown(l), ("siglo XIII", "13th century"))]),
+        // Double split
+        "diner" => plate(l, PHOTO,
+            ("Que te vean desde lejos", "Be seen from afar"),
+            ("Turquesa y azul por un lado, rosa por el otro. El rosa ocupa poco y marca lo que importa: el borde del tejado, la puerta y las mesas.", "Turquoise and blue on one side, pink on the other. The pink covers little and marks what matters: the edge of the roof, the door and the tables."),
+            [work(l, ("Restaurante Mr. D’z, Kingman, Arizona", "Mr. D’z Route 66 Diner, Kingman, Arizona"), HIGHSMITH, same_in_both("2018"))]),
+        "salvage" => plate(l, POSTER,
+            ("Contar varias cosas a la vez", "Tell several things at once"),
+            ("Violeta para las sombras, cian para el cielo, mostaza y oliva para los aviones y el soldador. El rojo se guarda para la palabra importante.", "Violet for the shadows, cyan for the sky, mustard and olive for the planes and the welder. Red is saved for the word that matters."),
+            [work(l, ("Cartel para recoger chatarra durante la guerra, California", "Wartime salvage poster, California"), unknown(l), ("entre 1941 y 1943", "between 1941 and 1943"))]),
+        "beaded-bag" => plate(l, OBJECT,
+            ("Reunir muchos colores", "Bring many colors together"),
+            ("Rosas rojas, hojas verdes, flores azules y tallos marrones. Hay sitio para todos porque el fondo claro los separa.", "Red roses, green leaves, blue flowers and brown stems. There is room for all of them because the light ground keeps them apart."),
+            [work(l, ("Bolso de cuentas de vidrio, América", "Glass bead bag, America"), unknown(l), ("siglo XIX", "19th century"))]),
+        // Triad
+        "vegas" => plate(l, PHOTO,
+            ("Que se lea de noche", "Be read at night"),
+            ("Rojo, amarillo y azul sobre negro. Son tres matices muy separados, así que cada parte del letrero se distingue de lejos.", "Red, yellow and blue on black. The three hues are far apart, so each part of the sign can be told from a distance."),
+            [work(l, ("Letrero de neón en Fremont Street, Las Vegas", "Neon sign on Fremont Street, Las Vegas"), HIGHSMITH, same_in_both("2009"))]),
+        "exhibition-poster" => plate(l, POSTER,
+            ("Dar fuerza a un mensaje", "Give a message strength"),
+            ("El azul oscuro ocupa casi todo, el rojo pinta las franjas y el amarillo se guarda para el título. Uno manda y los otros dos son acentos.", "Dark blue covers almost everything, red paints the stripes and yellow is saved for the title. One leads and the other two are accents."),
+            [work(l, ("Exposición de pintura y escultura, Chicago", "Exhibition of painting and sculpture, Chicago"), unknown(l), same_in_both("1940"))]),
+        "clapisson" => plate(l, PAINTING,
+            ("Animar un retrato", "Liven up a portrait"),
+            ("Junto al vestido azul hay un sillón rojo y unos guantes amarillos. Están apagados, y acompañan a la cara sin quitarle el sitio.", "Next to the blue dress there are a red armchair and yellow gloves. They are muted, and go with the face without taking its place."),
+            [work(l, ("Madame Léon Clapisson", "Madame Léon Clapisson"), "Pierre-Auguste Renoir", same_in_both("1883"))]),
+        // Square
+        "flower-pot" => plate(l, PHOTO,
+            ("Dar alegría", "Bring cheer"),
+            ("Amarillo, verde, azul y rosa, uno en cada cuarto de la rueda. El rosa manda, y los otros tres se quedan dentro del dibujo.", "Yellow, green, blue and pink, one in each quarter of the wheel. Pink leads, and the other three stay inside the drawing."),
+            [work(l, ("Maceta en el centro de Elmira, Nueva York", "Flower pot in downtown Elmira, New York"), HIGHSMITH, same_in_both("2018"))]),
+        "wrapping-cloth" => plate(l, CLOTH,
+            ("Hacer un estampado vivo", "Make a lively pattern"),
+            ("Retales de amarillo, turquesa, violeta y rosa. Ninguno manda: lo que une el paño es que todos se repiten.", "Scraps of yellow, turquoise, violet and pink. None of them leads: what holds the cloth together is that they all repeat."),
+            [work(l, ("Paño para envolver (pojagi), Corea", "Wrapping cloth (pojagi), Korea"), unknown(l), ("siglo XIX", "19th century"))]),
+        "plate" => plate(l, OBJECT,
+            ("Llenar sin recargar", "Fill without crowding"),
+            ("Naranja y oro, hojas verdes, cintas azules y rosas. Caben cuatro matices porque son trazos pequeños sobre mucho blanco.", "Orange and gold, green leaves, blue ribbons and roses. Four hues fit because they are small strokes on a lot of white."),
+            [work(l, ("Plato del servicio del duque de Clarence", "Plate from the Duke of Clarence service"), "Worcester Porcelain Factory", same_in_both("1789"))]),
+        // Tetrad
+        "carousel" => plate(l, PHOTO,
+            ("Crear un mundo de fantasía", "Create a fantasy world"),
+            ("Verde contra rojo y azul contra marrón. El verde es el más vivo y está delante; los grises dan descanso.", "Green against red and blue against brown. Green is the most vivid and stands in front; the grays give some rest."),
+            [work(l, ("Carrusel Great Northern, Helena, Montana", "Great Northern Carousel, Helena, Montana"), HIGHSMITH, same_in_both("2022"))]),
+        "festival-poster" => plate(l, POSTER,
+            ("Que parezca una fiesta", "Make it look like a party"),
+            ("Turquesa y rosa, azul y amarillo: dos parejas en tonos suaves. El blanco ocupa mucho y evita que se amontonen.", "Turquoise and pink, blue and yellow: two pairs in soft tones. White covers a lot and keeps them from piling up."),
+            [work(l, ("Festival infantil en Queensbridge, Nueva York", "Children’s festival in Queensbridge, New York"), "Harry Herzog", same_in_both("1940"))]),
+        "placket" => plate(l, CLOTH,
+            ("Que cada forma brille", "Let every shape shine"),
+            ("Cuentas rojas, turquesas, mostaza y azules sobre terciopelo negro. El negro las separa, y cada flor se ve por su cuenta.", "Red, turquoise, mustard and blue beads on black velvet. Black keeps them apart, and each flower is seen on its own."),
+            [work(l, ("Detalle de una pechera con cuentas, Grandes Lagos, quizá de los pueblos anishinaabe o cree", "Detail of a beaded placket, Great Lakes, perhaps Anishinaabe or Cree people"), unknown(l), ("finales del siglo XIX", "late 19th century"))]),
+        // Compound
+        "rapeseed" => plate(l, PHOTO,
+            ("Unir y separar a la vez", "Join and separate at once"),
+            ("El amarillo y el verde se parecen y hacen un solo campo. El azul del cielo, casi enfrente del amarillo, lo separa.", "Yellow and green are alike and make one field. The blue of the sky, almost across from the yellow, sets it apart."),
+            [work(l, ("Campo de colza en el condado de Panola, Misisipi", "Field of rapeseed in Panola County, Mississippi"), HIGHSMITH, same_in_both("2016"))]),
+        "eldorado" => plate(l, POSTER,
+            ("Reservar un color para alguien", "Save a color for someone"),
+            ("El naranja y el amarillo son vecinos; la capa, de un azul verdoso, está casi enfrente. Por eso la bufanda destaca tanto sobre ella.", "Orange and yellow are neighbors; the cape, a greenish blue, is almost across. That is why the scarf stands out so much on it."),
+            [work(l, ("Eldorado: Aristide Bruant", "Eldorado: Aristide Bruant"), LAUTREC, same_in_both("1892"))]),
+        "gold-room" => plate(l, PAINTING,
+            ("Destacar a una persona", "Single out a person"),
+            ("La pared dorada y el suelo marrón se parecen. El vestido, de un azul verdoso, es casi lo único que viene del otro lado de la rueda.", "The golden wall and the brown floor are alike. The dress, a greenish blue, is almost the only thing from the other side of the wheel."),
+            [work(l, ("Retrato de Dora Wheeler", "Portrait of Dora Wheeler"), "William Merritt Chase", same_in_both("1882–1883"))]),
+        _ => return .None,
+    })
+}
+
+priv fn topic_plate(l: Lang, file: str) -> Option<PlateText> {
+    let only_light: (str, str) = ("Solo luz", "Light only")
+    let in_color: (str, str) = ("Con color", "With color")
+    let vivid: (str, str) = ("Fondo vivo", "More vivid")
+    let cooler: (str, str) = ("Más fría", "Cooler")
+    let warmer: (str, str) = ("Más cálida", "Warmer")
+    let three: (str, str) = ("Tres colores", "Three colors")
+    let vase: (str, str) = ("Jarrón", "Vase")
+    let sky: (str, str) = ("Cielo", "Sky")
+    let nothing: (str, str) = ("", "")
+    .Some(match file {
+        // Light and color
+        "poppies" => plate(l, PHOTO,
+            ("Las amapolas se pierden", "The poppies get lost"),
+            ("Su luz se parece a la de la hierba. Lo que las hacía destacar era solo el color.", "Their light is close to that of the grass. It was only the color that made them stand out."),
+            [work(l, ("Amapolas en Fredericksburg, Texas", "Poppies in Fredericksburg, Texas"), HIGHSMITH, same_in_both("2014"))],
+        ).naming(l, only_light, in_color, ("Amapola", "Poppy"), ("Hierba", "Grass")),
+        "wheat" => plate(l, PAINTING,
+            ("El atardecer se apaga", "The sunset goes out"),
+            ("Monet pintó el cielo y la nieve con una luz parecida. El calor de la tarde está solo en el color.", "Monet painted the sky and the snow with a similar light. The warmth of the evening is only in the color."),
+            [work(l, ("Almiares, atardecer y nieve", "Stacks of Wheat (Sunset, Snow Effect)"), "Claude Monet", same_in_both("1890–1891"))],
+        ).naming(l, only_light, in_color, sky, ("Nieve", "Snow")),
+        "worker" => plate(l, ("Retrato", "Portrait"),
+            ("El retrato aguanta", "The portrait holds up"),
+            ("La cara y la blusa claras sobre un fondo casi negro se leen igual de bien sin color.", "The light face and blouse on a nearly black background read just as well without color."),
+            [work(l, ("Trabajadora de la fábrica de aviones Vega, Burbank", "Worker at the Vega aircraft factory, Burbank"), "David Bransby", same_in_both("1942"))],
+        ).naming(l, only_light, in_color, ("Cara", "Face"), ("Fondo", "Background")),
+        // Contrast
+        "gu-vase" => plate(l, ("Luz", "Light"),
+            ("Sobre lo oscuro parece más claro", "On dark it looks lighter"),
+            ("Comparamos cada color con el que tiene al lado. Por eso el jarrón de la izquierda parece más claro que el de la derecha.", "We compare each color with the one next to it. That is why the vase on the left looks lighter than the one on the right."),
+            [work(l, ("Jarrón con volutas de flores, China", "Vase with floral scrolls, China"), unknown(l), ("dinastía Qing, 1662–1722", "Qing dynasty, 1662–1722"))],
+        ).naming(l, ("Sobre negro", "On black"), ("Sobre blanco", "On white"), vase, nothing),
+        "plum-vase" => plate(l, ("Matiz", "Hue"),
+            ("El fondo lo tiñe un poco", "The background tints it a little"),
+            ("Al lado de un color, el jarrón tira un poco hacia el contrario: aquí, a la izquierda parece más azulado. Es un efecto suave y no todo el mundo lo ve igual.", "Next to a color, the vase leans a little towards the opposite one: here, it looks bluer on the left. The effect is slight, and not everyone sees it the same way."),
+            [work(l, ("Jarrón maebyeong con nubes y grullas, Corea", "Plum vase (maebyeong) with clouds and cranes, Korea"), unknown(l), ("finales del siglo XII", "late 12th century"))],
+        ).naming(l, ("Sobre mostaza", "On mustard"), ("Sobre violeta", "On violet"), vase, nothing),
+        "meiping" => plate(l, ("Saturación", "Saturation"),
+            ("Junto a un color vivo se apaga", "Next to a vivid color it fades"),
+            ("Al lado del verde vivo, el verde del jarrón parece casi gris. Al lado del gris se nota que era verde.", "Next to the vivid green, the green of the vase looks almost gray. Next to the gray you can tell that it was green."),
+            [work(l, ("Jarrón, China", "Vase, China"), unknown(l), ("dinastía Ming, siglo XV", "Ming dynasty, 15th century"))],
+        ).naming(l, ("Sobre verde", "On green"), ("Sobre gris", "On gray"), vase, nothing),
+        // Saturation
+        "caboose" => plate(l, PHOTO,
+            ("El rojo tiene la escena para él", "Red has the scene to itself"),
+            ("El cielo y las vías están apagados, y el vagón es lo primero que se ve. Con un cielo igual de vivo, tiene con quién competir.", "The sky and the tracks are muted, and the caboose is the first thing you see. With a sky as vivid as it is, it has to compete."),
+            [work(l, ("Últimos retoques a un vagón de cola, Chicago", "Finishing touches on a rebuilt caboose, Chicago"), "Jack Delano", same_in_both("1943"))],
+        ).naming(l, vivid, ORIGINAL, ("Vagón", "Caboose"), sky),
+        "bruant" => plate(l, POSTER,
+            ("Un solo color fuerte", "One strong color"),
+            ("Negro, papel crudo y una bufanda roja. Si el papel también se aviva, la bufanda deja de ser especial.", "Black, raw paper and a red scarf. If the paper turns vivid too, the scarf is no longer special."),
+            [work(l, ("Aristide Bruant en su cabaret", "Aristide Bruant, in His Cabaret"), LAUTREC, same_in_both("1893"))],
+        ).naming(l, vivid, ORIGINAL, ("Bufanda", "Scarf"), ("Papel", "Paper")),
+        "umbrella" => plate(l, PAINTING,
+            ("El color señala quién manda", "Color says who rules"),
+            ("El parasol rojo es señal de realeza, y sobre un prado apagado se ve enseguida. Con el prado más vivo, los dos se disputan la mirada.", "The red umbrella is a sign of royalty, and on a muted meadow you see it at once. With a more vivid meadow, both compete for your eye."),
+            [work(l, ("El rajá Gulab Singh, norte de la India", "Raja Gulab Singh, northern India"), unknown(l), ("hacia 1830–1840", "about 1830–1840"))],
+        ).naming(l, vivid, ORIGINAL, ("Parasol", "Umbrella"), ("Prado", "Meadow")),
+        // Temperature
+        "floodlight" => plate(l, ("Retrato", "Portrait"),
+            ("Parece el final de la tarde", "It looks like late afternoon"),
+            ("La luz cálida pega el jersey, la piel y el metal en una misma escena. Al enfriarla, el cielo se vuelve azul y podría ser mediodía.", "The warm light brings the sweater, the skin and the metal together. When it cools down, the sky turns blue and it could be midday."),
+            [work(l, ("Reparando un foco en una obra, Geneva, Utah", "Servicing a floodlight at a building site, Geneva, Utah"), "Andreas Feininger", same_in_both("1942"))],
+        ).naming(l, cooler, ORIGINAL, ("Jersey", "Sweater"), sky),
+        "roundhouse" => plate(l, ("Lugar", "Place"),
+            ("El azul habla de frío", "Blue speaks of cold"),
+            ("Diciembre en Chicago: cielo azul oscuro y vapor casi blanco. Al calentar la luz, el mismo vapor parece el de un amanecer.", "December in Chicago: a dark blue sky and nearly white steam. When the light warms up, the same steam looks like that of a sunrise."),
+            [work(l, ("Locomotoras en el depósito, Chicago", "Locomotives at the roundhouse, Chicago"), "Jack Delano", same_in_both("1942"))],
+        ).naming(l, warmer, ORIGINAL, ("Vapor", "Steam"), sky),
+        "haystacks" => plate(l, PAINTING,
+            ("Monet pintaba la hora", "Monet painted the hour"),
+            ("Pintó los mismos almiares muchas veces, con distinta luz. Este es el final de un día de otoño; más frío, parece otro momento.", "He painted the same stacks many times, in different light. This is the end of an autumn day; cooler, it looks like another moment."),
+            [work(l, ("Almiares, final de un día de otoño", "Stacks of Wheat (End of Day, Autumn)"), "Claude Monet", same_in_both("1890–1891"))],
+        ).naming(l, cooler, ORIGINAL, ("Almiar", "Stack"), sky),
+        // Proportion
+        "glider" => plate(l, PHOTO,
+            ("Un acento pequeño basta", "A small accent is enough"),
+            ("El amarillo cubre menos de una décima parte de la foto. Solo está en los aviones, y por eso manda.", "Yellow covers less than a tenth of the photo. It is only on the aircraft, and that is why it leads."),
+            [work(l, ("Planeador en Parris Island, Carolina del Sur", "Glider at Parris Island, South Carolina"), "Alfred T. Palmer", same_in_both("1942"))],
+        ).naming(l, three, ORIGINAL, ("Azul", "Blue"), ("Gris", "Gray")).and(l, ("Amarillo", "Yellow")),
+        "pirates-poster" => plate(l, POSTER,
+            ("Fondo, dibujo y acento", "Background, drawing and accent"),
+            ("El azul deja sitio, el crema dibuja las velas y las letras, y el rojo se queda en el casco y la bandera. Tres colores y cada uno en su medida.", "Blue makes room, cream draws the sails and the letters, and red stays on the hull and the flag. Three colors, each in its measure."),
+            [work(l, ("«Los piratas de Penzance», Cincinnati", "“Pirates of Penzance”, Cincinnati"), "James H. Murphy", same_in_both("1937"))],
+        ).naming(l, three, ORIGINAL, ("Azul", "Blue"), ("Crema", "Cream")).and(l, ("Rojo", "Red")),
+        "cornfields" => plate(l, PAINTING,
+            ("También sin un color fuerte", "It works without a strong color too"),
+            ("El verde manda y el cielo acompaña. El acento son los árboles, que se separan por ser más oscuros y no por tener otro matiz.", "Green leads and the sky follows. The accent is the trees, which stand apart because they are darker and not because of another hue."),
+            [work(l, ("Campos de cereal", "Corn Fields"), "Félix Vallotton", same_in_both("1900"))],
+        ).naming(l, three, ORIGINAL, ("Verde", "Green"), ("Azul", "Blue")).and(l, ("Verde oscuro", "Dark green")),
+        // Culture
+        "mourning" => plate(l, ("Luto", "Mourning"),
+            ("El luto no siempre era negro", "Mourning was not always black"),
+            ("En la Europa y los Estados Unidos del siglo XIX, al negro de los primeros meses le seguía el medio luto, que ya admitía el violeta.", "In 19th century Europe and the United States, the black of the first months gave way to half-mourning, which already allowed violet."),
+            [
+                work(l, ("Vestido de luto, Francia", "Mourning dress, France"), unknown(l), ("hacia 1874", "about 1874")),
+                work(l, ("Traje de medio luto, Nueva York", "Half-mourning suit, New York"), "James McCreery & Co.", same_in_both("1894–1896")),
+            ],
+        ).naming(l, nothing, nothing, ("Luto", "Mourning"), ("Medio luto", "Half-mourning")),
+        "weddings" => plate(l, ("Boda", "Wedding"),
+            ("La novia no siempre iba de blanco", "Brides did not always wear white"),
+            ("En Europa y Estados Unidos ya había novias de blanco, pero no fue la costumbre hasta finales del siglo XIX. Esta, en 1878, se casó de granate.", "In Europe and the United States some brides already wore white, but it was not the custom until the late 19th century. This one, in 1878, married in maroon."),
+            [
+                work(l, ("Vestido de novia, Francia", "Wedding ensemble, France"), unknown(l), same_in_both("1864")),
+                work(l, ("Vestido de novia, Estados Unidos", "Wedding ensemble, United States"), unknown(l), same_in_both("1878")),
+            ],
+        ).naming(l, nothing, nothing, ("Francia, 1864", "France, 1864"), ("Estados Unidos, 1878", "United States, 1878")),
+        "robes" => plate(l, ("Rango", "Rank"),
+            ("El color dice quién eres", "Color says who you are"),
+            ("En la China de los Qing, el amarillo vivo era solo de la casa imperial. En el Japón de la misma época, este rojo lo llevaba una joven en un día de fiesta.", "In Qing China, bright yellow was only for the imperial house. In Japan at that same time, a young woman wore this red on a festive day."),
+            [
+                work(l, ("Túnica de fiesta, China", "Festival robe, China"), unknown(l), ("segunda mitad del siglo XVIII", "second half of the 18th century")),
+                work(l, ("Sobretodo uchikake, Japón", "Over robe (uchikake), Japan"), unknown(l), ("finales del siglo XVIII", "late 18th century")),
+            ],
+        ).naming(l, nothing, nothing, ("Corte imperial, China", "Imperial court, China"), ("Día de fiesta, Japón", "Festive day, Japan")),
+        _ => return .None,
+    })
+}

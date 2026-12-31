@@ -31,12 +31,3 @@ pub fn lamp(kelvin: f64) -> Linear {
     let top = std.f64.max(r, std.f64.max(g, b))
     Linear { r: r / top, g: g / top, b: b / top }
 }
-
-/// How a surface looks under a light: each channel reflects its part. `power` is how strong the light is.
-pub fn Rgb8.under(c: Rgb8, light: Linear, power: f64) -> Rgb8 {
-    let own = c.to_linear()
-    Rgb8 {
-        r: color.to_srgb_u8_f64(own.r * light.r * power), g: color.to_srgb_u8_f64(own.g * light.g * power),
-        b: color.to_srgb_u8_f64(own.b * light.b * power),
-    }
-}

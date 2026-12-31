@@ -57,8 +57,7 @@ pub fn last_control(s: State) -> Option<str> {
         .Photo if ready => .Some(".photo__do"),
         .Grade if ready => .Some(".look__file"),
         .Check => .Some(".vision__note"),
-        // On phones the wheel goes after the buttons, and the explanation asks to turn it.
-        .Learn => .Some(if s.learn.topic is .Around && s.learn.seen && s.learn.around.axis is .Hue { ".wheel--dial" } else { ".lesson__do" }),
+        .Learn => .Some(if s.learn.page is .Harmony(_) { ".lead__do" } else { ".lead__note" }),
         .InUse => .Some(".use__do"),
         _ => .None,
     }
@@ -71,7 +70,7 @@ priv fn next_part(s: State) -> str {
         .Photo => ".photo__moods",
         .Grade => ".look__file",
         .Check => ".vision .title",
-        .Learn => ".lesson .range",
+        .Learn => ".lead__why",
         .Practice => ".progress .title",
         .InUse => ".parts",
     }

@@ -249,7 +249,7 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
             out.push((t.vision_title.clone(), t.tip_vision.clone()))
             for x in bloodhue.VISIONS { out.push((vision_name(s.lang, x), vision_tip(s.lang, x))) }
         },
-        .Learn => learn_help(s, t, mut out),
+        .Learn => learn_help(s, mut out),
         .Practice => practice_help(s.lang, mut out),
         .InUse => return use_help(s.lang),
     }
@@ -296,6 +296,7 @@ priv fn draw_credits(l: Lang, t: Texts, mut v: web.View<Msg>) {
             for e in examples() { draw_author(subject_name(l, e.subject), e.author, e.source, mut v) }
             for e in style_examples() { draw_author(subject_name(l, e.subject), e.author, e.source, mut v) }
         }
+        draw_plate_credits(l, mut v)
         let w = use_texts(l)
         v.p(class: "quiet") { v => v.text(w.sources) }
         v.ul(class: "quiet") { v =>
@@ -869,7 +870,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             .Practice => draw_practice(s, t, mut v),
             .InUse => draw_use(s, t, mut v),
         }
-        if s.screen is .Learn { draw_topics(s, mut v) }
+        if s.screen is .Learn { draw_shelf(s, mut v) }
         if s.screen.has_palette() { draw_band(s, t, mut v) }
         draw_down(s, t, mut v)
         // It talks about the palette, so without it, it waits.

@@ -29,7 +29,7 @@ There are six screens. Wheel, Photo, Grading and Legibility work on the same pal
 
 <img src="docs/icons/in-use.svg" width="20" align="top" alt=""> **In use.** The palette on a real living room and on a printed poster, with their light and their shadows. A small room at the end of the palette is always painted with it, and opens them. Pick a color and tap whatever you want to paint, or let another color lead, and see which one takes the most room or whether the title can be read.
 
-<img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Learn.** Six lessons of about a minute: contrast, light, saturation, temperature, proportion and culture. Each one starts with a question and a picture to change by hand, and the answer comes after you try.
+<img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Learn.** What each of the ten harmonies is for, and six basics: light, contrast, saturation, temperature, proportion and culture. Each page has three real pictures, among photos, posters, paintings and textiles, and the app reads their colors in front of you: tap one to see it alone, move a divider to see what changes, and take the harmony to the wheel.
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. The daily challenge has five rounds, the same for everyone, and its result can be sent without giving the colors away. Streaks and results stay in your browser.
 
@@ -107,15 +107,16 @@ The website asks for each place, between 140 and 240 KB, when someone opens it, 
 - It does not apply the color profile of PNG, WebP and TIFF photos: they are read as if they were sRGB.
 - Very large JPGs are decoded at a reduced size to save memory, and that first reduction is not done in linear light.
 
-## What the lessons are based on
+## What Learn is based on
 
-The pictures are computed, not drawn by hand, so what you see is the effect itself:
+The pictures are free of copyright, and the app reads them as it reads your photos. The names and the shares under each one are measured, not written by hand:
 
-- **Contrast.** The two center squares have the same code. How much they seem to differ changes from person to person, and the text says so (`core/surround.blood`).
-- **Light.** At one point of the slider, the sun and the sky have the same luminance, as Margaret Livingstone measured in Monet's *Impression, Sunrise*. Without its color, that sun disappears (`core/luminance.blood`).
-- **Temperature.** Sunlight goes from 2000 to 5500 K along the color of a heated body, with the approximation by Kim and others, in linear RGB (`core/kelvin.blood`).
+- **Harmonies.** A test opens the 30 pictures and checks that each one follows its harmony: at least 75% of its color is within 30 degrees of the angles, and none of them is empty. The page says which wheel it uses, light (RGB) or paint (RYB), because the same picture can follow a harmony on one and not on the other. They are shown as things that color does in a picture, not as rules that make it good.
+- **Light.** The gray side keeps the luminance of each color, computed in linear RGB (`core/develop.blood`).
+- **Contrast.** The object is the same on both grounds. How much it seems to change differs from person to person, and the text says so.
+- **Temperature.** The light is changed from one color of a heated body to another, with the approximation by Kim and others, in linear RGB (`core/kelvin.blood`).
 - **Proportion.** 60/30/10 is a rule of thumb used by decorators and designers. We found no studies behind it, so it is shown as a starting point.
-- **Culture.** Each use names its place and its time. The sources, mostly museums, are noted next to the texts in `ui/learn_text.blood`.
+- **Culture.** Each use names its place and its time, as told by the museum that keeps the garment.
 
 ## How it scores practice
 
@@ -144,9 +145,9 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/plates_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
 | `wasm/` | WebAssembly entry point |
-| `site/` | Generator of the single page, styles, icon, font, sample photos, places to paint, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
+| `site/` | Generator of the single page, styles, icon, font, sample photos, places to paint, pictures of Learn, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
 | `heic/` | HEIC decoder, in Rust. Its result is in the repository (`site/assets/vendor/heic.wasm`), so Rust is only needed to change it: `heic/build.sh` |
 
 New code comments are in English. Older ones are in Spanish.
@@ -172,6 +173,7 @@ The text of these licenses is also inside the built page.
 
 - [Jost](https://github.com/indestructible-type/Jost) typeface, OFL 1.1 license (`site/assets/jost-OFL.txt`).
 - Sample photos by Sagar Ladani, Brandon Zhang, Raúl Castro Acuña, Milan Ivanović, Umesh Balayar, shirishpoudel07, Samuel Brooke and annezazu, from the WordPress Photo Directory, CC0 ([links](site/assets/photos/CREDITS.md)).
+- Pictures of the Learn screen, free of copyright, from the Library of Congress, the Art Institute of Chicago, The Metropolitan Museum of Art and the Cleveland Museum of Art ([author and record of each one](site/assets/learn/CREDITS.md)).
 - Places to see the palette in use, from pictures by Sergej Majboroda and Greg Zaal (Poly Haven) and Estelle Henrion (WordPress Photo Directory), CC0 ([links](site/assets/scenes/CREDITS.md)). The poster is set in Archivo, OFL 1.1 license.
 - Blood and blood-web, MIT license (`site/assets/vendor/blood-web-LICENSE.txt`). The built page contains parts of their libraries, and with them the code listed in `blood-THIRD-PARTY-NOTICES.md`.
 - [heic-rs](https://crates.io/crates/heic-rs), MIT license, and the Rust standard library, inside `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC uses HEVC, a patented standard, and these licenses do not cover its patents.

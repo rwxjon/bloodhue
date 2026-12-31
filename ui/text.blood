@@ -261,6 +261,9 @@ pub fn color_name(l: Lang, c: bloodhue.Rgb8) -> str {
     match l { .Es => es_color(family, tone), .En => en_color(family, tone) }
 }
 
+/// A kind of color, whatever its tone.
+pub fn family_name(l: Lang, f: bloodhue.Family) -> str { match l { .Es => es_color(f, .Plain), .En => en_color(f, .Plain) } }
+
 priv fn es() -> Texts {
     Texts {
         html_lang: "es",

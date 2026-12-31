@@ -1,0 +1,114 @@
+/// Changes to a whole picture that show what a lesson talks about: without color, more vivid, under another
+/// light, or with only a few flat colors.
+namespace bloodhue
+
+/// The picture as an sRGB color, rounded to 8 bits.
+pub fn Linear.to_rgb(c: Linear) -> Rgb8 {
+    Rgb8 { r: color.to_srgb_u8_f64(c.r), g: color.to_srgb_u8_f64(c.g), b: color.to_srgb_u8_f64(c.b) }
+}
+
+/// The gray that gives as much light as this color, which is all that is left of it in black and white.
+pub fn Rgb8.drained(c: Rgb8) -> Rgb8 { let y = c.to_linear().luminance(); Linear { r: y, g: y, b: y }.to_rgb() }
+
+/// Leaves only the light of a whole picture.
+pub fn drained() -> Lut {
+    Lut { values: table(LUT_SIDE, { c => let y = c.luminance(); Linear { r: y, g: y, b: y } }) }
+}
+
+/// Multiplies how vivid the colors are, in Oklab. What a screen cannot show is clipped, as in a camera. The
+/// hues less than `within` degrees from `spare` stay as they were.
+pub fn vivid(times: f64, spare: f64, within: f64) -> Lut {
+    let values = table(LUT_SIDE, { c =>
+        let lab = c.to_lab()
+        let k = mix(1.0, times, ramp(within - SPARED_EDGE, within + SPARED_EDGE, hue_gap(c.to_rgb().to_hsl().h, spare)))
+        let to = Lab { l: lab.l, a: lab.a * k, b: lab.b * k }.to_linear()
+        Linear { r: unit(to.r), g: unit(to.g), b: unit(to.b) }
+    })
+    Lut { values: move values }
+}
+
+priv const SPARED_EDGE: f64 = 4.0
+
+/// Changes the light of a picture as the white balance of a camera does: what was white under a light of
+/// `from` kelvin ends up as white under one of `to`. A neutral gray keeps its luminance.
+pub fn relit(from: f64, to: f64) -> Lut {
+    let a = lamp(from)
+    let b = lamp(to)
+    let gain = Linear { r: b.r / a.r, g: b.g / a.g, b: b.b / a.b }
+    let y = gain.luminance()
+    Lut { values: table(LUT_SIDE, { c => Linear { r: unit(c.r * gain.r / y), g: unit(c.g * gain.g / y), b: unit(c.b * gain.b / y) } }) }
+}
+
+/// The picture painted with only these colors: each pixel takes the one that looks most like it.
+pub fn flattened(rgba: [u8], colors: [Rgb8]) -> Vec<u8> {
+    if colors.is_empty() { return rgba.to_vec() }
+    // Looking up 32 steps per channel is enough: the borders between flat colors stay where they were.
+    let labs = [c.to_lab() for c in colors]
+    let chosen: Vec<Option<u64>> = Vec.filled(STEPS * STEPS * STEPS, .None)
+    let out = Vec.with_capacity<u8>(rgba.len())
+    for i in 0u64..(rgba.len() / 4) {
+        let p = i * 4
+        let r = rgba[p] / 8
+        let g = rgba[p + 1] / 8
+        let b = rgba[p + 2] / 8
+        let at = (r.to_u64() * STEPS + g.to_u64()) * STEPS + b.to_u64()
+        let k = match chosen[at] {
+            .Some(k) => k,
+            .None => {
+                let (k, _) = nearest(labs, Rgb8 { r: r * 8 + 4, g: g * 8 + 4, b: b * 8 + 4 }.to_lab())
+                chosen[at] = .Some(k)
+                k
+            },
+        }
+        let c = colors[k]
+        out.push(c.r); out.push(c.g); out.push(c.b); out.push(rgba[p + 3])
+    }
+    out
+}
+
+priv const STEPS: u64 = 32
+
+/// The part of a picture that each of these colors gets in `flattened`, in the same order.
+pub fn areas_of(rgba: [u8], colors: [Rgb8]) -> Vec<f64> {
+    let labs = [c.to_lab() for c in colors]
+    let out: Vec<f64> = Vec.filled(colors.len(), 0.0)
+    for cell in cells_of(rgba) { let (k, _) = nearest(labs, cell.rgb.to_lab()); out[k] = out[k] + cell.share }
+    out
+}
+
+/// A color seen through a table, as `Lut.apply` does with the pixels of a picture.
+pub fn Lut.of(l: Lut, c: Rgb8) -> Rgb8 { let x = l.apply([c.r, c.g, c.b, 255]); Rgb8 { r: x[0], g: x[1], b: x[2] } }
+
+/// The mean color of a square of the picture, mixed in linear light. `x` and `y` are its center and `half`
+/// half of its side, as parts of the width. What cannot be seen does not count.
+pub fn Photo.mean(p: Photo, x: f64, y: f64, half: f64) -> Rgb8 {
+    let w = p.w.to_f64()
+    let reach = std.f64.max(half * w, 0.5)
+    let left = std.f64.max(0.0, x * w - reach).to_u64()
+    let top = std.f64.max(0.0, y * p.h.to_f64() - reach).to_u64()
+    let right = std.num.min((x * w + reach).to_u64() + 1, p.w.to_u64())
+    let bottom = std.num.min((y * p.h.to_f64() + reach).to_u64() + 1, p.h.to_u64())
+    let sum = Linear { r: 0.0, g: 0.0, b: 0.0 }
+    let n: f64 = 0.0
+    for py in top..bottom {
+        for px in left..right {
+            let i = (py * p.w.to_u64() + px) * 4
+            if p.rgba[i + 3] < 128 { continue }
+            let c = Rgb8 { r: p.rgba[i], g: p.rgba[i + 1], b: p.rgba[i + 2] }.to_linear()
+            sum = Linear { r: sum.r + c.r, g: sum.g + c.g, b: sum.b + c.b }
+            n += 1.0
+        }
+    }
+    let seen = std.f64.max(n, 1.0)
+    Linear { r: sum.r / seen, g: sum.g / seen, b: sum.b / seen }.to_rgb()
+}
+
+/// The color under a point of a box that the picture covers, as `object-fit: cover` shows it. `focus` is the
+/// part of what does not fit that stays out at the top.
+pub fn Photo.under(p: Photo, x: f64, y: f64, w: f64, h: f64, focus: f64) -> Option<Rgb8> {
+    if p.w == 0 || p.h == 0 || w <= 0.0 || h <= 0.0 { return .None }
+    let scale = std.f64.max(w / p.w.to_f64(), h / p.h.to_f64())
+    let shown_w = p.w.to_f64() * scale
+    let shown_h = p.h.to_f64() * scale
+    p.at((x + (shown_w - w) / 2.0) / shown_w, (y + (shown_h - h) * focus) / shown_h)
+}

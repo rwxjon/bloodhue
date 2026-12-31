@@ -1,0 +1,132 @@
+namespace bloodhue
+
+priv fn sorted_share(parts: [(Rgb8, u64)], k: Sorting) -> Vec<f64> {
+    [std.f64.round(p.share * 1000.0) / 1000.0 for p in read_pixels(stripes(parts)).sorted(k)]
+}
+
+priv const VERMILION: Rgb8 = Rgb8 { r: 200, g: 40, b: 30 }
+priv const COBALT: Rgb8 = Rgb8 { r: 40, g: 90, b: 190 }
+priv const GRANITE: Rgb8 = Rgb8 { r: 128, g: 128, b: 128 }
+
+test "a harmony gives the angles of its arms, starting with the first" {
+    assert Harmony.Complementary.arms(20.0, .None) == [20.0, 200.0]
+    assert Harmony.Triad.arms(300.0, .None) == [300.0, 60.0, 180.0]
+    assert Harmony.Square.arms(50.0, .None) == [50.0, 140.0, 230.0, 320.0]
+    assert Harmony.Split.arms(210.0, .Some(20.0)) == [210.0, 10.0, 50.0]
+    assert Harmony.Mono.arms(75.0, .None) == [75.0]
+}
+
+test "every harmony has as many arms as hues, and all of them are angles" {
+    for x in [
+        (Harmony.Mono, 1u64), (Harmony.Shades, 1), (Harmony.Analogous, 3), (Harmony.Complementary, 2), (Harmony.Split, 3),
+        (Harmony.DoubleSplit, 5), (Harmony.Triad, 3), (Harmony.Square, 4), (Harmony.Tetrad, 4), (Harmony.Compound, 3),
+    ] {
+        let (h, n) = x
+        for start in [0.0f64, 123.0, 359.5] {
+            let arms = h.arms(start, .None)
+            std.r#test.assert_eq("$h", arms.len(), n)
+            for a in arms { assert a >= 0.0 && a < 360.0 }
+            assert near(arms[0], start, 0.001)
+        }
+    }
+}
+
+test "each color goes with the nearest arm, on the wheel that the harmony uses" {
+    let k = Harmony.Complementary.sorting(.Light, 5.0, .None)
+    assert k.place(VERMILION) == .Some(0) && k.place(COBALT) == .Some(1)
+    // Across zero degrees too.
+    assert Harmony.Complementary.sorting(.Light, 355.0, .None).place(VERMILION) == .Some(0)
+    // Yellow is 60 degrees on the RGB wheel and 120 on the paint one.
+    let yellow = Rgb8 { r: 230, g: 220, b: 20 }
+    assert Sorting.Arms(.Light, [60.0, 120.0]).place(yellow) == .Some(0)
+    assert Sorting.Arms(.Paint, [60.0, 120.0]).place(yellow) == .Some(1)
+}
+
+test "black, white, grays and old paper have no hue to sort" {
+    let k = Harmony.Triad.sorting(.Light, 0.0, .None)
+    for i in 0u64..256u64 { let v = i.to_u8(); assert k.place(Rgb8 { r: v, g: v, b: v }) is .None }
+    // The paper of two posters and the nearly black blue of a night.
+    for c in [Rgb8 { r: 235, g: 226, b: 205 }, Rgb8 { r: 214, g: 205, b: 186 }, Rgb8 { r: 3, g: 5, b: 16 }] { assert !is_tinted(c) }
+    // As far from gray as the paper, but nobody would call this wall white.
+    assert is_tinted(Rgb8 { r: 176, g: 226, b: 210 })
+}
+
+test "with a single hue, colors are sorted by their light" {
+    let k = Harmony.Shades.sorting(.Light, 210.0, .None)
+    assert k is .Lights && k.len() == 3
+    for x in [(0.22f64, 0u64), (0.5, 1), (0.85, 2)] {
+        let (l, place) = x
+        assert k.place(Hsl { h: 210.0, s: 0.7, l }.to_rgb()) == .Some(place)
+    }
+}
+
+test "the parts are what each color covers, with the grays at the end" {
+    let k = Harmony.Complementary.sorting(.Light, 5.0, .None)
+    assert sorted_share([(VERMILION, 500), (COBALT, 300), (GRANITE, 200)], k) == [0.5, 0.3, 0.2]
+    assert sorted_share([(COBALT, 1000)], k) == [0.0, 1.0, 0.0]
+    assert sorted_share([(GRANITE, 1000)], k) == [0.0, 0.0, 1.0]
+    for p in read_pixels([]).sorted(k) { assert p.share == 0.0 && p.shades.is_empty() }
+}
+
+test "the shades of a part go from dark to light and add up to one" {
+    let k = Harmony.Shades.sorting(.Light, 210.0, .None)
+    let tones: Vec<(Rgb8, u64)> = []
+    for i in 1u64..19u64 { tones.push((Hsl { h: 210.0, s: 0.7, l: i.to_f64() * 0.05 }.to_rgb(), 60)) }
+    for p in read_pixels(stripes(tones)).sorted(k) {
+        if p.shades.is_empty() { continue }
+        assert p.shades.len() <= MAX_SHADES
+        let sum = 0.0
+        let was = -1.0
+        for s in p.shades { sum += s.share; let l = s.rgb.to_lab().l; assert l >= was; was = l }
+        assert near(sum, 1.0, 1.0e-9)
+    }
+}
+
+test "showing one color keeps it as it was and leaves the rest without hue" {
+    let look = Harmony.Complementary.sorting(.Light, 5.0, .None).only(0)
+    let kept = look.of(VERMILION)
+    assert std.num.max(kept.r, VERMILION.r) - std.num.min(kept.r, VERMILION.r) <= 2 && kept.r > kept.g + 100
+    assert !is_tinted(look.of(COBALT))
+    // What loses its hue keeps its light.
+    assert near(look.of(COBALT).to_linear().luminance(), COBALT.to_linear().luminance(), 0.01)
+    // There is no such color, so nothing is left.
+    let none = Harmony.Complementary.sorting(.Light, 5.0, .None).only(2)
+    assert !is_tinted(none.of(VERMILION)) && !is_tinted(none.of(COBALT))
+}
+
+test "each color is in sight in one of the parts" {
+    let k = Harmony.Square.sorting(.Light, 40.0, .None)
+    let looks = [k.only(i) for i in 0u64..k.len()]
+    for deg in 0u64..24u64 {
+        let c = Hsl { h: deg.to_f64() * 15.0 + 4.0, s: 0.75, l: 0.5 }.to_rgb()
+        let assert .Some(at) = k.place(c)
+        let best = 0u64
+        for i in 1u64..looks.len() { if looks[i].of(c).to_lab().chroma() > looks[best].of(c).to_lab().chroma() { best = i } }
+        assert best == at
+    }
+}
+
+test "how well a picture follows a harmony depends on where its color falls" {
+    let arms = Harmony.Complementary.arms(20.0, .None)
+    let all = read_pixels(stripes([(VERMILION, 500), (COBALT, 500)]))
+    let (sum, least) = all.follows(.Light, arms, 25.0)
+    assert sum > 0.99 && least > 0.3
+    // Half of the color is a green that has no arm there.
+    let (some, _) = read_pixels(stripes([(VERMILION, 500), (Rgb8 { r: 40, g: 170, b: 60 }, 500)])).follows(.Light, arms, 25.0)
+    assert some < 0.7
+    assert read_pixels(stripes([(GRANITE, 1000)])).follows(.Light, arms, 25.0) == (0.0, 0.0)
+}
+
+priv fn outline_at(c: Rgb8) -> u64 { (c.to_hsl().h / 360.0 * OUTLINE.to_f64()).to_u64() % OUTLINE }
+
+test "the outline points to the colors of the picture" {
+    let k = Harmony.Complementary.sorting(.Light, 5.0, .None)
+    let r = read_pixels(stripes([(VERMILION, 700), (COBALT, 300)]))
+    let whole = r.outline(.Light, k, .None)
+    assert whole.len() == OUTLINE
+    assert whole[outline_at(VERMILION)] > 0.9 && whole[outline_at(COBALT)] > 0.2 && whole[outline_at(COBALT)] < whole[outline_at(VERMILION)] && whole[outline_at(Rgb8 { r: 0, g: 200, b: 0 })] == 0.0
+    // On its own, a color keeps its size and the other is gone.
+    let blue = r.outline(.Light, k, .Some(1))
+    assert near(blue[outline_at(COBALT)], whole[outline_at(COBALT)], 1.0e-9) && blue[outline_at(VERMILION)] == 0.0
+    for x in read_pixels(stripes([(GRANITE, 1000)])).outline(.Light, k, .None) { assert x == 0.0 }
+}

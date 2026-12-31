@@ -1,7 +1,5 @@
 namespace bloodhue
 
-priv const PAPER: Rgb8 = Rgb8 { r: 255, g: 255, b: 255 }
-
 test "the black body has the chromaticities of the CIE" {
     // Planck's law integrated with the CIE 1931 observer. 2856 K is the standard illuminant A.
     for row in [
@@ -35,22 +33,12 @@ test "the higher the temperature, the less red and the more blue" {
 test "daylight is white on the screen, sunset is orange and a clear sky is blue" {
     let white = lamp(6500.0)
     for x in [white.r, white.g, white.b] { assert x > 0.94 && x <= 1.0 }
-    let sunset = PAPER.under(lamp(2000.0), 1.0).to_hsl()
+    let sunset = lamp(2000.0).to_rgb().to_hsl()
     assert hue_gap(sunset.h, 30.0) < 5.0 && sunset.s > 0.95
-    let sky = PAPER.under(lamp(12000.0), 1.0).to_hsl()
+    let sky = lamp(12000.0).to_rgb().to_hsl()
     assert hue_gap(sky.h, 222.0) < 10.0
 }
 
 test "temperatures out of range stay at the ends" {
     assert lamp(0.0) == lamp(KELVIN_MIN) && lamp(1.0e9) == lamp(KELVIN_MAX)
-}
-
-test "a surface under a light keeps to what it reflects" {
-    let red = Rgb8 { r: 200, g: 0, b: 0 }
-    for t in [2000.0f64, 5500.0, 9000.0] {
-        let seen = red.under(lamp(t), 1.0)
-        assert seen.g == 0 && seen.b == 0 && seen.r > 0
-        assert red.under(lamp(t), 0.0) == Rgb8 { r: 0, g: 0, b: 0 }
-        assert red.under(lamp(t), 0.5).r < seen.r
-    }
 }

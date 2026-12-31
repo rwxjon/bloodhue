@@ -14,6 +14,9 @@ priv fn sample_assets() -> Assets {
         photos: [[0xabu8, 0xcdu8]],
         thumbs: [[1u8, 2u8, 3u8]],
         styles: [[4u8, 5u8, 6u8]],
+        plates: [[7u8, 8u8, 9u8]],
+        pictures: "/* pictures */",
+        spines: [[1u8, 1u8, 1u8]],
         scenes: [[0x5au8, 0xb1u8, 0xe5u8, 0xc3u8], [0x9fu8, 0x07u8, 0xd4u8, 0x6bu8]],
         small_scene: [0x3cu8, 0xe8u8, 0x71u8, 0xa6u8],
         licenses: "MIT License, SIL OPEN FONT LICENSE",
@@ -98,6 +101,77 @@ test "the photos to copy a style from open, and only the last one is in black an
         for i in 0u64..all.len() {
             let photo = bloodhue.open_photo(std.sys.Fs.read("site/assets/photos/${all[i].file}.webp")?)?
             std.r#test.assert_eq(all[i].file, photo.style().is_gray(), i + 1 == all.len())
+        }
+    }
+}
+
+test "only the single file carries the pictures of the Learn screen, and answers for them" {
+    let file = render(sample_assets(), home(STANDALONE))?
+    let website = render(sample_assets(), home("web/index.html"))?
+    let first = bloodhue.ui.plates()[0].url()
+    assert file.contains("<script type=\"text/plain\" data-picture=\"$first\">BwgJ</script>") && file.contains("/* pictures */")
+    assert !website.contains("data-picture") && !website.contains("/* pictures */")
+    let spine = bloodhue.ui.spines()[0].clone()
+    assert file.contains(".spine__picture--$spine{background-image:url(\"data:image/webp;base64,AQEB\")}")
+    assert website.contains(".spine__picture--$spine{background-image:url(\"/learn/thumb/$spine.webp\")}")
+}
+
+/// The pictures of these pages, opened as the app does.
+priv fn each_plate(pages: [bloodhue.ui.Page], look: (bloodhue.ui.Page, bloodhue.ui.Plate, bloodhue.Photo) -> ()) needs { std.sys.Fs } fails { std.sys.IoError, std.NotFound } {
+    for page in pages {
+        for plate in page.plates() {
+            let .Some(photo) = bloodhue.open_picture(std.sys.Fs.read("site/assets${plate.url()}")?) else { fail std.NotFound {} }
+            look(page, plate, photo)
+        }
+    }
+}
+
+/// The pictures of a harmony have at least this part of their color near its angles, and none of its angles is empty.
+priv const FOLLOWED: f64 = 0.75
+priv const PRESENT: f64 = 0.04
+
+priv fn check_harmonies(pages: [bloodhue.ui.Page]) needs { std.sys.Fs, std.test.Asserts } fails { std.sys.IoError, std.NotFound } {
+    each_plate(pages) { page, plate, photo =>
+        std.r#test.assert_eq(plate.file, (photo.w, photo.h), (plate.w, plate.h))
+        if page is .Harmony(h) && plate.study is .Sorted { model, angle, spread, .. } {
+            let (coverage, least) = bloodhue.read_pixels(photo.rgba).follows(model, h.arms(angle, spread), 30.0)
+            std.r#test.assert_eq("${plate.file} $coverage $least", coverage >= FOLLOWED && least >= PRESENT, true)
+        }
+    }?
+}
+
+// In several tests, so that they run at the same time.
+test "the pictures of the first harmonies follow them" {
+    provide { std.sys.Host } { check_harmonies(bloodhue.ui.Chapter.Harmonies.pages()[0u64..3u64])? }
+}
+
+test "the pictures of the harmonies with an opposite follow them" {
+    provide { std.sys.Host } { check_harmonies(bloodhue.ui.Chapter.Harmonies.pages()[3u64..6u64])? }
+}
+
+test "the pictures of the last harmonies follow them" {
+    provide { std.sys.Host } { check_harmonies(bloodhue.ui.Chapter.Harmonies.pages()[6u64..10u64])? }
+}
+
+test "the pictures of the basics have the size and the colors that their pages tell" {
+    provide { std.sys.Host } {
+        each_plate(bloodhue.ui.Chapter.Basics.pages()) { page, plate, photo =>
+            std.r#test.assert_eq(plate.file, (photo.w, photo.h), (plate.w, plate.h))
+            let seen = bloodhue.ui.study(page, plate, photo.clone())
+            // In Proportion, one color leads, another follows and the third is an accent.
+            if page is .Topic(.Proportion) {
+                assert seen.parts.len() == 3 && seen.parts[0].share > seen.parts[1].share && seen.parts[1].share > seen.parts[2].share
+                assert seen.parts[0].share >= 0.5 && seen.parts[2].share <= 0.15
+            }
+        }?
+    }
+}
+
+test "the shelf has a small picture for each page" {
+    provide { std.sys.Host } {
+        for file in bloodhue.ui.spines() {
+            let .Some(photo) = bloodhue.open_picture(std.sys.Fs.read("site/assets${bloodhue.ui.spine_url(file)}")?) else { fail std.NotFound {} }
+            assert photo.w == 320 && photo.h == 214
         }
     }
 }
