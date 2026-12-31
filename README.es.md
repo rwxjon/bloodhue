@@ -96,7 +96,7 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
 | `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
 

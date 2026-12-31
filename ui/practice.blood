@@ -121,7 +121,7 @@ priv fn on_practice(mut s: State, move msg: PracticeMsg, mut c: web.Cmds<Msg>) {
             if s.practice.told is .None { c.skip_draw(); return }
             ask(mut s.practice)
             c.scroll_to(0.0, 0.0)
-            c.focus_target(.Select(".brief__title"), prevent_scroll: true)
+            c.focus_target(.Select(".brief .name"), prevent_scroll: true)
         },
         .Stored(text) => {
             let stored = match text { .Some(x) => bloodhue.read_progress(x), .None => bloodhue.Progress.new() }
@@ -143,7 +143,7 @@ priv fn on_practice(mut s: State, move msg: PracticeMsg, mut c: web.Cmds<Msg>) {
             }
             s.active = 0
             refresh(mut s)
-            s.screen = .Wheel
+            open_screen(mut s, .Wheel, mut c)
         },
     }
 }
@@ -288,18 +288,15 @@ priv fn draw_brief(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
     let exercises: Vec<(bloodhue.Exercise, str, str)> = []
     for e in bloodhue.EXERCISES { let (name, about) = exercise_text(s.lang, e); exercises.push((e, name, about)) }
     let (title, line) = match p.told { .Some(told) => result_text(s, told, w), .None => question_text(p, w, t) }
-    v.section(key: "brief", class: "brief") { v =>
-        draw_switch(w.exercises_label, exercises, p.exercise, mut v) { e => .Practice(.SetExercise(e)) }
+    v.section(key: "brief", class: if p.told is .None { "panel brief brief--asked" } else { "panel brief" }) { v =>
         // It is always there, so that screen readers announce both the question and the result.
-        v.div(role: "status") { v =>
-            v.h2(class: "name brief__title", tab: .Skip) { v => v.text(title) }
-            v.p { v => v.text(line) }
-        }
+        draw_title(Title { text: title.clone(), line: line.clone(), live: true, tab: .Skip }, mut v)
+        draw_switch(w.exercises_label, exercises, p.exercise, mut v) { e => .Practice(.SetExercise(e)) }
         let .Some(told) = p.told else { return }
         if p.question is .Harmony { palette, .. } {
             v.p { v => v.text("${lesson(s.lang, palette.rule).title}. ${lesson(s.lang, palette.rule).why}") }
         } else { draw_miss(s, told, w, t, mut v) }
-        v.div(class: "brief__actions") { v =>
+        v.div(class: "actions") { v =>
             v.button("next", w.next, .Practice(.Next), class: "action action--main brief__next")
             if !(p.question is .Match { .. }) { draw_action("open", t.see_on_wheel, w.tip_open, .Practice(.SeeOnWheel), mut v) }
         }
@@ -379,7 +376,7 @@ priv fn draw_setting<T: Eq + Copy>(
     label: str, note: str, options: [(T, str, str)], now: T, mut v: web.View<Msg>, send: T -> Msg
 ) {
     v.div(key: label, class: "setting") { v =>
-        v.p(class: "quiet") { v => v.text(label) }
+        v.p { v => v.text(label) }
         draw_switch(label, options, now, mut v, send)
         if !note.is_empty() { v.p(class: "quiet") { v => v.text(note) } }
     }
@@ -389,7 +386,8 @@ priv fn draw_setting<T: Eq + Copy>(
 priv fn draw_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
     let p = s.practice
     let r = p.progress.of(p.exercise)
-    v.section(key: "progress", class: "progress") { v =>
+    v.section(key: "progress", class: "panel progress") { v =>
+        draw_title(Title { text: w.progress_title.clone(), line: w.progress_note.clone() }, mut v)
         v.ul(class: "marks") { v =>
             draw_row(w.streak, w.tip_streak, "${r.streak}", mut v)
             draw_row(w.best, w.tip_best, "${r.best}", mut v)
@@ -411,7 +409,7 @@ priv fn draw_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>
 priv fn draw_practice(s: State, t: Texts, mut v: web.View<Msg>) {
     let w = practice_texts(s.lang)
     let all = planes(s.practice, w)
-    v.main(key: "practice", class: "practice") { v =>
+    v.main(key: "practice", class: "screen screen--three practice") { v =>
         draw_brief(s, w, t, mut v)
         draw_planes(s, w, all, mut v)
         v.section(key: "answer", class: "answer") { v =>

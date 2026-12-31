@@ -169,6 +169,7 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
         draw_help(s, t, mut v)
         v.div(key: "about", id: "about", class: "pop", label: t.about_title) { v =>
             v.attr("popover", "auto")
+            draw_window_head(t.about_title, t, mut v, "about")
             draw_about(s, t, mut v)
         }
     }
@@ -177,7 +178,8 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
 priv fn draw_saved(s: State, t: Texts, mut v: web.View<Msg>) {
     v.div(key: "saved", id: "saved", class: "pop", label: t.saved_title) { v =>
         v.attr("popover", "auto")
-        v.button("save", t.save, .Save, class: "action")
+        draw_window_head(t.saved_title, t, mut v, "saved")
+        v.button("save", t.save, .Save, class: "action action--main")
         if s.saved.is_empty() { v.p(key: "none", class: "quiet") { v => v.text(t.saved_empty) } }
         for i in 0u64..s.saved.len() {
             let key = "p$i"
@@ -201,7 +203,7 @@ priv fn draw_saved(s: State, t: Texts, mut v: web.View<Msg>) {
 priv fn draw_export(s: State, t: Texts, mut v: web.View<Msg>) {
     let colors = s.palette.rgb()
     v.details(key: "export", class: "more share__export") { v =>
-        v.summary { v => v.h3 { v => v.text(t.export_title) } }
+        v.summary { v => v.h3(class: "subtitle") { v => v.text(t.export_title) } }
         v.p(class: "quiet") { v => v.text(t.tip_export) }
         v.div(role: "group", label: t.copy_title) { v =>
             v.p(class: "pop__title") { v => v.text(t.copy_title) }
@@ -254,6 +256,7 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
 priv fn draw_help(s: State, t: Texts, mut v: web.View<Msg>) {
     v.div(key: "help", id: "help", class: "pop", label: t.help_title) { v =>
         v.attr("popover", "auto")
+        draw_window_head(t.help_title, t, mut v, "help")
         v.dl(class: "guide-list") { v =>
             for x in help(s, t) {
                 let (name, about) = x
@@ -262,7 +265,10 @@ priv fn draw_help(s: State, t: Texts, mut v: web.View<Msg>) {
             }
         }
         // En el móvil no cabe un botón aparte, así que «Acerca de» va aquí.
-        draw_about(s, t, mut v)
+        v.div(key: "more", class: "help__about") { v =>
+            v.h3(class: "subtitle") { v => v.text(t.about_title) }
+            draw_about(s, t, mut v)
+        }
     }
 }
 
@@ -304,7 +310,7 @@ priv fn draw_about(s: State, t: Texts, mut v: web.View<Msg>) {
             draw_link(AUTHOR, AUTHOR_URL, mut v)
             v.text(t.about_what)
         }
-        v.h2 { v => v.text(t.about_data) }
+        v.h3(class: "subtitle") { v => v.text(t.about_data) }
         for x in [
             t.about_photos.clone(), t.about_saved.clone(), share_texts(s.lang).about, t.about_offline.clone(),
             t.about_tracking.clone(), t.about_terms.clone(),
@@ -383,8 +389,8 @@ priv fn draw_ranges(s: State, t: Texts, mut v: web.View<Msg>) {
 priv fn draw_color(s: State, t: Texts, mut v: web.View<Msg>) {
     let rgb = s.pick().to_rgb()
     let bad = bloodhue.parse_hex(s.hex) is .None
-    v.section(class: "color", label: t.color_label) { v =>
-        v.h2(class: "name") { v => v.text(color_name(s.lang, rgb)) }
+    v.section(class: "panel color", label: t.color_label) { v =>
+        draw_title(Title { text: color_name(s.lang, rgb).clone() }, mut v)
         v.el("input", key: "hex", class: "hex", label: t.hex) { v =>
             v.attr("type", "text"); v.attr("spellcheck", "false"); v.attr("autocomplete", "off")
             v.attr("maxlength", "9")
@@ -421,10 +427,8 @@ priv fn draw_harmony(s: State, t: Texts, mut v: web.View<Msg>) {
     let rule = s.palette.rule
     let l = lesson(s.lang, rule)
     let gray = s.is_gray()
-    v.section(class: "harmony", label: t.harmony_label) { v =>
-        // Los nombres largos van más pequeños para que las figuras no se muevan al elegir otra.
-        v.h2(class: if l.name.len() > 16 { "name name--long" } else { "name" }) { v => v.text(l.name) }
-        v.p(class: "harmony__title") { v => v.text(if gray { t.gray_pick_title } else { l.title }) }
+    v.section(class: "panel harmony", label: t.harmony_label) { v =>
+        draw_title(Title { text: l.name.clone(), line: if gray { t.gray_pick_title.clone() } else { l.title.clone() } }, mut v)
         v.div(class: "glyphs", role: "group", label: t.harmony_label) { v =>
             for h in bloodhue.HARMONIES {
                 let name = lesson(s.lang, h).name
@@ -463,9 +467,9 @@ priv fn draw_picker(s: State, t: Texts, mut v: web.View<Msg>) {
             v.attr("type", "file"); v.attr("accept", "image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff")
             v.on(web.CHANGE) { _ => .Some(.PhotoChosen) }
         }
-        if ready { v.span(class: "pick__button") { v => v.text(t.choose_other) }; return }
+        if ready { v.span(class: "action") { v => v.text(t.choose_other) }; return }
         v.span(class: "pick__title") { v => v.text(if s.shot is .Reading { t.reading } else if s.screen is .Grade { look_texts(s.lang).tip_nav } else { t.drop }) }
-        v.span(class: "pick__button") { v => v.text(t.choose) }
+        v.span(class: "action action--main") { v => v.text(t.choose) }
         v.span(class: "quiet") { v => v.text(t.privacy) }
     }
 }
@@ -555,21 +559,12 @@ priv fn fill(phrase: str, m: bloodhue.Match, s: State, r: bloodhue.Reading, t: T
 }
 
 priv fn draw_verdict(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View<Msg>) {
-    let verdict = r.verdict(s.palette.model)
-    v.div(class: "verdict") { v =>
-        let (title, note): (str, str) = match verdict {
-            .Neutral => (t.neutral.clone(), t.neutral_note.clone()),
-            .Loose(m) => (t.loose.clone(), fill(t.loose_note, m, s, r, t)),
-            .Follows(m) => (lesson(s.lang, m.harmony).name.clone(), fill(t.follows_note, m, s, r, t)),
-        }
-        v.h2(class: "name") { v => v.text(title) }
-        v.p { v => v.text(note) }
-        v.div(class: "verdict__actions") { v =>
-            draw_action("see", t.see_on_wheel, t.tip_see, .SeeOnWheel, mut v)
-            let w = share_texts(s.lang)
-            draw_action("share", w.from_photo, w.tip_from_photo, .OpenShare, mut v)
-        }
+    let (title, note): (str, str) = match r.verdict(s.palette.model) {
+        .Neutral => (t.neutral.clone(), t.neutral_note.clone()),
+        .Loose(m) => (t.loose.clone(), fill(t.loose_note, m, s, r, t)),
+        .Follows(m) => (lesson(s.lang, m.harmony).name.clone(), fill(t.follows_note, m, s, r, t)),
     }
+    draw_title(Title { text: move title, line: move note }, mut v)
 }
 
 priv fn draw_gradient(s: State, t: Texts, mut v: web.View<Msg>) {
@@ -608,7 +603,7 @@ priv fn draw_photo_fault(e: PhotoFault, t: Texts, mut v: web.View<Msg>) {
 
 priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
-    v.main(key: "photo", class: if ready { "photo photo--ready" } else { "photo" }) { v =>
+    v.main(key: "photo", class: if ready { "screen photo photo--ready" } else { "screen photo" }) { v =>
         if s.example is .Some(_) { v.class("photo--credited") }
         if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
         draw_picker(s, t, mut v)
@@ -617,15 +612,20 @@ priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
             .Ready(shot) => {
                 draw_stage(s, t, mut v)
                 if s.example is .Some(i) { draw_credit(examples()[i], t, mut v) }
-                v.div(key: "read", class: "photo__read") { v =>
-                    v.div { v =>
+                v.div(key: "read", class: "panel photo__read") { v =>
+                    draw_verdict(s, shot.reading, t, mut v)
+                    v.div(key: "moods", class: "photo__moods") { v =>
                         let moods: Vec<(bloodhue.Mood, str, str)> = []
                         for m in bloodhue.MOODS { moods.push((m, mood_name(s.lang, m), mood_tip(s.lang, m))) }
                         draw_switch(t.mood_label, moods, s.sample.mood, mut v) { m => .SetMood(m) }
                         if s.from_photo() { v.p(key: "hint", class: "quiet") { v => v.text(t.spots_hint) } }
                         else { v.button("use", t.use_theme, .UseTheme, class: "action") }
                     }
-                    draw_verdict(s, shot.reading, t, mut v)
+                    v.div(key: "do", class: "actions photo__do") { v =>
+                        draw_action("see", t.see_on_wheel, t.tip_see, .SeeOnWheel, mut v)
+                        let w = share_texts(s.lang)
+                        draw_action("share", w.from_photo, w.tip_from_photo, .OpenShare, mut v)
+                    }
                     draw_gradient(s, t, mut v)
                 }
             },
@@ -684,45 +684,45 @@ priv fn draw_contrast(s: State, t: Texts, mut v: web.View<Msg>) {
     let back = colors[s.back_at]
     let x = bloodhue.contrast(text, back)
     let same = s.text_at == s.back_at
-    v.section(class: "contrast", label: t.contrast_title) { v =>
-        v.div(class: "sample") { v =>
-            v.attr("style", "color:${text.hex()};background:${back.hex()}")
-            v.p(class: "sample__big") { v => v.text("Aa"); v.aria(.Other("hidden", "true")) }
-            v.p { v => v.text(t.sample) }
-        }
+    v.section(key: "contrast", class: "panel contrast", label: t.contrast_title) { v =>
+        draw_title(Title {
+            text: "${t.contrast_title} ${ratio(s.lang, x)}", line: if same { t.reads_same.clone() } else { legibility(x, t) },
+            tip: t.tip_contrast.clone(), live: true,
+        }, mut v)
         v.div(class: "contrast__pick") { v =>
             draw_choice(s, t.text_label, t.tip_text, s.text_at, mut v) { i => .SetText(i) }
             draw_choice(s, t.back_label, t.tip_back, s.back_at, mut v) { i => .SetBack(i) }
             if x < bloodhue.AA_TEXT && !same { draw_action("fix", t.fix, t.tip_fix, .FixContrast, mut v) }
         }
-        v.div(role: "status") { v =>
-            v.h2(class: "name", tab: .Yes) { v => tip(t.tip_contrast, mut v); v.text("${t.contrast_title} ${ratio(s.lang, x)}") }
-            v.p { v => v.text(if same { t.reads_same.clone() } else { legibility(x, t) }) }
-            v.ul(class: "marks") { v =>
-                for row in [
-                    (t.normal_text.clone(), t.tip_normal.clone(), bloodhue.AA_TEXT),
-                    (t.large_text.clone(), t.tip_large.clone(), bloodhue.AA_LARGE),
-                    (t.strict_text.clone(), t.tip_strict.clone(), bloodhue.AAA_TEXT),
-                ] {
-                    let (name, about, min) = row
-                    let ok = x >= min
-                    v.li(class: if ok { "marks__row" } else { "marks__row marks__row--bad" }) { v =>
-                        v.span(tab: .Yes) { v => tip(about, mut v); v.text(name) }
-                        v.span { v =>
-                            tip((if ok { t.tip_enough.clone() } else { t.tip_short.clone() }).replace("{x}", ratio(s.lang, x)), mut v)
-                            v.text(if ok { "✓ ${t.pass}" } else { "✕ ${t.fail}" })
-                        }
+        v.ul(class: "marks") { v =>
+            for row in [
+                (t.normal_text.clone(), t.tip_normal.clone(), bloodhue.AA_TEXT),
+                (t.large_text.clone(), t.tip_large.clone(), bloodhue.AA_LARGE),
+                (t.strict_text.clone(), t.tip_strict.clone(), bloodhue.AAA_TEXT),
+            ] {
+                let (name, about, min) = row
+                let ok = x >= min
+                v.li(class: if ok { "marks__row" } else { "marks__row marks__row--bad" }) { v =>
+                    v.span(tab: .Yes) { v => tip(about, mut v); v.text(name) }
+                    v.span { v =>
+                        tip((if ok { t.tip_enough.clone() } else { t.tip_short.clone() }).replace("{x}", ratio(s.lang, x)), mut v)
+                        v.text(if ok { "✓ ${t.pass}" } else { "✕ ${t.fail}" })
                     }
                 }
             }
         }
     }
+    v.div(key: "sample", class: "sample") { v =>
+        v.attr("style", "color:${text.hex()};background:${back.hex()}")
+        v.p(class: "sample__big") { v => v.text("Aa"); v.aria(.Other("hidden", "true")) }
+        v.p { v => v.text(t.sample) }
+    }
 }
 
 priv fn draw_vision(s: State, t: Texts, mut v: web.View<Msg>) {
     let colors = s.palette.rgb()
-    v.section(class: "vision", label: t.vision_title) { v =>
-        v.h2(class: "name", tab: .Yes) { v => tip(t.tip_vision, mut v); v.text(t.vision_title) }
+    v.section(key: "vision", class: "panel vision", label: t.vision_title) { v =>
+        draw_title(Title { text: t.vision_title.clone(), line: "${t.tip_vision}." }, mut v)
         v.div(class: "vision__row") { v =>
             v.p { v => v.text(t.normal_vision) }
             draw_strip(colors, mut v)
@@ -747,7 +747,7 @@ priv fn draw_vision(s: State, t: Texts, mut v: web.View<Msg>) {
                 }
             }
         }
-        v.p(class: "quiet") { v => v.text(t.vision_note) }
+        v.p(class: "quiet vision__note") { v => v.text(t.vision_note) }
     }
 }
 
@@ -814,14 +814,14 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     v.div(class: if s.hushed { "app app--hushed" } else { "app" }) { v =>
         draw_head(s, t, mut v)
         match s.screen {
-            .Wheel => v.main(key: "wheel", class: "studio") { v =>
+            .Wheel => v.main(key: "wheel", class: "screen screen--three studio") { v =>
                 draw_color(s, t, mut v)
                 draw_center(s, t, mut v)
                 draw_harmony(s, t, mut v)
             },
             .Photo => draw_photo(s, t, mut v),
             .Grade => draw_look(s, t, mut v),
-            .Check => v.main(key: "check", class: "check") { v =>
+            .Check => v.main(key: "check", class: "screen screen--three check") { v =>
                 draw_contrast(s, t, mut v)
                 draw_vision(s, t, mut v)
             },
@@ -830,6 +830,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         // Practice does not show the palette, so what talks about it waits.
         if !(s.screen is .Practice) {
             draw_band(s, t, mut v)
+            draw_down(s, t, mut v)
             draw_arrival(s, mut v)
         }
         draw_share(s, t, mut v)

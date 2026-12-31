@@ -5,7 +5,6 @@ namespace bloodhue.ui
 pub struct ShareTexts {
     pub title: str
     pub tip: str
-    pub close: str
     pub image_title: str
     /// What the image shows: the photo with its colors, or only the palette.
     pub image_of: str
@@ -39,7 +38,6 @@ pub fn share_texts(l: Lang) -> ShareTexts {
         .Es => ShareTexts {
             title: "Compartir",
             tip: "Un enlace, una imagen o los colores para otros programas",
-            close: "Cerrar",
             image_title: "Imagen",
             image_of: "Qué lleva la imagen",
             with_photo: "Foto y colores",
@@ -66,7 +64,6 @@ pub fn share_texts(l: Lang) -> ShareTexts {
         .En => ShareTexts {
             title: "Share",
             tip: "A link, an image or the colors for other apps",
-            close: "Close",
             image_title: "Image",
             image_of: "What the image shows",
             with_photo: "Photo and colors",
