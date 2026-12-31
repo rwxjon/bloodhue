@@ -1,0 +1,177 @@
+namespace bloodhue
+
+priv const SEEDS: u64 = 300
+
+priv fn sights() -> Vec<Option<Vision>> { [.None, .Some(.Deutan), .Some(.Protan), .Some(.Tritan)] }
+
+priv fn ask(e: Exercise, m: Model, sight: Option<Vision>, seed: u64) -> Question {
+    let r = std.rand.seeded(seed)
+    Question.new(e, m, sight, mut r)
+}
+
+test "points go from 100 for an invisible difference to 0" {
+    assert points(0.0) == 100 && points(1.0) == 100
+    assert points(9.0) == HIT && points(9.3) < HIT
+    assert points(41.0) == 0 && points(120.0) == 0
+    for i in 0u64..500u64 { assert points(i.to_f64() / 10.0) >= points((i + 1).to_f64() / 10.0) }
+}
+
+test "a question never starts on a hit, whoever answers it" {
+    for sight in sights() {
+        for m in [Model.Light, Model.Paint] {
+            for seed in 0u64..SEEDS {
+                match ask(.Match, m, sight, seed) {
+                    .Match { target, start } => {
+                        assert points(start.gap(target, sight)) < HIT
+                        assert target.s >= 0.3 && target.l >= 0.3 && target.l <= 0.75
+                    },
+                    _ => { assert false },
+                }
+                match ask(.Opposite, m, sight, seed) {
+                    .Opposite { model, base, start } => {
+                        assert model == m && start.s == base.s && start.l == base.l
+                        assert points(start.gap(base.opposite(m), sight)) < HIT
+                    },
+                    _ => { assert false },
+                }
+            }
+        }
+    }
+}
+
+test "the sliders, which move in whole steps, can reach the exact answer" {
+    for m in [Model.Light, Model.Paint] {
+        for seed in 0u64..SEEDS {
+            let (answer, wheel): (Hsl, Model) = match ask(if seed % 2 == 0 { .Match } else { .Opposite }, m, .None, seed) {
+                .Match { target, .. } => (target, .Light),
+                .Opposite { base, .. } => (base.opposite(m), m),
+                .Harmony { .. } => { assert false; return },
+            }
+            let reached = Hsl {
+                h: wheel.hue_at(std.f64.round(wheel.angle_of(answer.h))),
+                s: std.f64.round(answer.s * 100.0) / 100.0,
+                l: std.f64.round(answer.l * 100.0) / 100.0,
+            }
+            assert reached.to_rgb() == answer.to_rgb()
+        }
+    }
+}
+
+test "the opposite depends on the wheel and going back returns the same color" {
+    let red = Hsl { h: 0.0, s: 1.0, l: 0.5 }
+    assert red.opposite(.Light).to_rgb() == rgb(0, 255, 255)
+    assert red.opposite(.Paint).to_rgb() == rgb(0, 255, 0)
+    for m in [Model.Light, Model.Paint] {
+        for i in 0u64..360u64 {
+            let c = Hsl { h: i.to_f64(), s: 0.8, l: 0.5 }
+            assert hue_gap(c.opposite(m).opposite(m).h, c.h) < 1.0e-6
+        }
+    }
+}
+
+test "a harmony question has five known colors and only one right answer" {
+    let asked: Vec<Harmony> = []
+    for m in [Model.Light, Model.Paint] {
+        for seed in 0u64..SEEDS {
+            match ask(.Harmony, m, .None, seed) {
+                .Harmony { palette, order, options } => {
+                    assert palette.model == m && options.len() == OPTIONS
+                    assert [h for h in options if h == palette.rule].len() == 1
+                    for i in 0u64..OPTIONS { for j in (i + 1u64)..OPTIONS { assert options[i] != options[j] } }
+                    for i in 0u64..STOPS { assert order.contains(i) }
+                    assert order.len() == STOPS && is_clear(palette)
+                    if !asked.contains(palette.rule) { asked.push(palette.rule) }
+                },
+                _ => { assert false },
+            }
+        }
+    }
+    assert asked.len() == NAMEABLE.len()
+}
+
+test "the harmonies on offer never share the same turns" {
+    for i in 0u64..NAMEABLE.len() {
+        for j in (i + 1u64)..NAMEABLE.len() { assert NAMEABLE[i].turns() != NAMEABLE[j].turns() }
+    }
+}
+
+test "the same seed asks the same question and another one does not" {
+    for e in EXERCISES {
+        assert ask(e, .Light, .None, 7) == ask(e, .Light, .None, 7)
+        assert ask(e, .Light, .None, 7) != ask(e, .Light, .None, 8)
+        assert ask(e, .Light, .None, 7).exercise() == e
+    }
+}
+
+test "a miss says how much each axis is off and which one matters most" {
+    let answer = Hsl { h: 10.0, s: 0.6, l: 0.5 }
+    let turned = Hsl { h: 350.0, ..answer }.miss(answer, .Light, .None)
+    assert near(turned.turn, -20.0, 1.0e-9) && turned.sat == 0.0 && turned.light == 0.0 && turned.worst == .Hue
+    let dull = Hsl { s: 0.2, ..answer }.miss(answer, .Light, .None)
+    assert near(dull.sat, -0.4, 1.0e-9) && dull.worst == .Saturation
+    let bright = Hsl { h: 12.0, s: 0.55, l: 0.8 }.miss(answer, .Light, .None)
+    assert near(bright.light, 0.3, 1.0e-9) && near(bright.turn, 2.0, 1.0e-9) && bright.worst == .Lightness
+    // On the paint wheel, green sits at 180° and yellow at 120°.
+    let paint = Hsl { h: 60.0, s: 1.0, l: 0.5 }.miss(Hsl { h: 120.0, s: 1.0, l: 0.5 }, .Paint, .None)
+    assert near(paint.turn, -60.0, 1.0e-9)
+}
+
+test "landmarks are the primaries and secondaries of each wheel" {
+    let yellow = rgb(255, 255, 0)
+    assert Model.Light.landmark(40.0, 5.0).to_rgb() == yellow
+    assert Model.Light.landmark(60.0, 5.0).to_rgb() == yellow
+    assert Model.Light.landmark(61.0, -5.0).to_rgb() == yellow
+    assert Model.Light.landmark(350.0, 5.0).to_rgb() == rgb(255, 0, 0)
+    assert Model.Light.landmark(350.0, -5.0).to_rgb() == rgb(255, 0, 255)
+    assert Model.Paint.landmark(100.0, 5.0).to_rgb() == yellow
+    assert Model.Paint.landmark(100.0, -5.0).to_rgb() == rgb(255, 128, 0)
+}
+
+test "a streak grows with hits and a miss ends it without losing the best one" {
+    let r = Record.default()
+    assert r.precision() is .None
+    for x in [100u64, 80u64, 95u64] { r.add(x) }
+    assert r.streak == 3 && r.best == 3 && r.precision() == .Some(92u64)
+    r.add(79)
+    assert r.streak == 0 && r.best == 3
+    r.add(90)
+    assert r.streak == 1 && r.best == 3
+    for i in 0u64..20u64 { r.add(i) }
+    assert r.recent == [10u64, 11u64, 12u64, 13u64, 14u64, 15u64, 16u64, 17u64, 18u64, 19u64]
+}
+
+test "progress survives being written and read" {
+    assert read_progress(write_progress(Progress.new())) == Progress.new()
+    for sight in sights() {
+        for m in [Model.Light, Model.Paint] {
+            let p = Progress.new()
+            p.sight = sight
+            p.model = m
+            for i in 0u64..12u64 { p.add(.Match, 70 + i * 2); p.add(.Harmony, if i == 4 { 0 } else { 100 }) }
+            assert read_progress(write_progress(p)) == p
+        }
+    }
+}
+
+test "damaged progress is ignored line by line" {
+    let fresh = Progress.new()
+    for text in [
+        "", "\n\n", "match", "match 3", "match a b", "match -1 2", "match 3 4 101", "match 99999999999999999999 1",
+        "match 1 2 1 2 3 4 5 6 7 8 9 10 11", "sight nobody", "wheel square", "<b>", "ñ 1 2",
+    ] {
+        assert read_progress(text) == fresh
+    }
+    let p = read_progress("match x\nopposite 2 9 80 90\nsight tritan")
+    assert p.of(.Match) == Record.default()
+    assert p.of(.Opposite).best == 9 && p.of(.Opposite).recent == [80u64, 90u64]
+    assert p.sight == .Some(.Tritan)
+    // A best streak shorter than the current one makes no sense.
+    assert read_progress("harmony 5 2").of(.Harmony).best == 5
+}
+
+test "two tabs keep the best streak of both" {
+    let a = read_progress("match 1 4\nopposite 0 7")
+    a.keep_best(read_progress("match 2 9\nharmony 0 3"))
+    assert a.of(.Match).best == 9 && a.of(.Match).streak == 1
+    assert a.of(.Opposite).best == 7 && a.of(.Harmony).best == 3
+}

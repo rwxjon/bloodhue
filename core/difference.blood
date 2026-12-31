@@ -1,0 +1,80 @@
+/// Color difference as the eye sees it: CIEDE2000, the "ΔE" used to calibrate monitors.
+namespace bloodhue
+
+/// CIELAB color with the sRGB white point (D65).
+@derive(Copy, Eq, Show)
+pub struct CieLab {
+    pub l: f64
+    pub a: f64
+    pub b: f64
+}
+
+priv const DEGREE: f64 = 0.017453292519943295
+
+/// CIELAB response for a channel relative to white.
+priv fn lab_curve(t: f64) -> f64 {
+    if t > 216.0 / 24389.0 { std.f64.cbrt(t) } else { (24389.0 / 27.0 * t + 16.0) / 116.0 }
+}
+
+pub fn Rgb8.to_cielab(c: Rgb8) -> CieLab {
+    let r = color.from_srgb_u8(c.r).to_f64()
+    let g = color.from_srgb_u8(c.g).to_f64()
+    let b = color.from_srgb_u8(c.b).to_f64()
+    // Linear sRGB to XYZ. Each row is divided by its sum, which is the white point.
+    let x = lab_curve((0.4123907993 * r + 0.3575843394 * g + 0.1804807884 * b) / 0.9504559271)
+    let y = lab_curve(0.2126390059 * r + 0.7151686788 * g + 0.0721923153 * b)
+    let z = lab_curve((0.0193308187 * r + 0.1191947798 * g + 0.9505321522 * b) / 1.0890577507)
+    CieLab { l: 116.0 * y - 16.0, a: 500.0 * (x - y), b: 200.0 * (y - z) }
+}
+
+priv fn length(x: f64, y: f64) -> f64 { std.f64.sqrt(x * x + y * y) }
+
+/// Hue angle in degrees. A gray gets 0, as the standard asks.
+priv fn lab_hue(a: f64, b: f64) -> f64 { if a == 0.0 && b == 0.0 { 0.0 } else { wrap(std.f64.atan2(b, a) / DEGREE) } }
+
+/// x^7 / (x^7 + 25^7), the chroma term that appears twice in the formula.
+priv fn chroma_weight(x: f64) -> f64 {
+    let x7 = std.f64.pow(x, 7.0)
+    std.f64.sqrt(x7 / (x7 + 6103515625.0))
+}
+
+/// CIEDE2000 difference. About 1 is the smallest one a trained eye notices side by side.
+pub fn CieLab.delta_e(p: CieLab, q: CieLab) -> f64 {
+    let g = 0.5 * (1.0 - chroma_weight((length(p.a, p.b) + length(q.a, q.b)) / 2.0))
+    let pa = p.a * (1.0 + g)
+    let qa = q.a * (1.0 + g)
+    let pc = length(pa, p.b)
+    let qc = length(qa, q.b)
+    let ph = lab_hue(pa, p.b)
+    let qh = lab_hue(qa, q.b)
+    // Without chroma there is no hue to compare.
+    let hueless = pc * qc == 0.0
+    let turn = if hueless { 0.0 } else if qh - ph > 180.0 { qh - ph - 360.0 } else if qh - ph < -180.0 { qh - ph + 360.0 } else { qh - ph }
+    let dl = q.l - p.l
+    let dc = qc - pc
+    let dh = 2.0 * std.f64.sqrt(pc * qc) * std.f64.sin(turn / 2.0 * DEGREE)
+
+    let l = (p.l + q.l) / 2.0
+    let c = (pc + qc) / 2.0
+    let sum = ph + qh
+    let h = if hueless { sum } else if std.f64.abs(ph - qh) <= 180.0 { sum / 2.0 } else if sum < 360.0 { (sum + 360.0) / 2.0 } else { (sum - 360.0) / 2.0 }
+    let t = 1.0 - 0.17 * std.f64.cos((h - 30.0) * DEGREE) + 0.24 * std.f64.cos(2.0 * h * DEGREE)
+        + 0.32 * std.f64.cos((3.0 * h + 6.0) * DEGREE) - 0.20 * std.f64.cos((4.0 * h - 63.0) * DEGREE)
+    let from_blue = (h - 275.0) / 25.0
+    let twist = -2.0 * chroma_weight(c) * std.f64.sin(60.0 * std.f64.exp(-from_blue * from_blue) * DEGREE)
+    let l2 = (l - 50.0) * (l - 50.0)
+
+    let nl = dl / (1.0 + 0.015 * l2 / std.f64.sqrt(20.0 + l2))
+    let nc = dc / (1.0 + 0.045 * c)
+    let nh = dh / (1.0 + 0.015 * c * t)
+    // Rounding can leave a tiny negative number for equal colors.
+    std.f64.sqrt(std.f64.max(0.0, nl * nl + nc * nc + nh * nh + twist * nc * nh))
+}
+
+/// How different two colors look, optionally to someone who is color blind.
+pub fn difference(a: Rgb8, b: Rgb8, sight: Option<Vision>) -> f64 {
+    match sight {
+        .Some(v) => a.seen_by(v).to_cielab().delta_e(b.seen_by(v).to_cielab()),
+        .None => a.to_cielab().delta_e(b.to_cielab()),
+    }
+}
