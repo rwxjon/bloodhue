@@ -166,6 +166,10 @@ pub fn metadata_first(html: str) -> str fails { std.NotFound } {
     "${html[0..styles]}${html[metadata..end]}${html[styles..metadata]}${html[end..]}"
 }
 
+/// Starts the service worker that lets the website open without a connection. A page opened from a file
+/// cannot have one, and does not need it.
+priv const OFFLINE_JS: str = "if (\"serviceWorker\" in navigator) navigator.serviceWorker.register(\"/sw.js\").catch(() => {})"
+
 pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     let t = bloodhue.ui.texts(page.lang ?? .Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
@@ -185,10 +189,13 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     ] {
         more.push(tag.clone())
     }
+    if page.hosted() { more.push(web.Head.Tag { kind: "script", attrs: [("type", "module")], body: OFFLINE_JS }) }
     let head = web.Head {
         title: page.title,
         description: page.description,
         lang: t.html_lang,
+        manifest: if page.hosted() { "/manifest.webmanifest" } else { "" },
+        icons: web.Icons { apple: if page.hosted() { "/apple-touch-icon.png" } else { "" } },
         canonical: page.url,
         color_scheme: "light dark",
         theme_color: "#f7f7f7",
