@@ -21,7 +21,7 @@ Hay cuatro pantallas. Rueda, Foto y Legibilidad trabajan con la misma paleta, qu
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
 
-<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. La foto se procesa en el navegador y no se envía a ningún sitio.
+<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. Si no hay una foto a mano, trae cinco de ejemplo, una por cada armonía que reconoce; van dentro de la página y funcionan sin conexión. La foto se procesa en el navegador y no se envía a ningún sitio.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
@@ -86,7 +86,7 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
 | `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/practice_text.blood` y `ui/share_text.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
-| `site/` | Generador de la página única, estilos, icono, fuente y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
+| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
 
 ## Compilar y probar
 
@@ -108,6 +108,7 @@ Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [
 Los textos de estas licencias van también dentro de la página compilada.
 
 - Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
+- Fotos de ejemplo de Sagar Ladani, Brandon Zhang, Raúl Castro Acuña y Milan Ivanović, del WordPress Photo Directory, licencia CC0 ([enlaces](site/assets/photos/CREDITS.md)).
 - Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
 - `blood-canvas2d.min.js` es la única pieza de blood-web copiada a mano, porque su paquete `web.runtime` no la incluye. Al actualizar blood-web hay que copiarla del mismo commit.
 

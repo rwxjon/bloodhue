@@ -40,8 +40,22 @@ pub struct Assets {
     pub share: str
     pub font: Vec<u8>
     pub icon: Vec<u8>
+    /// The sample photos, in the order of `bloodhue.ui.examples()`, and their small versions.
+    pub photos: Vec<Vec<u8>>
+    pub thumbs: Vec<Vec<u8>>
     /// Licencias de Blood, blood-web y la fuente, que tienen que ir con cada copia.
     pub licenses: str
+}
+
+/// Styles that show the small version of each sample photo. The app cannot do it on its own: blood-web
+/// drops `data:` URLs from images.
+priv fn thumb_styles(thumbs: [Vec<u8>]) -> str {
+    let out = ""
+    let all = bloodhue.ui.examples()
+    for i in 0u64..std.num.min(all.len(), thumbs.len()) {
+        out.push(".example__photo--${all[i].file}{background-image:url(\"${data_url("image/webp", thumbs[i])}\")}\n")
+    }
+    out
 }
 
 priv const ICON_LINK: str = "<link rel=\"icon\">"
@@ -140,11 +154,19 @@ priv fn first_paint(page: Page) -> str {
 /// Puts the app at the end of the page. Google reads only the first 2 MB, and before this the app alone
 /// filled them and the text never got there. It also lets people read while the app loads. The scripts
 /// that start it are modules, which always run later than this one.
+///
+/// The props go with it, because they carry the sample photos. blood-web writes them in hexadecimal, so
+/// they need no escaping.
 pub fn app_last(html: str, wasm: [u8]) -> str fails { std.NotFound } {
-    let end = html.find("</body></html>")?
-    let src = data_url("application/wasm", wasm)
-    "${html[0..end]}<script>document.querySelector(\"[data-bw-island]\").setAttribute(\"data-bw-src\",\"$src\")</script>${html[end..]}"
+    let props = html.find(PROPS_ATTR)?
+    let value = props + PROPS_ATTR.len()
+    let close = html.find_from("\"", value)?
+    let end = html.find_from("</body></html>", close)?
+    let set = "e.setAttribute(\"data-bw-props\",\"${html[value..close]}\");e.setAttribute(\"data-bw-src\",\"${data_url("application/wasm", wasm)}\")"
+    "${html[0..props]}${html[close + 1..end]}<script>{const e=document.querySelector(\"[data-bw-island]\");$set}</script>${html[end..]}"
 }
+
+priv const PROPS_ATTR: str = " data-bw-props=\""
 
 /// What messaging apps and social networks show when someone shares the link. They take the title, the
 /// description and the address from the head of the page.
@@ -177,6 +199,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     let t = bloodhue.ui.texts(page.lang ?? .Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
+    css.push(thumb_styles(a.thumbs))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
     let canvas = a.canvas.clone()
     let boot = inline_modules(web.runtime.BOOT_PROD_JS)?
@@ -207,7 +230,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         more: move more,
     }
     let html = web.page(head) { v =>
-        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang }))
+        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang, examples: a.photos.clone() }))
     }
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
@@ -228,6 +251,12 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         let notices = std.sys.Fs.read_text("$dir/vendor/blood-THIRD-PARTY-NOTICES.md")?
         let unicode = std.sys.Fs.read_text("$dir/vendor/blood-UNICODE-LICENSE.txt")?
         let ofl = std.sys.Fs.read_text("$dir/jost-OFL.txt")?
+        let photos: Vec<Vec<u8>> = []
+        let thumbs: Vec<Vec<u8>> = []
+        for e in bloodhue.ui.examples() {
+            photos.push(std.sys.Fs.read("$dir/photos/${e.file}.webp")?)
+            thumbs.push(std.sys.Fs.read("$dir/photos/${e.file}-thumb.webp")?)
+        }
         let assets = Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
@@ -235,6 +264,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             share: std.sys.Fs.read_text("$dir/share.js")?,
             font: std.sys.Fs.read("$dir/jost.woff2")?,
             icon: std.sys.Fs.read("$dir/icon.svg")?,
+            photos: move photos,
+            thumbs: move thumbs,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nJost\n\n$ofl",
         }
         for page in pages() {

@@ -21,7 +21,7 @@ There are four screens. Wheel, Photo and Legibility work on the same palette, wh
 
 <img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Sliders and codes.** HSL, HSB and RGB controls. Copy as HEX, RGB, HSL, HSB or OKLCH.
 
-<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights.
+<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights. Without a photo at hand there are five samples, one for each harmony the app can recognize; they travel inside the page and work offline.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
 
@@ -80,7 +80,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | `core/` | Color theory and photo reading. Pure functions, no interface |
 | `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/practice_text.blood` and `ui/share_text.blood` |
 | `wasm/` | WebAssembly entry point |
-| `site/` | Generator of the single page, styles, icon, font and `share.js`, the little that blood-web can't do yet for sharing |
+| `site/` | Generator of the single page, styles, icon, font, sample photos and `share.js`, the little that blood-web can't do yet for sharing |
 
 New code comments are in English. Older ones are in Spanish.
 
@@ -104,6 +104,7 @@ Every change on `main` is checked, tested and published to GitHub Pages by [`pag
 The text of these licenses is also inside the built page.
 
 - [Jost](https://github.com/indestructible-type/Jost) typeface, OFL 1.1 license (`site/assets/jost-OFL.txt`).
+- Sample photos by Sagar Ladani, Brandon Zhang, Raúl Castro Acuña and Milan Ivanović, from the WordPress Photo Directory, CC0 ([links](site/assets/photos/CREDITS.md)).
 - Blood and blood-web, MIT license (`site/assets/vendor/blood-web-LICENSE.txt`). The built page contains parts of their libraries, and with them the code listed in `blood-THIRD-PARTY-NOTICES.md`.
 - `blood-canvas2d.min.js` is the only piece of blood-web copied by hand, because its `web.runtime` package does not include it. When updating blood-web, copy it from the same commit.
 

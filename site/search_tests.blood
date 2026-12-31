@@ -6,7 +6,10 @@ test "the text of the page comes before the app, which is the last thing" {
         let words = bloodhue.ui.texts(page.lang ?? .Es)
         let app = html.find("data:application/wasm")?
         assert html.find(">${words.nav_wheel}</button>")? < app && html.find("</footer>")? < app
-        assert html[app..].ends_with("\")</script></body></html>")
+        assert html[app..].ends_with("\")}</script></body></html>")
+        // The sample photos go with the app. They would hold back the text too.
+        let props = html.find("\"data-bw-props\",\"")?
+        assert html.find("</footer>")? < props && html[props..].contains("abcd") && !html.contains("data-bw-props=")
         // Without this attribute the app does not start.
         assert html.contains("<div data-bw-island=\"bloodhue\"")
     }

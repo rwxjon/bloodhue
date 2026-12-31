@@ -2,6 +2,8 @@
   font-family: "Jost";
   src: url("jost.woff2") format("woff2");
   font-weight: 100 900;
+  /* All but the loose accent. This copy of the font has no ć, and browsers would build a broken one. */
+  unicode-range: U+0-300, U+302-10FFFF;
   font-display: block;
 }
 
@@ -134,7 +136,9 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .about { display: grid; gap: .6rem; }
 .about h2 { margin-top: .75rem; }
 #help .about { display: none; }
-.about__links { display: flex; gap: 1.25rem; }
+.about .more > :not(summary) { margin-top: .6rem; }
+.about__links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+#about .about__links span { margin-left: auto; }
 .about a { color: inherit; text-underline-offset: .2em; }
 .about a:hover { text-decoration-thickness: 2px; }
 .guide-list { margin: 0; }
@@ -246,9 +250,11 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .plane__hex:hover { text-decoration: underline; text-underline-offset: .2em; }
 
 /* Foto */
-.photo { display: grid; width: 100%; padding: .75rem var(--side) 2.25rem; }
+.photo { display: grid; grid-template-rows: 1fr; width: 100%; padding: .75rem var(--side) 2.25rem; }
 .photo--ready {
   --tall: calc(100dvh - var(--head) - var(--band) - 3rem);
+  --credit: 0rem;
+  --wide: min(100%, (var(--tall) - var(--credit)) * var(--ratio), max(20rem, var(--own, 100%)));
   grid-template: auto 1fr / minmax(0, 1fr) minmax(18rem, 24rem);
   column-gap: clamp(2rem, 4vw, 5rem);
 }
@@ -258,7 +264,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .pick {
   position: relative;
   display: grid; place-content: center; justify-items: center; gap: 1.25rem;
-  min-height: 20rem; padding: 2rem;
+  padding: clamp(1rem, 6dvh - 1.25rem, 2rem) 2rem;
   background: var(--plane); text-align: center;
 }
 .pick__input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
@@ -266,14 +272,37 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .pick__button { padding: .5rem 1.15rem; border: 1px solid var(--control); border-radius: 99px; }
 .pick:hover .pick__button { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .pick:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
-.pick--small { grid-area: 2 / 2; min-height: 0; padding: 0; margin-top: 1.5rem; place-self: end start; border-radius: 99px; background: none; }
+.pick--small { grid-area: 2 / 2; padding: 0; margin-top: 1.5rem; place-self: end start; border-radius: 99px; background: none; }
 .photo__error { padding-top: 1rem; text-align: center; }
+
+/* Sample photos. Their images come from the page generator (`thumb_styles`, in site/main.blood). */
+.examples { order: 1; display: grid; gap: .75rem; margin-top: 1.5rem; }
+.examples__row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.25rem; }
+.example { display: grid; gap: .5rem; text-align: left; color: var(--soft); }
+.example:hover { color: var(--ink); }
+.example__photo { display: block; height: clamp(4.25rem, 26dvh - 7rem, 12rem); background: var(--plane) center / cover; }
+.example__name { display: flex; align-items: center; gap: .4rem; margin-left: -.3rem; }
+.example__name .glyph { flex: none; width: 1.875rem; color: inherit; }
+.example__author { margin-top: -.5rem; font-size: .9375rem; }
+/* With a photo open they go next to «Elegir otra foto», without taking any more height. */
+.examples--small { grid-area: 2 / 2; place-self: end; margin: 0; }
+.examples--small .examples__row { grid-template-columns: repeat(5, 1.9rem); gap: .4rem; }
+.examples--small .example__photo { height: 1.9rem; }
+.example[aria-current] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
 .stage {
   position: relative; grid-area: 1 / 1 / span 2;
-  place-self: center; width: min(100%, var(--tall) * var(--ratio), max(20rem, var(--own, 100%)));
+  place-self: center; width: var(--wide); margin-bottom: var(--credit);
   touch-action: none; cursor: crosshair;
 }
 .shot__canvas { display: block; width: 100%; }
+/* It shares the cell of the photo and leaves out the height of the photo, so it ends up right under it. */
+.photo--credited { --credit: 2rem; }
+.credit {
+  grid-area: 1 / 1 / span 2; place-self: center; width: var(--wide); height: var(--credit);
+  margin-top: calc(var(--wide) / (var(--ratio))); padding-top: .4rem; font-size: .9375rem;
+}
+.credit a { color: inherit; text-underline-offset: .2em; }
+.credit a:hover { color: var(--ink); }
 .spot {
   position: absolute; width: 1.75rem; height: 1.75rem; margin: -.875rem;
   border: 2px solid #fff; border-radius: 50%;
@@ -423,9 +452,14 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .wheel { width: min(100%, 30rem); }
   .photo--ready { --tall: 65dvh; grid-template: auto auto auto / minmax(0, 1fr); row-gap: 1.75rem; align-content: start; }
   .photo--ready::before { content: none; }
-  .stage { grid-area: auto; }
-  .photo__read, .pick--small { grid-area: auto; }
+  .stage, .credit { grid-area: auto; }
+  .stage { margin-bottom: 0; }
+  .credit { height: auto; margin-top: -1.5rem; padding: 0; }
+  .photo__read, .pick--small, .examples--small { grid-area: auto; }
   .pick--small { order: 1; margin: 0; }
+  .examples--small { place-self: stretch; }
+  .examples--small .examples__row { grid-template-columns: repeat(5, 3rem); gap: .6rem; }
+  .examples--small .example__photo { height: 3rem; }
   .verdict p { min-height: 0; }
   .check { grid-template-columns: 1fr; }
   /* The colors stay in sight while the sliders move. */
@@ -447,6 +481,15 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   [popovertarget="about"] { display: none; }
   .plane__hex { font-size: .9375rem; }
   #help .about { display: grid; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+}
+
+/* When five samples do not fit, the row slides sideways and the cut-off photo shows that there are more. */
+@media (max-width: 800px) {
+  .examples:not(.examples--small) .examples__row {
+    grid-template-columns: repeat(5, 9.5rem); gap: .75rem; margin-inline: calc(-1 * var(--side)); padding: 5px var(--side);
+    overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--side); scrollbar-width: none;
+  }
+  .examples:not(.examples--small) .example { scroll-snap-align: start; }
 }
 
 /* The share window with the image on top. */
