@@ -23,6 +23,7 @@ pub struct Practice {
     pub loaded: bool
     /// Where the next question comes from.
     pub seed: u64
+    pub daily: Daily
 }
 
 pub enum PracticeMsg {
@@ -35,6 +36,11 @@ pub enum PracticeMsg {
     Next
     Stored(Option<str>)
     SeeOnWheel
+    OpenDaily
+    StoredDaily(Option<str>)
+    LookAtClock
+    /// The date on the player's calendar, in days from 1970-01-01.
+    Day(i64)
 }
 
 pub const PRACTICE_KEY: str = "bloodhue.practice"
@@ -45,7 +51,7 @@ pub fn Practice.new(seed: u64) -> Practice {
     let guess = first_guess(question)
     Practice {
         exercise: .Match, question: move question, guess, told: .None,
-        progress: bloodhue.Progress.new(), loaded: false, seed: r.next(),
+        progress: bloodhue.Progress.new(), loaded: false, seed: r.next(), daily: Daily.new(),
     }
 }
 
@@ -58,11 +64,18 @@ priv fn first_guess(q: bloodhue.Question) -> bloodhue.Hsl {
 }
 
 priv fn ask(mut p: Practice) {
-    let r = std.rand.seeded(p.seed)
-    p.question = bloodhue.Question.new(p.exercise, p.progress.model, p.progress.sight, mut r)
+    if p.daily.on {
+        // Behind the result of the whole challenge there is still its last question.
+        let round = std.num.min(p.daily.result().points.len(), bloodhue.ROUNDS - 1)
+        p.question = bloodhue.daily_questions(p.daily.day)[round].clone()
+        p.exercise = p.question.exercise()
+    } else {
+        let r = std.rand.seeded(p.seed)
+        p.question = bloodhue.Question.new(p.exercise, p.progress.model, p.progress.sight, mut r)
+        p.seed = r.next()
+    }
     p.guess = first_guess(p.question)
     p.told = .None
-    p.seed = r.next()
 }
 
 /// The color the sliders should reach and the wheel they are measured on.
@@ -74,11 +87,19 @@ pub fn Practice.answer(p: Practice) -> Option<(bloodhue.Hsl, bloodhue.Model)> {
     }
 }
 
+/// Whether the question on screen is waiting for an answer.
+pub fn Practice.is_open(p: Practice) -> bool { p.told is .None && !p.is_over() }
+
 /// Scores the answer and shows it from the top, where the explanation starts.
 priv fn tell(mut p: Practice, told: Told, mut c: web.Cmds<Msg>) {
     p.told = .Some(told)
-    p.progress.add(p.exercise, told.points)
-    c.storage_get(PRACTICE_KEY)
+    if p.daily.on {
+        p.daily.log.add(p.daily.day, told.points)
+        c.storage_get(DAILY_KEY)
+    } else {
+        p.progress.add(p.exercise, told.points)
+        c.storage_get(PRACTICE_KEY)
+    }
     c.scroll_to(0.0, 0.0)
     c.focus_target(.Select(".brief__next"), prevent_scroll: true)
 }
@@ -86,7 +107,8 @@ priv fn tell(mut p: Practice, told: Told, mut c: web.Cmds<Msg>) {
 priv fn on_practice(mut s: State, move msg: PracticeMsg, mut c: web.Cmds<Msg>) {
     match move msg {
         .SetExercise(e) => {
-            if e == s.practice.exercise { c.skip_draw(); return }
+            if e == s.practice.exercise && !s.practice.daily.on { c.skip_draw(); return }
+            s.practice.daily.on = false
             s.practice.exercise = e
             ask(mut s.practice)
         },
@@ -99,21 +121,22 @@ priv fn on_practice(mut s: State, move msg: PracticeMsg, mut c: web.Cmds<Msg>) {
         .SetSight(x) => {
             if x == s.practice.progress.sight { c.skip_draw(); return }
             s.practice.progress.sight = x
-            ask(mut s.practice)
+            // The questions of the day are made for every way of seeing, and stay the same.
+            if !s.practice.daily.on { ask(mut s.practice) }
             c.storage_get(PRACTICE_KEY)
         },
         .Guess(color) => {
-            if s.practice.told is .Some(_) { c.skip_draw(); return }
+            if !s.practice.is_open() { c.skip_draw(); return }
             s.practice.guess = color
         },
         .Check => {
             let .Some((answer, _)) = s.practice.answer() else { c.skip_draw(); return }
-            if s.practice.told is .Some(_) { c.skip_draw(); return }
+            if !s.practice.is_open() { c.skip_draw(); return }
             let delta = s.practice.guess.gap(answer, s.practice.progress.sight)
             tell(mut s.practice, Told { points: bloodhue.points(delta), delta, picked: .None }, mut c)
         },
         .Name(h) => {
-            if s.practice.told is .Some(_) { c.skip_draw(); return }
+            if !s.practice.is_open() { c.skip_draw(); return }
             let right = match s.practice.question { .Harmony { palette, .. } => palette.rule == h, _ => { c.skip_draw(); return } }
             tell(mut s.practice, Told { points: if right { bloodhue.FULL_SCORE } else { 0 }, delta: 0.0, picked: .Some(h) }, mut c)
         },
@@ -145,6 +168,15 @@ priv fn on_practice(mut s: State, move msg: PracticeMsg, mut c: web.Cmds<Msg>) {
             refresh(mut s)
             open_screen(mut s, .Wheel, mut c)
         },
+        .OpenDaily => {
+            let d = s.practice.daily
+            if d.today is .None || (d.on && d.today == .Some(d.day)) { c.skip_draw(); return }
+            s.copy = .Idle
+            open_daily(mut s.practice)
+        },
+        .StoredDaily(text) => store_daily(mut s.practice, text, mut c),
+        .LookAtClock => { c.clock(CLOCK_KEY); c.skip_draw() },
+        .Day(day) => { if s.practice.daily.today == .Some(day) { c.skip_draw() } else { set_today(mut s, day) } },
     }
 }
 
@@ -167,6 +199,7 @@ priv fn plane_at(label: str, c: bloodhue.Hsl, m: bloodhue.Model) -> Plane {
 
 /// The colors on screen, in order. The right complementary only appears once there is an answer.
 priv fn planes(p: Practice, w: PracticeTexts) -> Vec<Plane> {
+    if p.is_over() { return over_planes(p) }
     match p.question {
         .Match { target, .. } => [plane_at(w.shown, target, .Light), plane_at(w.yours, p.guess, .Light)],
         .Opposite { model, base, .. } => {
@@ -194,33 +227,39 @@ priv fn draw_planes(s: State, w: PracticeTexts, all: [Plane], mut v: web.View<Ms
                 if !p.label.is_empty() { v.span(class: "plane__label") { v => v.text(p.label) } }
                 v.span(class: "plane__name") { v => v.text(color_name(s.lang, p.color)) }
                 // The code would give the answer away.
-                if s.practice.told is .Some(_) { v.span(class: "plane__code") { v => v.text(p.color.hex()) } }
+                if !s.practice.is_open() { v.span(class: "plane__code") { v => v.text(p.color.hex()) } }
             }
         }
     }
 }
 
-/// Title and instructions of the question.
-priv fn question_text(p: Practice, w: PracticeTexts, t: Texts) -> (str, str) {
-    match p.question {
+/// Title and instructions of the question. In the daily challenge, the instructions say which one it is.
+priv fn question_text(s: State, w: PracticeTexts, t: Texts) -> (str, str) {
+    let p = s.practice
+    let (title, line): (str, str) = match p.question {
         .Match { .. } => (w.match_title.clone(), w.match_ask.clone()),
         .Opposite { model, .. } => (w.opposite_title.clone(), w.opposite_ask.replace("{wheel}", wheel_name(model, t))),
         .Harmony { palette, .. } => (w.harmony_title.clone(), w.harmony_ask.replace("{wheel}", wheel_name(palette.model, t))),
     }
+    if !p.daily.on { return (title, line) }
+    let round = daily_texts(s.lang).round.replace("{n}", "${p.daily.result().points.len() + 1}").replace("{all}", "${bloodhue.ROUNDS}")
+    (title, "$round $line")
 }
 
-priv fn verdict_text(points: u64, w: PracticeTexts) -> str {
+/// How close the answer was and what it does to the streak, which only the free practice has.
+priv fn verdict_text(points: u64, daily: bool, w: PracticeTexts) -> str {
     let how = if points == bloodhue.FULL_SCORE { w.same.clone() } else if points >= bloodhue.HIT { w.close.clone() }
         else if points >= 50 { w.halfway.clone() } else { w.far.clone() }
-    "$how ${if points >= bloodhue.HIT { w.hit } else { w.miss }}"
+    if daily { how } else { "$how ${if points >= bloodhue.HIT { w.hit } else { w.miss }}" }
 }
 
 /// Title and first line of the result.
 priv fn result_text(s: State, told: Told, w: PracticeTexts) -> (str, str) {
-    let .Some(picked) = told.picked else { return (w.score.replace("{n}", "${told.points}"), verdict_text(told.points, w)) }
+    let daily = s.practice.daily.on
+    let .Some(picked) = told.picked else { return (w.score.replace("{n}", "${told.points}"), verdict_text(told.points, daily, w)) }
     let rule = match s.practice.question { .Harmony { palette, .. } => palette.rule, _ => picked }
     let name = std.text.ascii_lower_str(lesson(s.lang, picked).name)
-    let line = if picked == rule { "✓ ${w.named_it} ${w.hit}" } else { "✕ ${w.not_it.replace("{name}", name)}" }
+    let line = if picked == rule { if daily { "✓ ${w.named_it}" } else { "✓ ${w.named_it} ${w.hit}" } } else { "✕ ${w.not_it.replace("{name}", name)}" }
     (lesson(s.lang, rule).name.clone(), line)
 }
 
@@ -285,19 +324,26 @@ priv fn draw_miss(s: State, told: Told, w: PracticeTexts, t: Texts, mut v: web.V
 /// The question or, once answered, the result.
 priv fn draw_brief(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
     let p = s.practice
-    let exercises: Vec<(bloodhue.Exercise, str, str)> = []
-    for e in bloodhue.EXERCISES { let (name, about) = exercise_text(s.lang, e); exercises.push((e, name, about)) }
-    let (title, line) = match p.told { .Some(told) => result_text(s, told, w), .None => question_text(p, w, t) }
-    v.section(key: "brief", class: if p.told is .None { "panel brief brief--asked" } else { "panel brief" }) { v =>
+    let d = daily_texts(s.lang)
+    // The daily challenge goes first, and the free exercises after it.
+    let tabs: Vec<(Option<bloodhue.Exercise>, str, str)> = [(.None, d.tab.clone(), d.tip.clone())]
+    for e in bloodhue.EXERCISES { let (name, about) = exercise_text(s.lang, e); tabs.push((.Some(e), name, about)) }
+    let over = p.is_over()
+    let (title, line) = match p.told { .Some(told) => result_text(s, told, w), .None => if over { over_text(s, w) } else { question_text(s, w, t) } }
+    v.section(key: "brief", class: if p.is_open() { "panel brief brief--asked" } else { "panel brief" }) { v =>
         // It is always there, so that screen readers announce both the question and the result.
         draw_title(Title { text: title.clone(), line: line.clone(), live: true, tab: .Skip }, mut v)
-        draw_switch(w.exercises_label, exercises, p.exercise, mut v) { e => .Practice(.SetExercise(e)) }
+        draw_switch(w.exercises_label, tabs, if p.daily.on { .None } else { .Some(p.exercise) }, mut v) { x =>
+            match x { .Some(e) => .Practice(.SetExercise(e)), .None => .Practice(.OpenDaily) }
+        }
+        if over { draw_over_actions(s, t, mut v); return }
         let .Some(told) = p.told else { return }
         if p.question is .Harmony { palette, .. } {
             v.p { v => v.text("${lesson(s.lang, palette.rule).title}. ${lesson(s.lang, palette.rule).why}") }
         } else { draw_miss(s, told, w, t, mut v) }
         v.div(class: "actions") { v =>
-            v.button("next", w.next, .Practice(.Next), class: "action action--main brief__next")
+            let last = p.daily.on && p.daily.result().done()
+            v.button("next", if last { d.see_result } else { w.next }, .Practice(.Next), class: "action action--main brief__next")
             if !(p.question is .Match { .. }) { draw_action("open", t.see_on_wheel, w.tip_open, .Practice(.SeeOnWheel), mut v) }
         }
     }
@@ -398,12 +444,16 @@ priv fn draw_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>
             let note = match p.progress.model { .Light => t.light_note.clone(), .Paint => t.paint_note.clone() }
             draw_setting(t.model_label, note, models, p.progress.model, mut v) { m => .Practice(.SetWheel(m)) }
         }
-        if !(p.exercise is .Harmony) {
-            let sights: Vec<(Option<bloodhue.Vision>, str, str)> = [(.None, w.any_sight.clone(), "")]
-            for x in bloodhue.VISIONS { sights.push((.Some(x), sight_name(x), vision_tip(s.lang, x))) }
-            draw_setting(t.vision_title, if p.progress.sight is .None { "" } else { w.sight_note }, sights, p.progress.sight, mut v) { x => .Practice(.SetSight(x)) }
-        }
+        if !(p.exercise is .Harmony) { draw_sights(s, w, t, mut v) }
     }
+}
+
+/// Whose eyes the points are measured with.
+priv fn draw_sights(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
+    let now = s.practice.progress.sight
+    let sights: Vec<(Option<bloodhue.Vision>, str, str)> = [(.None, w.any_sight.clone(), "")]
+    for x in bloodhue.VISIONS { sights.push((.Some(x), sight_name(x), vision_tip(s.lang, x))) }
+    draw_setting(t.vision_title, if now is .None { "" } else { w.sight_note }, sights, now, mut v) { x => .Practice(.SetSight(x)) }
 }
 
 priv fn draw_practice(s: State, t: Texts, mut v: web.View<Msg>) {
@@ -413,9 +463,11 @@ priv fn draw_practice(s: State, t: Texts, mut v: web.View<Msg>) {
         draw_brief(s, w, t, mut v)
         draw_planes(s, w, all, mut v)
         v.section(key: "answer", class: "answer") { v =>
-            if s.practice.told is .Some(_) { draw_map(s, w, t, all, mut v) } else { draw_answer(s, w, t, mut v) }
+            if s.practice.told is .Some(_) { draw_map(s, w, t, all, mut v) }
+            else if s.practice.is_over() { draw_over(s, mut v) }
+            else { draw_answer(s, w, t, mut v) }
         }
-        draw_progress(s, w, t, mut v)
+        if s.practice.daily.on { draw_daily_progress(s, w, t, mut v) } else { draw_progress(s, w, t, mut v) }
         draw_copy_status(s, t, mut v)
     }
 }
@@ -423,6 +475,8 @@ priv fn draw_practice(s: State, t: Texts, mut v: web.View<Msg>) {
 /// What the help panel says about this screen.
 priv fn practice_help(l: Lang, mut out: Vec<(str, str)>) {
     let w = practice_texts(l)
+    let d = daily_texts(l)
+    out.push((d.title.clone(), d.help.clone()))
     for e in bloodhue.EXERCISES { out.push(exercise_text(l, e)) }
     out.push((w.streak.clone(), w.tip_streak.clone()))
     out.push((w.precision.clone(), w.tip_precision.clone()))

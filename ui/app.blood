@@ -487,6 +487,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
     match move msg {
         .Show(screen) => {
             open_screen(mut s, screen, mut c)
+            if screen is .Practice { return_to_daily(mut s.practice) }
             // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
             paint_shot(mut s, mut c)
         },
@@ -681,6 +682,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.storage(LANG_KEY) { move text => .StoredLang(move text) }
     sub.storage(PRACTICE_KEY) { move text => .Practice(.Stored(move text)) }
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
+    listen_daily(mut sub)
     listen_look(s, mut sub)
     listen_down(s, mut sub)
 }
@@ -688,7 +690,9 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
     s.practice = Practice.new(env.seed.0)
     arrive(mut s, env.hash)
-    for key in [SAVED_KEY, GROUND_KEY, LANG_KEY, PRACTICE_KEY] { c.storage_get(key) }
+    // The page may be waiting for the language to show itself, so it goes last.
+    c.clock(CLOCK_KEY)
+    for key in [SAVED_KEY, GROUND_KEY, PRACTICE_KEY, DAILY_KEY, LANG_KEY] { c.storage_get(key) }
 }
 
 pub fn app() -> web.App<State, Msg, Props> {

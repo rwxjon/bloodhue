@@ -1,0 +1,207 @@
+/// The daily challenge, inside the Practice screen. Its questions, answers and explanations are drawn
+/// like those of the free practice.
+namespace bloodhue.ui
+
+@derive(Eq, Show)
+pub struct Daily {
+    /// It is on screen, instead of the free practice.
+    pub on: bool
+    /// The date on the player's calendar, once the browser has told it.
+    pub today: Option<i64>
+    /// The date of the challenge on screen. It may be yesterday's, if midnight came in the middle.
+    pub day: i64
+    pub log: bloodhue.DailyLog
+    /// Whether the stored results have been read. From then on they are only written.
+    pub loaded: bool
+}
+
+pub const DAILY_KEY: str = "bloodhue.daily"
+priv const CLOCK_KEY: str = "day"
+/// The end of the address that opens the challenge.
+pub const DAILY_MARK: str = "daily"
+priv const DAILY_URL: str = "https://$SITE_NAME/#$DAILY_MARK"
+
+pub fn Daily.new() -> Daily { Daily { on: false, today: .None, day: 0, log: bloodhue.DailyLog.default(), loaded: false } }
+
+/// What the challenge on screen has got so far.
+pub fn Daily.result(d: Daily) -> bloodhue.DailyResult { d.log.of(d.day) }
+
+/// Whether the result of the whole challenge is on screen.
+pub fn Practice.is_over(p: Practice) -> bool { p.daily.on && p.told is .None && p.daily.result().done() }
+
+/// Shows today's challenge where it was left. If midnight came in the middle of one, that one goes on.
+priv fn open_daily(mut p: Practice) {
+    let .Some(today) = p.daily.today else { return }
+    let now = p.daily.result()
+    let under_way = !now.points.is_empty() && !now.done() && now.day == today - 1
+    if !under_way { p.daily.day = today }
+    p.daily.on = true
+    ask(mut p)
+}
+
+/// Practice starts with the challenge until it is finished, and then with the free exercises.
+priv fn offer_daily(mut p: Practice) {
+    let .Some(today) = p.daily.today else { return }
+    if p.daily.loaded && (p.daily.on || !p.daily.log.of(today).done()) { open_daily(mut p) }
+}
+
+/// Learns the date. Nobody is taken out of a question, or of a result, because midnight came.
+priv fn set_today(mut s: State, day: i64) {
+    let first = s.practice.daily.today is .None
+    s.practice.daily.today = .Some(day)
+    let untouched = s.practice.daily.on && s.practice.daily.result().points.is_empty()
+    if first || untouched || !(s.screen is .Practice) { offer_daily(mut s.practice) }
+}
+
+/// A result from another day has nothing more to say when the player comes back to the screen.
+priv fn return_to_daily(mut p: Practice) {
+    if p.daily.on && p.daily.today != .Some(p.daily.day) { open_daily(mut p) }
+}
+
+priv fn store_daily(mut p: Practice, text: Option<str>, mut c: web.Cmds<Msg>) {
+    let stored = bloodhue.read_daily(text ?? "")
+    if p.daily.loaded {
+        p.daily.log.keep_stored(stored)
+        c.storage_set(DAILY_KEY, bloodhue.write_daily(p.daily.log))
+    } else {
+        p.daily.loaded = true
+        p.daily.log = move stored
+        offer_daily(mut p)
+    }
+}
+
+/// The date can change while the page is open, or while it was in the background.
+priv fn listen_daily(mut sub: web.Subs<Msg>) {
+    sub.every("day", std.time.seconds(60), .Practice(.LookAtClock))
+    sub.visible() { _ => .Practice(.LookAtClock) }
+    sub.clock(CLOCK_KEY) { x => .Practice(.Day(bloodhue.local_day(x.epoch_ms, x.tz_offset_min))) }
+    sub.storage(DAILY_KEY) { move text => .Practice(.StoredDaily(move text)) }
+}
+
+// Sharing
+
+priv const MOONS: [str; 5] = ["🌑", "🌘", "🌗", "🌖", "🌕"]
+
+/// The message with the result. It says how it went but gives away neither the questions nor the way
+/// the player sees colors.
+pub fn daily_message(l: Lang, r: bloodhue.DailyResult, streak: u64) -> str {
+    let d = daily_texts(l)
+    let out = d.shared.replace("{date}", date_text(l, r.day))
+    out.push("\n")
+    for x in r.points { out.push(MOONS[bloodhue.phase(x)]) }
+    out.push(" ${practice_texts(l).score.replace("{n}", "${r.score()}")}\n")
+    if streak > 1 { out.push("${d.shared_days.replace("{n}", "$streak")}\n") }
+    out.push(DAILY_URL)
+    out
+}
+
+// View
+
+/// The outline of the part of the moon that is lit, on the same side as in `MOONS`.
+priv fn moon_path(phase: u64) -> str {
+    let edge = match phase { 1 => "A5 10 0 0 1", 2 => "L", 3 => "A5 10 0 0 0", 4 => "A10 10 0 0 0", _ => return "" }
+    "M0 -10A10 10 0 0 0 0 10$edge 0 -10Z"
+}
+
+priv fn draw_moon(points: Option<u64>, mut v: web.View<Msg>) {
+    v.el("svg", class: if points is .None { "moon moon--later" } else { "moon" }) { v =>
+        v.attr("viewBox", "-12 -12 24 24")
+        v.aria(.Other("hidden", "true"))
+        v.el("circle") { v => v.attr("r", "10") }
+        if points is .Some(x) { v.el("path") { v => v.attr("d", moon_path(bloodhue.phase(x))) } }
+    }
+}
+
+/// The name of each round and what it got.
+priv fn rounds(s: State) -> Vec<(str, Option<u64>)> {
+    let points = s.practice.daily.result().points
+    let questions = bloodhue.daily_questions(s.practice.daily.day)
+    let out: Vec<(str, Option<u64>)> = []
+    for i in 0u64..questions.len() {
+        let (name, _) = exercise_text(s.lang, questions[i].exercise())
+        out.push((name, points.get_cloned(i)))
+    }
+    out
+}
+
+/// The five rounds in a row: how the answered ones went and which one is next.
+priv fn draw_rounds(s: State, d: DailyTexts, mut v: web.View<Msg>) {
+    let answered = s.practice.daily.result().points.len()
+    // The round that was just answered is still the one on screen.
+    let now = if s.practice.told is .Some(_) { answered - 1 } else { answered }
+    v.ol(class: "rounds", label: d.rounds_label) { v =>
+        let all = rounds(s)
+        for i in 0u64..all.len() {
+            let (name, points) = all[i]
+            v.li(class: if i == now { "rounds__one rounds__one--now" } else { "rounds__one" }) { v =>
+                let told = match points { .Some(x) => d.round_told.replace("{points}", "$x"), .None => if i == now { d.round_now.clone() } else { d.round_later.clone() } }
+                v.span(class: "visually-hidden") { v => v.text(told.replace("{n}", "${i + 1}").replace("{name}", name)) }
+                draw_moon(points, mut v)
+                v.span { v => v.aria(.Other("hidden", "true")); v.text(match points { .Some(x) => "$x", .None => "–" }) }
+            }
+        }
+    }
+}
+
+/// The date and the streak of the challenge, in the place of the progress of an exercise.
+priv fn draw_daily_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
+    let d = daily_texts(s.lang)
+    let daily = s.practice.daily
+    let streak = daily.log.streak(daily.today ?? daily.day)
+    v.section(key: "progress", class: "panel progress") { v =>
+        draw_title(Title { text: d.title.clone(), line: d.about.replace("{date}", date_text(s.lang, daily.day)) }, mut v)
+        if !s.practice.is_over() { draw_rounds(s, d, mut v) }
+        v.ul(class: "marks") { v =>
+            draw_row(d.days, d.tip_days, "$streak", mut v)
+            draw_row(w.best, d.tip_best, "${daily.log.best()}", mut v)
+            draw_row(w.precision, d.tip_precision, match daily.log.precision() { .Some(x) => percent(s.lang, x.to_f64() / 100.0), .None => "–" }, mut v)
+        }
+        draw_sights(s, w, t, mut v)
+        v.p(class: "quiet") { v => v.text(w.progress_note) }
+    }
+}
+
+/// Title and first line of the result of the whole challenge.
+priv fn over_text(s: State, w: PracticeTexts) -> (str, str) {
+    let d = daily_texts(s.lang)
+    let daily = s.practice.daily
+    let next = if daily.today == .Some(daily.day) { d.tomorrow.clone() } else { d.already.clone() }
+    (w.score.replace("{n}", "${daily.result().score()}"), "${d.over.replace("{date}", date_text(s.lang, daily.day))} $next")
+}
+
+priv fn draw_over_actions(s: State, t: Texts, mut v: web.View<Msg>) {
+    let d = daily_texts(s.lang)
+    let daily = s.practice.daily
+    let message = daily_message(s.lang, daily.result(), daily.log.streak(daily.day))
+    v.div(class: "actions") { v =>
+        // Only shown where there is a share sheet. `share.js` listens to it.
+        v.el("button", key: "send", class: "action action--main") { v =>
+            v.attr("type", "button")
+            v.attr("data-send", message)
+            v.text(d.send)
+        }
+        draw_copy(s, t, message, mut v, d.copy, "action action--main copy-result")
+        if daily.today == .Some(daily.day) { v.button("more", d.keep_going, .Practice(.SetExercise(.Match)), class: "action") }
+        else { v.button("today", d.open_today, .Practice(.OpenDaily), class: "action") }
+    }
+    v.p(class: "quiet") { v => v.text(d.share_note) }
+}
+
+/// The five rounds with their names.
+priv fn draw_over(s: State, mut v: web.View<Msg>) {
+    v.ol(class: "marks scores", label: daily_texts(s.lang).rounds_label) { v =>
+        let all = rounds(s)
+        for i in 0u64..all.len() {
+            let (name, points) = all[i]
+            v.li(class: "marks__row") { v =>
+                v.span { v => v.text("${i + 1}. $name") }
+                v.span(class: "scores__points") { v => draw_moon(points, mut v); v.text("${points ?? 0}") }
+            }
+        }
+    }
+}
+
+/// The five colors of the date, which are only seen together at the end.
+priv fn over_planes(p: Practice) -> Vec<Plane> {
+    [plane_at("", bloodhue.daily_color(q), .Light) for q in bloodhue.daily_questions(p.daily.day)]
+}
