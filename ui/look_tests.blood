@@ -256,19 +256,3 @@ test "a tap on the wheel takes the active zone there, and a scroll that starts o
     let k = t.state().look.tint()
     assert std.f64.abs(k.hue - 120.0) < 1.0e-6 && std.f64.abs(k.amount - 0.6) < 1.0e-6
 }
-
-test "a small window says that there are more controls until the page moves" {
-    let t = open_grading()?
-    for lang in [Lang.Es, Lang.En] {
-        t.send(.SetLang(lang))
-        let words = look_texts(lang)
-        assert !t.render_html().contains(words.down)
-        t.send(.Look(.Below(true)))
-        assert t.render_html().contains(words.down)
-        t.send(.Look(.Scrolled(true)))
-        assert !t.render_html().contains(words.down)
-        t.send(.Look(.Scrolled(false)))
-        assert t.render_html().contains(words.down)
-        t.send(.Look(.Below(false)))
-    }
-}

@@ -100,7 +100,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/advice_text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/advice_text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon, font, sample photos and `share.js`, the little that blood-web can't do yet for sharing |
 

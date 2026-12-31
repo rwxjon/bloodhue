@@ -155,7 +155,7 @@ priv fn draw_advice(s: State, t: Texts, mut v: web.View<Msg>) {
         _ => verdict(s.lang, s.palette, t),
     }
     v.div(key: "advice", class: "advice") { v =>
-        v.h3(class: "advice__title") { v =>
+        v.h3(class: "subtitle") { v =>
             v.span(tab: .Yes) { v => tip(w.tip_title, mut v); v.text(w.title) }
         }
         v.p(key: "reason") { v => v.text(reason(s.lang, s.palette, t)) }

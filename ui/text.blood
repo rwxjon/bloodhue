@@ -49,6 +49,9 @@ pub struct Texts {
     pub about_tracking: str
     pub about_terms: str
     pub help_title: str
+    pub close: str
+    /// The button that says that a screen goes on below.
+    pub down: str
     pub tip_nav_wheel: str
     pub tip_nav_check: str
     pub tip_saved: str
@@ -288,6 +291,8 @@ priv fn es() -> Texts {
         about_tracking: "No hay cuentas, cookies, anuncios ni estadísticas de uso. La web publicada está en GitHub Pages, que registra la dirección IP de las visitas por seguridad.",
         about_terms: "Se ofrece tal cual, sin garantías. Bloodhue, Blood y blood-web tienen licencia MIT, y la letra Jost, licencia OFL.",
         help_title: "Cómo funciona",
+        close: "Cerrar",
+        down: "Más controles",
         tip_nav_wheel: "Crea una paleta a partir de un color",
         tip_nav_check: "Mira si la paleta se lee y se distingue",
         tip_saved: "Guarda esta paleta o abre una anterior",
@@ -535,6 +540,8 @@ priv fn en() -> Texts {
         about_tracking: "There are no accounts, cookies, ads or usage statistics. The published site is hosted on GitHub Pages, which logs the IP address of each visit for security.",
         about_terms: "It is offered as is, without warranty. Bloodhue, Blood and blood-web are under the MIT license, and the Jost typeface is under the OFL.",
         help_title: "How it works",
+        close: "Close",
+        down: "More controls",
         tip_nav_wheel: "Build a palette from a color",
         tip_nav_check: "See if the palette can be read and told apart",
         tip_saved: "Save this palette or open an earlier one",
@@ -611,7 +618,7 @@ priv fn en() -> Texts {
         vision_title: "Color blindness",
         vision_note: "Approximate simulation. If two colors get mixed up, move their lightness apart: everyone can see that difference.",
         normal_vision: "Normal vision",
-        clear: "All of them can be told apart.",
+        clear: "All distinct.",
         confused: "{pairs} look alike.",
         and: "and",
         gray_pick_title: "A gray has no hue",

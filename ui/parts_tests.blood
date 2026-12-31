@@ -1,0 +1,78 @@
+namespace bloodhue.ui
+
+/// Opens a photo and visits every screen in turn.
+priv fn each_screen(look: (Screen, str) -> ()) fails { std.NotFound, image.Error } {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
+            t.send(.Show(screen))
+            look(screen, t.render_html())
+        }
+    }
+}
+
+test "every column of every screen starts with the same kind of title" {
+    each_screen { screen, html =>
+        let columns = match screen { .Photo | .Grade => 1u64, _ => 2 }
+        assert std.text.count(html, "class=\"title\"") == columns
+        assert std.text.count(html, "class=\"name\"") + std.text.count(html, "class=\"name name--long\"") == columns
+        assert std.text.count(html, "class=\"screen ") == 1
+    }?
+}
+
+test "a long title is smaller, so that it takes one line" {
+    assert title_class("Mostaza") == "name" && title_class("¿Qué armonía es?") == "name"
+    assert title_class("Complementaria dividida") == "name name--long"
+}
+
+test "every window says its name and can be closed" {
+    let t = open_app()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        t.send(.OpenShare)
+        let html = t.render_html()
+        let words = texts(lang)
+        for name in [words.saved_title, words.help_title, words.about_title, share_texts(lang).title] {
+            assert html.contains("<h2 class=\"window__title\">$name</h2>")
+        }
+        assert std.text.count(html, "class=\"window__close\"") == 4 && std.text.count(html, "aria-label=\"${words.close}\"") == 4
+        for target in ["saved", "help", "about"] { assert html.contains("popovertarget=\"$target\" popovertargetaction=\"hide\"") }
+        t.send(.SetShare(.Closed))
+    }
+}
+
+test "a small window says that there are more controls until the page moves" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let down = texts(lang).down
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+            t.send(.Show(screen))
+            assert !t.render_html().contains(down)
+            t.send(.Below(true))
+            assert t.render_html().contains(down)
+            t.send(.Scrolled(true))
+            assert !t.render_html().contains(down)
+            t.send(.Scrolled(false))
+            assert t.render_html().contains(down)
+        }
+    }
+}
+
+test "what a small window hides is on the screen, and an empty one hides nothing" {
+    let t = open_app()?
+    for screen in [Screen.Photo, Screen.Grade] {
+        t.send(.Show(screen))
+        assert last_control(t.state()) is .None
+    }
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+        t.send(.Show(screen))
+        let .Some(last) = last_control(t.state()) else { assert false; return }
+        // The selector is a class, and it is on one element of the screen.
+        assert std.text.count(t.render_html(), last[1u64..last.len()]) > 0
+    }
+}

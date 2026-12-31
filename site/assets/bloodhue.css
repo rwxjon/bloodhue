@@ -17,7 +17,17 @@
   --ink: #1a1a1a;
   --side: max(clamp(1.25rem, 4vw, 5rem), (100vw - 108rem) / 2);
   --head: 4.75rem;
-  --band: clamp(7.5rem, 21dvh, 15rem);
+  /* The palette measures the same on every screen, and gives up height first when the window is short. */
+  --band: clamp(5.75rem, 24dvh - 6rem, 13rem);
+  /* The columns at the sides, the space between columns, between groups of controls and inside a group. */
+  --col: 22rem;
+  --gutter: clamp(2rem, 4vw, 5rem);
+  --group: 1.5rem;
+  --near: .75rem;
+  --title: 2.75rem;
+  --foot: 2rem;
+  /* What a full screen has left between the header and the palette. */
+  --tall: calc(100dvh - var(--head) - var(--band) - .75rem - var(--foot));
   color-scheme: light;
   font-size: clamp(16px, 12.4px + 0.25vw, 20px);
 }
@@ -42,7 +52,8 @@ body {
   font-variant-numeric: tabular-nums;
   transition: background-color .3s, color .3s;
 }
-h1, h2, p, ul { margin: 0; padding: 0; font-weight: 400; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: 400; }
+p { text-wrap: pretty; }
 ul { list-style: none; }
 button, input { font: inherit; color: inherit; }
 button { padding: 0; border: 0; background: none; cursor: pointer; }
@@ -50,9 +61,13 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .quiet { color: var(--soft); }
-.name { font-weight: 300; font-size: 2.75rem; line-height: 1.05; letter-spacing: -.015em; text-wrap: balance; }
-.name--long { font-size: 2.05rem; line-height: 1.409; white-space: nowrap; }
-.name::first-letter { text-transform: uppercase; }
+.name { font-weight: 300; font-size: var(--title); line-height: 1.05; letter-spacing: -.015em; text-wrap: balance; }
+/* Smaller, but as tall as the rest. */
+.name--long { font-size: calc(var(--title) * .745); line-height: 1.409; white-space: nowrap; }
+.name::first-letter, .title__line::first-letter { text-transform: uppercase; }
+.title { display: grid; align-content: start; gap: .5rem; outline: 0; }
+.title .name { outline-offset: 0; }
+.subtitle { font-size: 1.125rem; font-weight: 500; }
 .action {
   place-self: start;
   padding: .5rem 1.15rem;
@@ -60,7 +75,17 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
   border-radius: 99px;
   transition: background-color .15s, color .15s;
 }
-.action:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.action:disabled { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
+/* What finishes the job of a screen: save, download, check. The rest have only a border. */
+.action--main { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+/* Only with a mouse: on a phone the last button touched would stay like this. */
+@media (hover: hover) {
+  .action:not(:disabled):hover, .pick:hover .action { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .action--main:not(:disabled):hover, .pick:hover .action--main { background: none; color: var(--ink); }
+}
+/* What is switched on has a ring, like the figures and the samples, so it does not look like the main button. */
+.action[aria-pressed="true"]:not(:hover) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 
 /* Espera un instante a saber el idioma y el fondo guardados, para que no se vea el cambio. */
 @keyframes appear { from { visibility: hidden; } }
@@ -117,27 +142,38 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 :root[data-ground="dark"] .ground { rotate: 180deg; }
 
-.pop {
-  position: fixed;
-  inset: var(--head) var(--side) auto auto;
-  width: min(21rem, 100vw - 2 * var(--side));
-  max-height: calc(100dvh - var(--head) - 2rem);
-  margin: 0;
-  padding: 1.5rem;
+/* Windows: the ones that hang from the header and the one for sharing. */
+.pop, .share {
   border: 0;
   border-radius: 6px;
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 0 0 1px var(--line), 0 1.5rem 4rem rgb(0 0 0 / .18);
+  overscroll-behavior: contain;
+}
+.window__head { display: flex; justify-content: space-between; align-items: center; }
+.window__title { font-weight: 300; font-size: 2rem; line-height: 1.2; letter-spacing: -.015em; }
+.window__close { flex: none; width: 2.5rem; height: 2.5rem; margin-right: -.75rem; border-radius: 50%; font-size: 1.75rem; line-height: 1; color: var(--soft); }
+.window__close:hover { color: var(--ink); }
+.pop {
+  position: fixed;
+  inset: var(--head) var(--side) auto auto;
+  width: min(var(--col), 100vw - 2 * var(--side));
+  /* Browsers give popovers `fit-content`, and WebKit then stretches a grid down to its maximum height. */
+  height: auto;
+  max-height: calc(100dvh - var(--head) - 1rem);
+  margin: 0;
+  padding: 0 1.5rem 1.5rem;
   overflow: auto;
 }
-.pop:popover-open { display: grid; gap: 1.25rem; }
+.pop:popover-open { display: grid; gap: 1rem; }
+.pop .window__head { position: sticky; top: 0; z-index: 1; padding: 1rem 0 .25rem; background: var(--paper); }
 /* Wider than the rest, so that all of it fits without scrolling on a laptop. */
-#about { width: min(27rem, 100vw - 2 * var(--side)); }
+#about { width: min(38rem, 100vw - 2 * var(--side)); }
 .pop__title { margin-bottom: .25rem; color: var(--soft); }
 .about { display: grid; gap: .6rem; }
-.about h2 { margin-top: .75rem; }
-#help .about { display: none; }
+.about .subtitle { margin-top: .5rem; }
+.help__about { display: none; gap: .6rem; }
 .about .more > :not(summary) { margin-top: .6rem; }
 .about__links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 #about .about__links span { margin-left: auto; }
@@ -150,7 +186,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .row:hover { border-color: var(--ink); }
 .kept { display: grid; grid-template-columns: 1fr 2rem; align-items: center; gap: .5rem; }
 .kept__open .strip { height: 2.75rem; }
-.kept__drop { height: 2.75rem; font-size: 1.375rem; color: var(--soft); }
+.kept__drop { height: 2.75rem; font-size: 1.75rem; line-height: 1; color: var(--soft); }
 .kept__drop:hover { color: var(--ink); }
 
 .strip { display: flex; width: 100%; height: 3.25rem; }
@@ -176,31 +212,30 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .3), 0 2px 5px rgb(0 0 0 / .25);
 }
 
-/* Rueda */
-.studio {
-  display: grid;
-  grid-template-columns: minmax(15rem, 21rem) minmax(18rem, 44rem) minmax(15rem, 21rem);
-  justify-content: space-between;
-  align-content: center;
+/* What every screen has in common. The titles of all the columns start at the same height. */
+.screen { display: grid; align-content: start; width: 100%; padding: .75rem var(--side) var(--foot); }
+.screen--three {
+  grid-template-columns: minmax(15rem, var(--col)) minmax(18rem, 1fr) minmax(15rem, var(--col));
   align-items: start;
-  gap: clamp(2rem, 5vw, 6rem);
-  width: 100%;
-  padding: 1rem var(--side) 2.5rem;
+  column-gap: var(--gutter);
 }
-.hex { width: 100%; margin-top: .5rem; padding: 0; border: 0; border-bottom: 1px solid transparent; background: none; font-size: 1.375rem; color: var(--soft); }
+.panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--group); min-width: 0; }
+
+/* Rueda */
+.hex { width: 100%; margin-top: calc(.5rem - var(--group)); padding: 0; border: 0; border-bottom: 1px solid transparent; background: none; font-size: 1.375rem; color: var(--soft); }
 .hex:hover { border-color: var(--line); }
 .hex:focus { outline: 0; border-color: var(--ink); color: var(--ink); }
 .hex__help:empty { display: none; }
-.color .switch { margin-top: 1.75rem; }
-.ranges { display: grid; gap: .75rem; margin-top: 1rem; }
-.codes { display: grid; justify-items: start; margin-top: 1.25rem; }
+.ranges { display: grid; gap: var(--near); }
+.color .ranges { margin-top: calc(1rem - var(--group)); }
+.codes { display: grid; justify-items: start; }
 .code { padding: .15rem 0; color: var(--soft); }
 .code:hover { color: var(--ink); }
 
 .center { display: grid; justify-items: center; gap: 1rem; }
 .wheel {
   position: relative;
-  width: min(100%, max(18rem, 100dvh - var(--head) - var(--band) - 10.25rem));
+  width: min(100%, max(18rem, var(--tall) - 6.5rem));
   aspect-ratio: 1;
   cursor: grab;
   touch-action: none;
@@ -214,9 +249,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .model { display: grid; justify-items: center; gap: .25rem; text-align: center; }
 .model .quiet { max-width: 26rem; }
 
-.harmony { display: grid; gap: 1rem; }
-.harmony__title { margin-top: -.5rem; font-size: 1.0625rem; }
-.glyphs { display: grid; grid-template-columns: repeat(6, 1fr); gap: .25rem; margin: .25rem -.4rem; }
+.harmony { gap: 1rem; }
+.glyphs { display: grid; grid-template-columns: repeat(6, 1fr); gap: .25rem; margin: 0 -.4rem; }
 .glyphs__option { border-radius: 50%; }
 .glyphs__option:hover { background: var(--plane); }
 .glyphs__option[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -228,9 +262,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Why the palette works and the button that fixes it. The height for the texts keeps the button from moving
    while a color is dragged. */
 .advice { display: grid; gap: .5rem; }
-.advice p { text-wrap: pretty; }
 .advice strong { font-weight: 500; }
-.advice__title { margin: 0; font-size: 1.125rem; font-weight: 500; }
 .advice p:nth-of-type(2) { min-height: 3lh; }
 .advice__do { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .25rem; }
 .advice__do .quiet { flex: 1 1 9rem; font-size: .9375rem; line-height: 1.3; }
@@ -272,16 +304,17 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .plane__hex:hover { text-decoration: underline; text-underline-offset: .2em; }
 
 /* Foto */
-.photo { display: grid; grid-template-rows: 1fr; width: 100%; padding: .75rem var(--side) 2.25rem; }
+.photo { grid-template-rows: 1fr; align-content: stretch; }
 .photo--ready {
-  --tall: calc(100dvh - var(--head) - var(--band) - 3rem);
   --credit: 0rem;
   --wide: min(100%, (var(--tall) - var(--credit)) * var(--ratio), max(20rem, var(--own, 100%)));
-  grid-template: auto 1fr / minmax(0, 1fr) minmax(18rem, 24rem);
-  column-gap: clamp(2rem, 4vw, 5rem);
+  /* What is left over and under the photo. A fold that opens in the panel does not move the photo. */
+  --rest: calc((var(--tall) - var(--credit) - var(--wide) / (var(--ratio))) / 2);
+  grid-template: auto 1fr / minmax(0, 1fr) minmax(18rem, var(--col));
+  column-gap: var(--gutter);
 }
 /* El hueco de la foto mide siempre lo mismo, así que el panel de al lado no se mueve al cambiarla. */
-.photo--ready::before { content: ""; grid-area: 1 / 1 / span 2; min-height: var(--tall); background: var(--plane); }
+.photo--ready::before { content: ""; grid-area: 1 / 1 / span 2; height: var(--tall); background: var(--plane); }
 .photo .switch { display: grid; grid-template-columns: repeat(3, max-content); justify-items: start; gap: .25rem 1.75rem; }
 .pick {
   position: relative;
@@ -291,8 +324,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 .pick__input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .pick__title { font-weight: 300; font-size: clamp(2.25rem, 4vw, 4rem); line-height: 1.05; letter-spacing: -.02em; }
-.pick__button { padding: .5rem 1.15rem; border: 1px solid var(--control); border-radius: 99px; }
-.pick:hover .pick__button { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pick:not(.pick--small) .action { place-self: center; }
 .pick:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
 .pick--small { grid-area: 2 / 2; padding: 0; margin-top: 1.5rem; place-self: end start; border-radius: 99px; background: none; }
 .photo__error { padding-top: 1rem; text-align: center; }
@@ -313,16 +345,16 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .example[aria-current] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
 .stage {
   position: relative; grid-area: 1 / 1 / span 2;
-  place-self: center; width: var(--wide); margin-bottom: var(--credit);
+  place-self: start center; width: var(--wide); margin-top: var(--rest);
   /* A finger on the photo moves the page, and on a spot, the spot. */
   touch-action: pan-y; cursor: crosshair;
 }
 .shot__canvas { display: block; width: 100%; }
-/* It shares the cell of the photo and leaves out the height of the photo, so it ends up right under it. */
+/* It shares the cell of the photo and starts where the photo ends. */
 .photo--credited { --credit: 2rem; }
 .credit {
-  grid-area: 1 / 1 / span 2; place-self: center; width: var(--wide); height: var(--credit);
-  margin-top: calc(var(--wide) / (var(--ratio))); padding-top: .4rem; font-size: .9375rem;
+  grid-area: 1 / 1 / span 2; place-self: start center; width: var(--wide); height: var(--credit);
+  margin-top: calc(var(--rest) + var(--wide) / (var(--ratio))); padding-top: .4rem; font-size: .9375rem;
 }
 .credit a { color: inherit; text-underline-offset: .2em; }
 .credit a:hover { color: var(--ink); }
@@ -333,11 +365,12 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   box-shadow: 0 1px 6px rgb(0 0 0 / .45);
 }
 .spot--on { width: 2.5rem; height: 2.5rem; margin: -1.25rem; z-index: 1; }
-.photo__read { grid-area: 1 / 2; display: grid; gap: 2rem; }
-.photo__read > div { display: grid; gap: .75rem; }
-.verdict p { min-height: 3lh; }
-.verdict .action { margin-top: .25rem; }
-.gradient { border-top: 1px solid var(--line); padding-top: 1rem; }
+.photo__read { grid-area: 1 / 2; }
+/* The height of the text does not change with the photo, so that the controls stay in place. */
+.photo__read > .title .title__line { min-height: 3lh; }
+.photo__moods { display: grid; gap: var(--near); }
+/* A fold: a line, its name and a cross that opens it. */
+.more { border-top: 1px solid var(--line); padding-top: 1rem; }
 .more summary { display: grid; grid-template-columns: 1fr auto; gap: .5rem; cursor: pointer; list-style: none; }
 .more summary::-webkit-details-marker { display: none; }
 .more summary::after { content: "+" / ""; grid-area: 1 / 2; font-size: 1.375rem; line-height: 1; color: var(--soft); }
@@ -347,26 +380,24 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .gradient > :not(summary) { margin-top: .75rem; }
 
 /* Legibilidad */
-.check {
-  display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(2rem, 5vw, 6rem);
-  width: 100%; padding: .75rem var(--side) 2.25rem;
+.check > .contrast { grid-area: 1 / 1; }
+.check > .vision { grid-area: 1 / 3; }
+.sample {
+  grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-content: end; align-items: end; gap: 1.5rem 2rem;
+  min-height: max(12rem, var(--tall)); padding: 1.5rem 2rem;
 }
-.contrast { display: grid; grid-template: 1fr auto / 1fr 1fr; gap: 1.75rem 2.5rem; }
-.sample { grid-column: 1 / -1; display: flex; align-items: end; gap: 2rem; min-height: 15rem; padding: 1.5rem 2rem; }
-.sample__big { font-size: clamp(7rem, 13vw, 14rem); font-weight: 400; line-height: .8; letter-spacing: -.04em; }
+.sample__big { font-size: clamp(7rem, 12vw, 14rem); font-weight: 400; line-height: .8; letter-spacing: -.04em; }
 .sample p:last-child { max-width: 18rem; }
 .contrast__pick { display: grid; align-content: start; gap: 1rem; }
-.choice { display: grid; grid-template-columns: 6rem 1fr; align-items: center; }
+.choice { --dot: 2rem; display: grid; grid-template-columns: 6rem 1fr; align-items: center; }
 .choice__row { display: flex; gap: .6rem; }
-.choice__option { width: 2.25rem; height: 2.25rem; border-radius: 50%; }
+.choice__option { width: var(--dot); height: var(--dot); border-radius: 50%; }
 .choice__option[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
-.contrast .name + p { margin-top: .25rem; }
-.marks { margin-top: .5rem; }
 .marks__row { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-top: 1px solid var(--line); }
 .marks__row span:last-child { flex: none; }
 .marks__row--bad { color: var(--soft); }
-.vision { display: grid; align-content: start; gap: 1rem; }
-.vision .strip { height: 2.75rem; }
+.vision { gap: 1rem; }
+.vision .strip { height: clamp(1.5rem, 6dvh - 1.25rem, 2.75rem); }
 .vision__row { display: grid; gap: .35rem; }
 
 /* Grading */
@@ -406,10 +437,11 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .compare__side span { padding: .1rem .6rem; border-radius: 99px; background: rgb(0 0 0 / .6); }
 .compare__side--before { clip-path: inset(0 calc(100% - var(--x)) 0 0); }
 .compare__side--after { justify-content: end; clip-path: inset(0 0 0 var(--x)); }
-.look { align-content: start; }
-.look .look__pick, .look .look__more { margin-top: -1.25rem; }
-.look__why { min-height: 5lh; text-wrap: pretty; }
-.look__colors::first-letter { text-transform: uppercase; }
+.look > div { display: grid; gap: var(--near); }
+.look .look__rule { gap: 1rem; }
+.look .title__line { min-height: 0; }
+.look .look__pick { margin-top: calc(var(--near) - var(--group)); }
+.look__why { min-height: 4lh; }
 .look .look__wheel { justify-items: center; }
 .look .switch { display: flex; gap: .25rem 1.25rem; }
 .wheel--look { width: min(100%, 17rem); touch-action: pan-y; }
@@ -417,51 +449,32 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .mark__name { font-size: 12px; font-weight: 500; text-anchor: middle; dominant-baseline: central; }
 .mark__name.on-light { fill: #000; }
 .mark__name.on-dark { fill: #fff; }
-.look__about { min-height: 3lh; text-wrap: pretty; }
-.look .ranges { margin: 0; }
-.look .choice { margin: .25rem 0; }
+.look__about { min-height: 3lh; }
 /* Downwards, so that the text above can be compared with the help. */
 .look .glyphs__option::after { position-area: bottom span-right; }
-.look .look__file { display: flex; flex-wrap: wrap; gap: .75rem; }
-.action[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.action:disabled, .action:disabled:hover { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
-.look__more { border-top: 1px solid var(--line); padding-top: 1rem; }
+.look .look__file { display: flex; }
 .look__more p { margin-top: .5rem; }
 
 /* Share */
-.verdict__actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .share {
   width: min(66rem, 100vw - 2rem);
   height: min(46rem, 100dvh - 2rem);
   max-width: none;
   max-height: none;
   padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--line), 0 1.5rem 4rem rgb(0 0 0 / .18);
-  overscroll-behavior: contain;
 }
 .share[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 24rem; }
 .share::backdrop { background: rgb(0 0 0 / .45); }
 /* The size containment keeps the image inside its cell, whatever its shape. */
 .share__view { grid-area: 1 / 1 / -1; display: grid; place-items: center; min-height: 0; padding: 2.5rem; background: var(--plane); container-type: size; }
 .card { display: block; max-width: 100cqw; max-height: 100cqh; box-shadow: 0 .75rem 2.5rem rgb(0 0 0 / .18); }
-.share__head { display: flex; justify-content: space-between; align-items: center; padding: 1.75rem 1.25rem 1.5rem 2rem; }
-.share__side { display: grid; align-content: start; gap: 2.25rem; min-height: 0; padding: .25rem 2rem 2rem; overflow: auto; }
-.share__close { width: 2.75rem; height: 2.75rem; border-radius: 50%; font-size: 1.75rem; line-height: 1; color: var(--soft); }
-.share__close:hover { color: var(--ink); }
-.share__part { display: grid; gap: .75rem; }
-.share h3 { margin: 0; font-size: 1.125rem; font-weight: 500; }
-.share__actions { display: flex; flex-wrap: wrap; gap: .75rem; }
-.action--main { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.action--main:hover { background: none; color: var(--ink); }
+.share .window__head { padding: 1.5rem 2rem 1.25rem; }
+.share__side { display: grid; align-content: start; gap: 2rem; min-height: 0; padding: .25rem 2rem 2rem; overflow: auto; }
+.share__part { display: grid; gap: var(--near); }
 /* Sending comes first where the system can do it, and saving steps back. */
 :root:not([data-sends-files]) [data-card="send"] { display: none; }
 :root[data-sends-files] [data-card="save"]:not(:hover) { background: none; border-color: var(--control); color: inherit; }
 :root[data-sends-files] [data-card="save"]:hover { color: var(--paper); background: var(--ink); }
-.share__export { padding-top: 1rem; border-top: 1px solid var(--line); }
 .share__export > :not(summary) { margin-top: .75rem; }
 .share__url { width: 100%; padding: .4rem 0; text-overflow: ellipsis; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--soft); }
 .notice {
@@ -478,72 +491,90 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 
 /* Practice: the question and its controls above, and its colors edge to edge below. */
 .practice {
-  --desk: 28rem;
-  display: grid;
-  grid-template: minmax(var(--desk), auto) minmax(7rem, 1fr) / minmax(16rem, 24rem) minmax(16rem, 26rem) minmax(14rem, 21rem);
-  justify-content: space-between;
-  column-gap: clamp(2rem, 4vw, 6rem);
-  width: 100%;
-  padding: .75rem var(--side) 0;
+  /* Larger than the palette, because here the colors are what is being compared. */
+  --planes: clamp(7rem, 50dvh - 11rem, 27rem);
+  grid-template-rows: minmax(0, 1fr) var(--planes);
+  align-content: stretch;
+  row-gap: 1.25rem;
+  padding-bottom: 0;
 }
-.brief { display: grid; align-content: start; gap: 1rem; padding-bottom: 1.5rem; }
-.brief__title { margin: .5rem 0 .35rem; outline: 0; }
-.brief__actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+/* The tabs stay in place when they change the question. */
+.brief--asked .title__line { min-height: 3lh; }
+.brief .name { outline: 0; }
+.brief .marks + p { margin-top: calc(1rem - var(--group)); }
 /* A double click on "Check" must not skip the result. */
 .brief__next { animation: arm .4s step-end; }
 @keyframes arm { from { pointer-events: none; } }
-.answer { display: grid; align-content: start; gap: .75rem; padding-bottom: 1.5rem; }
-.answer .action { margin-top: .75rem; }
-.answer > .range:first-child { margin-top: 3rem; }
+.answer { display: grid; align-content: start; gap: var(--near); width: 100%; max-width: 32rem; justify-self: center; }
+.answer .action { margin-top: var(--near); }
+.answer:has(.map) { max-width: none; }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .options__one { display: grid; justify-items: center; gap: .25rem; padding: 1rem .5rem; border-radius: 6px; line-height: 1.2; }
 .options__one:hover { background: var(--plane); }
 .options__one .glyph { width: 6.5rem; }
 .options__one:hover .glyph { color: var(--ink); }
-.map { position: relative; width: min(100%, var(--desk) - 5rem); aspect-ratio: 1; margin: 0 auto; }
+.map { position: relative; width: min(100%, max(16rem, 100dvh - var(--head) - var(--planes) - 5rem)); aspect-ratio: 1; margin: 0 auto; }
 .map + .quiet { text-align: center; }
 .map__n { fill: currentColor; font-size: 11px; text-anchor: middle; dominant-baseline: central; }
-.progress { display: grid; align-content: start; gap: 1.5rem; padding-bottom: 1.5rem; }
 /* To the side, where they do not cover the header or the next row. */
 .progress .marks [data-tip]::after { position-area: left; margin: 0 .75rem; }
 .setting { display: grid; gap: .25rem; }
-.planes { grid-area: 2 / 1 / auto / -1; display: flex; margin-inline: calc(-1 * var(--side)); }
+.planes { grid-area: 2 / 1 / auto / -1; align-self: stretch; display: flex; margin-inline: calc(-1 * var(--side)); }
 .planes .plane { transition: none; }
 .planes .plane:nth-child(3):last-child { animation: unfold .5s cubic-bezier(.2, .8, .2, 1); }
 @keyframes unfold { from { flex-grow: 0; padding-inline: 0; } }
 .plane__label, .plane__code { line-height: 1.2; }
 .plane__code { font-size: 1.25rem; }
 
-/* En ventanas medianas, «Texto» y «Fondo» van sobre sus colores para dejar sitio al resultado. */
+/* En ventanas medianas, «Texto» y «Fondo» van sobre sus colores, porque la columna es más estrecha. */
 @media (min-width: 1081px) and (max-width: 1300px) {
-  .contrast { grid-template-columns: auto 1fr; column-gap: 1.5rem; }
-  .choice { grid-template-columns: 1fr; gap: .35rem; }
+  .contrast .choice { grid-template-columns: 1fr; gap: .35rem; }
 }
 
-/* Short windows: the colors of a question still fit without scrolling. */
+/* Short windows: smaller titles, wider side columns and the number of each color to the right, on every
+   screen. */
+@media (min-width: 641px) and (max-height: 960px) { :root { --title: 2.35rem; --group: 1.25rem; --foot: 1.25rem; } }
+@media (min-width: 1081px) and (max-height: 960px) {
+  :root { --col: 24rem; }
+  .screen--three { grid-template-columns: minmax(15rem, var(--col)) minmax(25rem, 1fr) minmax(15rem, var(--col)); }
+}
+@media (min-width: 641px) and (max-height: 860px) {
+  .range { row-gap: 0; }
+  .vision { gap: .75rem; }
+  /* The result goes next to the name while both fit in a line. */
+  .vision__row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; }
+  .vision__row .strip { order: 1; }
+  .band .plane { padding-block: .6rem .75rem; }
+  .band .plane__n { inset: .7rem 1rem auto auto; }
+}
+
+/* A laptop with the bars of the browser: everything a little closer, so that it still fits. */
 @media (min-width: 1081px) and (max-height: 720px) {
+  :root { --head: 4rem; --band: 5.25rem; --foot: .75rem; --group: 1rem; }
+  body { line-height: 1.4; }
+  .action { padding-block: .35rem; }
   .planes .plane { padding-block: .5rem .6rem; }
   .planes .plane__n { top: .35rem; }
+}
+
+/* Narrow columns: the longest question still fits in one line, and so do the names of the palette. */
+@media (min-width: 641px) and (max-width: 760px), (min-width: 1081px) and (max-width: 1240px) { :root { --title: 2.1rem; } }
+@media (min-width: 641px) and (max-width: 760px) { :is(.band, .planes) .plane { padding-inline: .9rem; } }
+@media (min-width: 1081px) and (max-width: 1240px) {
+  .screen--three { grid-template-columns: minmax(15rem, var(--col)) minmax(22rem, 1fr) minmax(15rem, var(--col)); }
+  .practice { --planes: clamp(7rem, 50dvh - 13rem, 27rem); }
 }
 
 /* Where the uses of the harmony do not fit over the palette, they fold. */
 @media (min-width: 1081px) and (max-height: 1119px) {
   .uses:not(.uses--folded) { display: none; }
-  .uses--folded { display: block; padding-top: .6rem; border-top: 1px solid var(--line); color: var(--soft); }
+  .uses--folded { display: block; padding-top: .6rem; }
   .uses--folded p { margin-top: .6rem; }
 }
-/* Short windows: the harmony gets a wider column, so that the advice and its button stay in sight. The other
-   side gets the same, to keep the wheel centered. */
-@media (min-width: 1081px) and (max-height: 960px) {
-  .studio {
-    grid-template-columns: minmax(15rem, 26rem) minmax(18rem, max(23rem, 100dvh - var(--head) - var(--band) - 10.25rem)) minmax(15rem, 26rem);
-    column-gap: clamp(2rem, 4vw, 6rem);
-  }
-}
-/* There and on tablets, its figures go in one row and the spread in one line. */
+/* Short windows and tablets: the figures of the harmony go in one row and the spread in one line, so that
+   the advice and its button stay in sight. */
 @media (min-width: 1081px) and (max-height: 960px), (min-width: 761px) and (max-width: 1080px) {
   .harmony { gap: .75rem; }
-  .harmony__title { margin-top: -.35rem; }
   .harmony .glyphs { grid-template-columns: repeat(11, 1fr); gap: 0; margin: 0 -.25rem; }
   .harmony .range { grid-template-columns: auto 1fr 2.5rem; align-items: center; column-gap: .75rem; }
   .harmony .range__value { order: 1; text-align: right; }
@@ -557,80 +588,78 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .head__tools { gap: 1.25rem; }
 }
 
-/* Tablets: the harmony goes next to the wheel, so that the advice is in sight while a color is dragged. */
+/* Tablets: two columns, with what is being looked at above or next to its controls. */
 @media (max-width: 1080px) {
   :root { --band: 7.5rem; }
-  .studio { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); align-content: start; gap: 2.5rem clamp(2rem, 6vw, 4rem); }
+  .screen--three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 2rem; }
+  /* The harmony goes next to the wheel, so that the advice is in sight while a color is dragged. */
+  .studio { grid-template-rows: auto 1fr; }
   .center { grid-area: 1 / 1; }
   .color { grid-area: 2 / 1; }
-  .harmony { grid-area: 1 / 2 / span 2; align-content: start; }
+  .harmony { grid-area: 1 / 2 / span 2; }
   .wheel { width: min(100%, 30rem); }
-  .photo--ready { --tall: 65dvh; grid-template: auto auto auto / minmax(0, 1fr); row-gap: 1.75rem; align-content: start; }
+  .photo--ready { --tall: 65dvh; grid-template: auto auto auto / minmax(0, 1fr); row-gap: 2rem; align-content: start; }
   .photo--ready::before { content: none; }
   .stage, .credit { grid-area: auto; }
-  .stage { margin-bottom: 0; }
-  .credit { height: auto; margin-top: -1.5rem; padding: 0; }
+  .stage { margin: 0; }
+  .credit { height: auto; margin-top: -1.75rem; padding: 0; }
   .photo__read, .pick--small, .examples--small { grid-area: auto; }
   .pick--small { order: 1; margin: 0; }
   .examples--small { place-self: stretch; }
   .examples--small .examples__row { grid-template-columns: repeat(5, 3rem); gap: .6rem; }
   .examples--small .example__photo { height: 3rem; }
-  .verdict p { min-height: 0; }
-  .check { grid-template-columns: 1fr; }
+  .photo__read > .title .title__line { min-height: 0; }
+  .check > .sample { grid-area: 1 / 1 / auto / -1; min-height: 14rem; }
+  .check > .contrast { grid-area: 2 / 1; }
+  .check > .vision { grid-area: 2 / 2; }
+  .choice { --dot: 2.25rem; }
   /* The colors stay in sight while the sliders move. */
-  .practice { --desk: 22rem; grid-template: auto / 1fr 1fr; align-content: start; row-gap: 1.5rem; }
-  .planes { position: sticky; top: 0; z-index: 1; grid-area: auto / 1 / auto / -1; order: -1; height: 34dvh; min-height: 9rem; }
-  .progress { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; column-gap: inherit; }
-  .progress .marks { grid-row: span 2; }
-  .answer > .range:first-child { margin-top: 0; }
+  .practice { grid-template-rows: none; align-content: start; }
+  .planes { position: sticky; top: 0; z-index: 1; grid-area: auto / 1 / auto / -1; order: -1; height: 30dvh; min-height: 9rem; }
+  .map { width: min(100%, 23rem); }
+  .progress { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; column-gap: var(--gutter); }
+  .progress > :is(.title, .marks) { grid-column: 1; }
+  .progress > .setting { grid-column: 2; }
+  .progress > .marks { grid-row: 2 / span 2; }
 }
 
-/* Two columns of controls, so that all of them are in sight, next to the photo or, on tablets, under it.
-   The spaces grow with the height of the window, and the palette gives up some of its own. */
+/* Grading has twice as many controls as the rest, so its panel has two columns: next to the photo or, on
+   tablets, under it. */
 @media (min-width: 641px) {
-  :root:has(.photo--look) { --band: clamp(5rem, 12dvh, 8rem); }
-  .photo--look ~ .band .plane { padding-block: .6rem .75rem; }
   .look {
-    --near: clamp(.35rem, 1.9dvh - .45rem, 1rem);
-    grid-template: "rule rule" "wheel zone" "pick pick" "file file" "more more" / minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(.6rem, 3.6dvh - .95rem, 2.5rem) 2rem;
+    grid-template: "rule rule" auto "wheel zone" auto "pick pick" auto "file file" auto "more more" 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 2rem;
   }
-  .look > div { gap: var(--near); }
-  .look .look__rule { grid-area: rule; grid-template-columns: 1fr 17.5rem; column-gap: 1rem; align-items: center; }
-  .look .name { font-size: clamp(2rem, 4.2dvh, 2.75rem); }
-  .look .name--long { font-size: clamp(1.6rem, 3.4dvh, 1.85rem); }
-  .look .glyphs { margin-block: 0; }
-  .look__why { grid-area: 2 / 1 / auto / -1; min-height: 3lh; }
-  .look__why p + p { display: inline; }
-  .look__why p + p + p::before { content: " "; }
+  .look .look__rule { grid-area: rule; }
+  .look .glyphs { grid-template-columns: repeat(6, 3.6rem); }
+  .look__why { min-height: 2lh; }
   .look .look__wheel { grid-area: wheel; align-content: center; }
-  .wheel--look { width: min(100%, clamp(14.25rem, 100dvh - var(--head) - var(--band) - 28rem, 18.5rem)); }
+  .wheel--look { width: min(100%, clamp(14.25rem, var(--tall) - 27rem, 18.5rem)); }
   .look__zone { grid-area: zone; }
-  .look .ranges { gap: var(--near); }
   .look .look__pick { grid-area: pick; grid-template-columns: subgrid; column-gap: 2rem; align-items: center; margin: 0; }
   .look__pick .action { grid-column: 2; }
-  .look .choice { grid-template-columns: auto 1fr; gap: .75rem; margin: 0; }
-  .look .choice__option { width: 2rem; height: 2rem; }
-  .look .look__file { grid-area: file; gap: .75rem; }
-  .look .look__more { grid-area: more; align-self: end; margin: 0; }
+  .look .choice { grid-template-columns: auto 1fr; gap: .75rem; }
+  .look .look__file { grid-area: file; }
+  .look .look__more { grid-area: more; align-self: end; }
 }
-@media (min-width: 641px) and (max-height: 900px) {
-  .photo--look ~ .band .plane__n { inset: .7rem 1rem auto auto; }
+/* Where there is less height, the figures go next to the title. */
+@media (min-width: 641px) and (max-height: 1119px), (min-width: 641px) and (max-width: 1240px) {
+  .look { --near: clamp(.35rem, 1.9dvh - .45rem, .75rem); row-gap: clamp(.35rem, 3.6dvh - 1.2rem, var(--group)); }
+  .look .look__rule { grid-template-columns: 1fr 15.5rem; gap: .5rem 1rem; align-items: start; }
+  .look .glyphs { grid-template-columns: repeat(6, 1fr); }
+  .look__why { grid-column: 1 / -1; }
 }
 /* Short windows: each slider takes a single line. */
-@media (min-width: 641px) and (max-height: 700px) {
+@media (min-width: 641px) and (max-height: 760px) {
   .look .range { grid-template-columns: 5.25rem 1fr 3rem; align-items: center; column-gap: .5rem; }
   .look .range__value { order: 1; text-align: right; }
   .look .range__input { grid-column: auto; }
-  .wheel--look { width: 11.25rem; }
+  .wheel--look { width: clamp(9.5rem, 36dvh - 4.25rem, 13rem); }
 }
 @media (min-width: 1241px) {
-  .photo--look {
-    --tall: calc(100dvh - var(--head) - var(--band) - 2rem);
-    grid-template: 1fr auto / minmax(0, 1fr) 39rem; padding-bottom: 1.25rem;
-  }
+  .photo--look { grid-template: 1fr auto / minmax(0, 1fr) 39rem; }
   /* The photo picker takes the free corner of the last row of controls. */
-  .look { grid-area: 1 / 2 / span 2; align-content: space-between; }
+  .look { grid-area: 1 / 2 / span 2; align-content: stretch; }
   .photo--look > :is(.pick--small, .examples--small) { z-index: 1; place-self: end; margin: 0; }
   .photo--look > .pick--small { margin-right: 11.75rem; }
   .photo--look > .examples--small { margin-bottom: .35rem; }
@@ -640,7 +669,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 
 /* In smaller windows the photo stays at the top while the controls scroll under it. */
 @media (max-width: 1240px) {
-  .photo--look { --tall: 38dvh; grid-template: none / minmax(0, 1fr); row-gap: 1.75rem; align-content: start; }
+  .photo--look { --tall: 38dvh; grid-template: none / minmax(0, 1fr); row-gap: 2rem; align-content: start; }
   .photo--look > * { grid-area: auto; }
   .photo--look > .pick--small { order: 1; margin: 0; }
   .photo--look > .examples--small { order: 1; place-self: stretch; }
@@ -650,18 +679,18 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .look__why, .look__about { min-height: 0; }
 }
 
-/* Where the downloads do not fit, the controls fade out over the palette and a button goes to the rest. */
-.look__down {
-  position: fixed; z-index: 1; inset: auto 0 var(--band); height: 6.5rem; padding-bottom: .9rem;
+/* Where a screen does not fit, its controls fade out over the palette and a button goes to the rest. */
+.down {
+  position: fixed; z-index: 1; inset: auto 0 var(--band); height: 5rem; padding-bottom: .75rem;
   display: grid; place-items: end center; pointer-events: none;
-  background: linear-gradient(transparent, var(--paper) 85%);
+  background: linear-gradient(transparent, var(--paper) 45%);
 }
-.look__down .action { display: flex; align-items: center; gap: .6rem; pointer-events: auto; background: var(--paper); place-self: end center; }
-.look__down .action:hover { background: var(--ink); }
-.look__down .action::after { content: ""; width: .5rem; height: .5rem; margin-top: -.25rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
-@media (min-width: 1241px) {
-  .look__down { left: auto; right: var(--side); width: 39rem; }
-}
+.down .action { display: flex; align-items: center; gap: .6rem; pointer-events: auto; background: var(--paper); place-self: end center; }
+.down .action::after { content: ""; width: .5rem; height: .5rem; margin-top: -.25rem; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+@media (max-width: 640px) { .down { height: 3.75rem; } }
+/* Next to a photo, only its panel goes on below. */
+@media (min-width: 1081px) { .photo--ready:not(.photo--look) ~ .down { left: auto; right: var(--side); width: var(--col); } }
+@media (min-width: 1241px) { .photo--look ~ .down { left: auto; right: var(--side); width: 39rem; } }
 
 /* La cabecera pasa a dos filas, y «Acerca de», al botón «?». */
 @media (max-width: 1240px) {
@@ -670,22 +699,21 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .head__nav { grid-area: 2 / 1 / auto / -1; gap: 1.75rem; }
   .head__tools { gap: 1rem; }
   .pop { inset-block-start: 3.75rem; }
-  .help { display: block; position: absolute; top: 4.1rem; right: calc(var(--side) - .5rem); width: 2.75rem; height: 2rem; font-size: 1.125rem; }
+  .help { display: block; width: 1.5rem; text-align: center; }
   [popovertarget="about"] { display: none; }
   .plane__hex { font-size: .9375rem; }
-  #help .about { display: grid; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  .help__about { display: grid; padding-top: 1rem; border-top: 1px solid var(--line); }
 }
 
 /* Phones and narrow windows: one column, with the advice right under the wheel it talks about. */
 @media (max-width: 760px) {
-  .studio { grid-template: none / minmax(0, 1fr); gap: 0; }
+  .studio { grid-template: none / minmax(0, 1fr); row-gap: 0; }
   .center, .harmony { display: contents; }
-  .wheel { order: -3; justify-self: center; width: min(100%, 26rem); }
+  .wheel { order: -3; justify-self: center; width: min(100%, 26rem, max(18rem, 40svh)); }
   .advice { order: -2; margin-top: 1rem; }
   .model { order: -1; margin-top: 1.75rem; }
   .harmony > :not(.advice) { margin-top: 1rem; }
-  .harmony > .name { margin-top: 2.25rem; }
-  .harmony > .harmony__title { margin-top: .5rem; }
+  .harmony > .title { margin-top: 2rem; }
   .color { grid-area: auto; order: 1; margin-top: 2.5rem; }
 }
 
@@ -700,26 +728,24 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 
 /* The share window with the image on top. */
 @media (max-width: 860px) {
-  .share { height: auto; max-height: calc(100dvh - 2rem); overflow: auto; }
+  /* Placed by its top edge: held by both, WebKit stretches it to its maximum height. */
+  .share { inset-block: 50% auto; translate: 0 -50%; height: auto; max-height: calc(100dvh - 2rem); margin-block: 0; overflow: auto; }
   .share[open] { grid-template: auto / minmax(0, 1fr); }
-  .share__head { position: sticky; top: 0; z-index: 1; padding: .75rem .75rem .75rem 1.5rem; background: var(--paper); }
-  .share__head .name { font-size: 1.75rem; }
+  .share .window__head { position: sticky; top: 0; z-index: 1; padding: .75rem 1.5rem; background: var(--paper); }
   .share__view { grid-area: auto; height: min(26rem, 55dvh); padding: 1.5rem; }
   .share__side { padding: 1.5rem; overflow: visible; }
 }
 
 /* Móvil: una columna y la paleta como una tira de muestras. */
 @media (max-width: 640px) {
-  :root { --band: 4.75rem; }
-  .name { font-size: 2.35rem; }
-  .name--long { font-size: 1.95rem; }
-  .studio { padding-top: .75rem; }
+  :root { --band: 4.75rem; --title: 2.35rem; }
+  .name--long { font-size: 1.95rem; line-height: 1.265; }
   .plane { flex-grow: 1 !important; align-items: center; padding: .5rem 0 .6rem; }
   .plane__n { position: static; text-align: center; }
   .plane__name { display: none; }
-  .contrast { grid-template: auto / minmax(0, 1fr); }
-  .sample { gap: 1.25rem; padding: 1.25rem; min-height: 12rem; }
-  .practice { grid-template: auto / minmax(0, 1fr); row-gap: .25rem; }
+  .check, .practice { grid-template-columns: minmax(0, 1fr); }
+  .check > .sample { flex-wrap: nowrap; gap: 1.25rem; padding: 1.25rem; min-height: 12rem; }
+  .check > .contrast, .check > .vision { grid-area: auto; }
   .planes { height: 25dvh; }
   .planes .plane { align-items: start; padding: .6rem .5rem; }
   .planes .plane__n { position: absolute; top: .4rem; text-align: left; }
@@ -727,15 +753,17 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .plane__code { font-size: .9375rem; }
   .planes:has(:nth-child(5)) { font-size: .8125rem; }
   .planes:has(:nth-child(5)) .plane__code { font-size: inherit; }
-  .progress { grid-template-columns: minmax(0, 1fr); }
+  .brief--asked .title__line { min-height: 0; }
+  .progress { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .progress > * { grid-area: auto !important; }
 }
 
-/* Phones: the names of the five screens take the whole row, and the "?" button moves up. */
+/* Phones: the names of the five screens take the whole row. */
 @media (max-width: 480px) {
   .head__name { font-size: 1.2rem; }
   .head__nav { gap: 0; justify-content: space-between; }
   .head__tools { gap: .6rem; font-size: .9375rem; }
-  .head__tools :is([lang], .help) { position: static; width: 1.5rem; height: auto; text-align: center; font-size: inherit; }
+  .head__tools [lang] { width: 1.5rem; text-align: center; }
 }
 
 /* Móviles muy estrechos: la cabecera tiene que caber en 320 px. */
@@ -747,6 +775,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 
 @media (max-width: 359px) {
+  .planes:has(:nth-child(5)) .plane { padding-inline: .25rem; }
   .name--long { font-size: 1.75rem; }
   .head__name { font-size: 1.1rem; }
   .head__screen { font-size: .9375rem; }

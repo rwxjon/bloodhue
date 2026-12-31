@@ -1,0 +1,93 @@
+/// Pieces that every screen and window shares, so that they all look and work the same way.
+///
+/// A screen is a `main` with the class `screen`. Each of its columns starts with `draw_title`: a large title and
+/// one line that says what it means. Tabs, controls and buttons go after it, in that order. A window
+/// starts with `draw_window_head`.
+namespace bloodhue.ui
+
+// Longer titles are smaller, so that they take one line and nothing below them moves.
+priv const LONG_TITLE: u64 = 18
+
+pub fn title_class(title: str) -> str { if std.text.char_count(title) > LONG_TITLE { "name name--long" } else { "name" } }
+
+priv struct Title {
+    text: str
+    line: str = ""
+    /// Help for the title itself.
+    tip: str = ""
+    /// Read aloud when it changes.
+    live: bool = false
+    tab: web.TabStop = .Natural
+}
+
+priv fn draw_title(x: Title, mut v: web.View<Msg>) {
+    v.div(key: "title", class: "title") { v =>
+        if x.live { v.attr("role", "status") }
+        v.h2(class: title_class(x.text), tab: if x.tip.is_empty() { x.tab } else { .Yes }) { v =>
+            if !x.tip.is_empty() { tip(x.tip, mut v) }
+            v.text(x.text)
+        }
+        if !x.line.is_empty() { v.p(class: "title__line") { v => v.text(x.line) } }
+    }
+}
+
+/// The name of a window and the button that closes it. `target` is the popover it belongs to; without
+/// one, it is the share window, which is a dialog.
+priv fn draw_window_head(title: str, t: Texts, mut v: web.View<Msg>, target: str = "") {
+    v.div(key: "head", class: "window__head") { v =>
+        v.h2(class: "window__title") { v => v.text(title) }
+        v.el("button", key: "close", class: "window__close", label: t.close) { v =>
+            v.attr("type", "button")
+            if target.is_empty() { v.on_click(.CloseShare) } else {
+                v.attr("popovertarget", target)
+                v.attr("popovertargetaction", "hide")
+            }
+            v.text("×")
+        }
+    }
+}
+
+// When a screen does not fit
+
+/// The last control of a screen that has to be reached. While it is under the palette, `draw_down` says so.
+pub fn last_control(s: State) -> Option<str> {
+    let ready = s.shot is .Ready(_)
+    match s.screen {
+        .Wheel => .Some(".codes"),
+        .Photo if ready => .Some(".photo__do"),
+        .Grade if ready => .Some(".look__file"),
+        .Check => .Some(".vision__note"),
+        _ => .None,
+    }
+}
+
+/// Where the button takes the page: to the first controls that are usually out of sight.
+priv fn next_part(s: State) -> str {
+    match s.screen {
+        .Wheel => ".harmony .glyphs",
+        .Photo => ".photo__moods",
+        .Grade => ".look__file",
+        .Check => ".vision .title",
+        .Practice => ".progress .title",
+    }
+}
+
+/// In a small window, says that there are more controls and goes to them.
+priv fn draw_down(s: State, t: Texts, mut v: web.View<Msg>) {
+    // The notice of a shared link uses the same place.
+    if !s.below || s.scrolled || last_control(s) is .None || !(s.arrival is .None) { return }
+    v.div(key: "down", class: "down") { v =>
+        v.el("button", key: "go", class: "action") { v =>
+            v.attr("type", "button")
+            v.on_click(.GoDown)
+            v.text(t.down)
+        }
+    }
+}
+
+priv fn listen_down(s: State, mut sub: web.Subs<Msg>) {
+    let .Some(last) = last_control(s) else { return }
+    // The margin leaves out the palette, which covers the bottom of the window.
+    sub.intersect(last.clone(), .Select(last), web.IntersectOptions { threshold: 0.5, root_margin: "0px 0px -14% 0px" }) { ev => .Below(!ev.visible) }
+    sub.window_scroll() { ev => .Scrolled(ev.top > 24.0) }
+}

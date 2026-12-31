@@ -49,7 +49,6 @@ pub struct LookTexts {
     pub tip_download: str
     pub profile: str
     pub tip_profile: str
-    pub down: str
     pub lut_title: str
     pub lut_what: str
     pub lut_open: str
@@ -130,8 +129,8 @@ priv fn es_look() -> LookTexts {
         nav: "Grading",
         tip_nav: "Cambia el ambiente de una foto con color",
         title: "Color grading",
-        start: "Da un color a las sombras y otro a las luces, y la foto cambia de ambiente. Empieza por una armonía.",
-        start_own: "Da un color a las sombras y otro a las luces, y la foto cambia de ambiente. La tuya se acerca a la armonía {name}: refuérzala o prueba otra.",
+        start: "Da un color a las sombras y otro a las luces. Empieza por una armonía.",
+        start_own: "Da un color a las sombras y otro a las luces. Tu foto se acerca a la armonía {name}: refuérzala o prueba otra.",
         start_gray: "Tu foto casi no tiene color, así que admite cualquiera. Empieza por una armonía.",
         rules_label: "Armonía entre sombras, medios y luces",
         both: "{shadows} en las sombras y {highlights} en las luces.",
@@ -168,7 +167,6 @@ priv fn es_look() -> LookTexts {
         tip_download: "Un archivo .cube con este ambiente, para otros programas",
         profile: "Perfil para Lightroom",
         tip_profile: "Un archivo .xmp con este ambiente, para Lightroom y Camera Raw",
-        down: "Más controles",
         lut_title: "Usarlo en otro programa",
         lut_what: "Una LUT es una tabla que dice en qué se convierte cada color. El archivo .cube guarda este ambiente, no tu foto, y sirve para cualquier otra.",
         lut_open: "En Photoshop, añade una capa de ajuste Consulta de colores y carga el archivo como LUT 3D. También lo abren Premiere, DaVinci Resolve y Affinity Photo.",
@@ -182,8 +180,8 @@ priv fn en_look() -> LookTexts {
         nav: "Grading",
         tip_nav: "Change the mood of a photo with color",
         title: "Color grading",
-        start: "Give the shadows one color and the highlights another, and the mood of the photo changes. Start with a harmony.",
-        start_own: "Give the shadows one color and the highlights another, and the mood of the photo changes. Yours is close to the {name} harmony: reinforce it or try another.",
+        start: "Give the shadows one color and the highlights another. Start with a harmony.",
+        start_own: "Give the shadows one color and the highlights another. Your photo is close to the {name} harmony: reinforce it or try another.",
         start_gray: "Your photo has almost no color, so any will do. Start with a harmony.",
         rules_label: "Harmony between shadows, midtones and highlights",
         both: "{shadows} in the shadows and {highlights} in the highlights.",
@@ -220,7 +218,6 @@ priv fn en_look() -> LookTexts {
         tip_download: "A .cube file with this look, for other programs",
         profile: "Lightroom profile",
         tip_profile: "An .xmp file with this look, for Lightroom and Camera Raw",
-        down: "More controls",
         lut_title: "Use it in another program",
         lut_what: "A LUT is a table that says what each color turns into. The .cube file holds this look, not your photo, and works on any other.",
         lut_open: "In Photoshop, add a Color Lookup adjustment layer and load the file as a 3D LUT. Premiere, DaVinci Resolve and Affinity Photo open it too.",

@@ -99,6 +99,10 @@ pub struct State {
     pub fix: Option<Fix>
     pub look: Look
     pub practice: Practice
+    /// The last control of the screen is under the palette.
+    pub below: bool
+    /// The page is no longer at the top, so there is no need to say that it scrolls.
+    pub scrolled: bool
     pub share: Share
     pub arrival: Arrival
 }
@@ -192,6 +196,10 @@ pub enum Msg {
     SeeOnWheel
     Look(LookMsg)
     Practice(PracticeMsg)
+    Below(bool)
+    Scrolled(bool)
+    /// Moves the page to the controls that are out of sight.
+    GoDown
     OpenShare
     SetShare(Share)
     CloseShare
@@ -244,6 +252,8 @@ pub fn init(move p: Props) -> State {
         fix: .None,
         look: new_look(),
         practice: Practice.new(0),
+        below: false,
+        scrolled: false,
         share: .Closed,
         arrival: .None,
     }
@@ -459,10 +469,18 @@ priv fn download(s: State, f: File, mut c: web.Cmds<Msg>) {
     }
 }
 
+/// Every screen opens from the top, wherever the last one was left.
+priv fn open_screen(mut s: State, screen: Screen, mut c: web.Cmds<Msg>) {
+    s.screen = screen
+    s.below = false
+    s.scrolled = false
+    c.scroll_to(0.0, 0.0)
+}
+
 pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
     match move msg {
         .Show(screen) => {
-            s.screen = screen
+            open_screen(mut s, screen, mut c)
             // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
             paint_shot(mut s, mut c)
         },
@@ -536,7 +554,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .OpenSaved(i) => {
             if i >= s.saved.len() { c.skip_draw(); return }
             // Practice does not show the palette.
-            if s.screen is .Practice { s.screen = .Wheel }
+            if s.screen is .Practice { open_screen(mut s, .Wheel, mut c) }
             let p = bloodhue.Palette.custom(s.saved[i], s.palette.model)
             s.palette = move p
             s.active = 0
@@ -605,10 +623,13 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .UseTheme => { s.active = 0; use_spots(mut s) },
         .SeeOnWheel => {
             if !s.from_photo() { s.active = 0; use_spots(mut s) }
-            s.screen = .Wheel
+            open_screen(mut s, .Wheel, mut c)
         },
         .Look(x) => on_look(mut s, x, mut c),
         .Practice(x) => on_practice(mut s, move x, mut c),
+        .Below(x) => { s.below = x },
+        .Scrolled(x) => { if x == s.scrolled { c.skip_draw() }; s.scrolled = x },
+        .GoDown => { c.scroll_into_view(.Select(next_part(s))); c.skip_draw() },
         .OpenShare => open_share(mut s, mut c),
         .SetShare(x) => { s.share = x; show_card(s, mut c) },
         // The window tells back when it is closed, whichever way it happens.
@@ -648,6 +669,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.storage(PRACTICE_KEY) { move text => .Practice(.Stored(move text)) }
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
     listen_look(s, mut sub)
+    listen_down(s, mut sub)
 }
 
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {

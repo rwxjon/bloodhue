@@ -49,6 +49,8 @@ pub struct PracticeTexts {
     pub not_it: str
     pub tip_open: str
     pub map_label: str
+    pub progress_title: str
+    pub progress_note: str
     pub streak: str
     pub tip_streak: str
     pub best: str
@@ -124,10 +126,12 @@ priv fn es_practice() -> PracticeTexts {
         not_it: "No era {name}.",
         tip_open: "Cambia tu paleta por estos colores",
         map_label: "Los colores del reto en la rueda de {wheel}",
+        progress_title: "Tu progreso",
+        progress_note: "Se guarda solo en este navegador.",
         streak: "Racha",
         tip_streak: "Respuestas seguidas con 80 puntos o más",
         best: "Mejor racha",
-        tip_best: "La más larga en este reto. Se guarda en este navegador",
+        tip_best: "La más larga en este reto",
         precision: "Precisión",
         tip_precision: "Media de tus diez últimas respuestas en este reto",
         any_sight: "No",
@@ -177,10 +181,12 @@ priv fn en_practice() -> PracticeTexts {
         not_it: "It was not {name}.",
         tip_open: "Replace your palette with these colors",
         map_label: "The colors of the challenge on the {wheel} wheel",
+        progress_title: "Your progress",
+        progress_note: "It is kept only in this browser.",
         streak: "Streak",
         tip_streak: "Answers in a row with 80 points or more",
         best: "Best streak",
-        tip_best: "The longest one in this challenge. It is kept in this browser",
+        tip_best: "The longest one in this challenge",
         precision: "Precision",
         tip_precision: "Average of your last ten answers in this challenge",
         any_sight: "No",
