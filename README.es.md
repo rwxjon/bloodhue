@@ -15,7 +15,7 @@ Un proyecto para probar WebAssembly con Blood. Aprende teoría del color con una
 
 ## Qué hace
 
-Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. Lo que se cambia en una se ve en todas.
+Hay cuatro pantallas. Rueda, Foto y Legibilidad trabajan con la misma paleta, que está siempre abajo: lo que se cambia en una se ve en todas. Práctica usa sus propios colores.
 
 <img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
 
@@ -24,6 +24,8 @@ Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. Si no hay una foto a mano, trae cinco de ejemplo, una por cada armonía que reconoce; van dentro de la página y funcionan sin conexión. La foto se procesa en el navegador y no se envía a ningún sitio.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
+
+<img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Práctica.** Retos cortos para entrenar el ojo: igualar un color, encontrar su complementario o reconocer la armonía de una paleta. Cada respuesta enseña lo cerca que estaba, por qué y dónde cae todo en la rueda. Las rachas y los resultados se quedan en el navegador.
 
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar, compartir y exportar.** Las paletas guardadas se quedan en el navegador. Se comparten con un enlace o con una imagen que lleva la foto y sus colores, y se exportan a CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG.
 
@@ -63,6 +65,12 @@ Límites conocidos:
 - No aplica perfiles de color ICC: una foto en Display P3 o Adobe RGB se lee como si fuera sRGB.
 - Los JPG muy grandes se decodifican ya reducidos para gastar menos memoria, y esa primera reducción no se hace en luz lineal.
 
+## Cómo puntúa la práctica
+
+La diferencia entre tu color y el correcto se mide con CIEDE2000 (ΔE), la fórmula con la que se calibran los monitores (`core/difference.blood`, comprobada con las parejas de referencia publicadas). Un ΔE de 1 o menos vale 100 puntos, y cada unidad más quita 2,5. Desde 80 puntos, la respuesta suma a la racha.
+
+Cada reto dice qué rueda usa, porque la respuesta correcta depende de ella. Los colores llevan siempre su nombre y, si eres daltónico, puedes pedir que la diferencia se mida como la verías tú, con la misma simulación que en Legibilidad.
+
 ## Cómo se comparte
 
 No hay servidor, así que el enlace lleva la paleta en la parte de la dirección que va detrás de `#`, que los navegadores no envían a la web. Contiene los cinco códigos de color y, detrás, la armonía, la rueda y el color base, para que se pueda seguir jugando con la paleta. Si esa segunda parte falta o no cuadra, mandan los cinco códigos. Abrir un enlace nunca toca las paletas guardadas. El formato está descrito en `core/share.blood`.
@@ -76,7 +84,7 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` y `ui/share_text.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/practice_text.blood` y `ui/share_text.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
 | `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
 

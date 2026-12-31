@@ -1,0 +1,255 @@
+/// Eye training: the questions, how close an answer is, and the results kept between visits.
+namespace bloodhue
+
+@derive(Copy, Eq, Show)
+pub enum Exercise {
+    /// Reproduce a color.
+    Match
+    /// Find the color across the wheel.
+    Opposite
+    /// Name the harmony of a palette.
+    Harmony
+}
+
+pub const EXERCISES: [Exercise; 3] = [.Match, .Opposite, .Harmony]
+
+/// Harmonies that can be told apart by eye. The rest are close variants of these.
+pub const NAMEABLE: [Harmony; 6] = [.Mono, .Analogous, .Complementary, .Split, .Triad, .Square]
+
+/// Answers offered when naming a harmony.
+pub const OPTIONS: u64 = 4
+
+// A question starts at least this far (ΔE) from its answer.
+priv const FAR: f64 = 25.0
+// Colors of a harmony this many degrees apart must differ at least by `CLEAR` (ΔE).
+priv const APART_DEGREES: f64 = 25.0
+priv const CLEAR: f64 = 12.0
+priv const TRIES: u64 = 64
+
+@derive(Eq, Show)
+pub enum Question {
+    Match { target: Hsl, start: Hsl }
+    Opposite { model: Model, base: Hsl, start: Hsl }
+    /// `order` is the place in the palette of each color on screen.
+    Harmony { palette: Palette, order: Vec<u64>, options: Vec<Harmony> }
+}
+
+/// Whole steps, so that the sliders can reach the exact answer.
+priv fn between(mut r: std.rand.Rng, lo: u64, hi: u64) -> f64 { (lo + r.below(hi - lo + 1)).to_f64() }
+
+/// The color across the wheel, just as light and vivid.
+pub fn Hsl.opposite(c: Hsl, m: Model) -> Hsl { Hsl { h: m.hue_at(m.angle_of(c.h) + 180.0), ..c } }
+
+/// How different two colors look on screen.
+pub fn Hsl.gap(c: Hsl, other: Hsl, sight: Option<Vision>) -> f64 { difference(c.to_rgb(), other.to_rgb(), sight) }
+
+/// `from` with a random hue that clearly differs from `answer`.
+priv fn away_from(answer: Hsl, from: Hsl, sight: Option<Vision>, mut r: std.rand.Rng) -> Hsl {
+    let best = from
+    let top = -1.0
+    for _i in 0u64..TRIES {
+        let c = Hsl { h: between(mut r, 0, 359), ..from }
+        let d = c.gap(answer, sight)
+        if d > top { top = d; best = c }
+        if d >= FAR { break }
+    }
+    best
+}
+
+/// Whether the hues that define the harmony can be told apart.
+priv fn is_clear(p: Palette) -> bool {
+    let turns = p.rule.turns()
+    let from = p.model.angle_of(p.base.h)
+    for i in 0u64..turns.len() {
+        for j in (i + 1u64)..turns.len() {
+            if hue_gap(turns[i], turns[j]) < APART_DEGREES { continue }
+            let a = Hsl { h: p.model.hue_at(from + turns[i]), ..p.base }
+            let b = Hsl { h: p.model.hue_at(from + turns[j]), ..p.base }
+            if a.gap(b, .None) < CLEAR { return false }
+        }
+    }
+    true
+}
+
+priv fn clear_palette(rule: Harmony, m: Model, mut r: std.rand.Rng) -> Palette {
+    loop (tries: u64 = 1) {
+        let base = Hsl { h: m.hue_at(between(mut r, 0, 359)), s: between(mut r, 70, 95) / 100.0, l: between(mut r, 45, 60) / 100.0 }
+        let p = Palette.new(base, rule, m)
+        if tries >= TRIES || is_clear(p) { break move p }
+        continue(tries + 1)
+    }
+}
+
+/// The right harmony and some others, in a fixed order that does not give it away.
+priv fn options_with(rule: Harmony, mut r: std.rand.Rng) -> Vec<Harmony> {
+    let others = [h for h in NAMEABLE if h != rule]
+    r.shuffle(mut others)
+    others.truncate(OPTIONS - 1)
+    [h for h in NAMEABLE if h == rule || others.contains(h)]
+}
+
+pub fn Question.new(e: Exercise, m: Model, sight: Option<Vision>, mut r: std.rand.Rng) -> Question {
+    match e {
+        .Match => {
+            let target = Hsl { h: between(mut r, 0, 359), s: between(mut r, 30, 95) / 100.0, l: between(mut r, 30, 75) / 100.0 }
+            .Match { target, start: away_from(target, Hsl { h: 0.0, s: 0.5, l: 0.5 }, sight, mut r) }
+        },
+        .Opposite => {
+            let base = Hsl { h: m.hue_at(between(mut r, 0, 359)), s: between(mut r, 65, 95) / 100.0, l: between(mut r, 42, 62) / 100.0 }
+            .Opposite { model: m, base, start: away_from(base.opposite(m), base, sight, mut r) }
+        },
+        .Harmony => {
+            let rule = NAMEABLE[r.below(NAMEABLE.len())]
+            let palette = clear_palette(rule, m, mut r)
+            let order = [i for i in 0u64..STOPS]
+            r.shuffle(mut order)
+            .Harmony { palette: move palette, order: move order, options: options_with(rule, mut r) }
+        },
+    }
+}
+
+pub fn Question.exercise(q: Question) -> Exercise {
+    match q { .Match { .. } => .Match, .Opposite { .. } => .Opposite, .Harmony { .. } => .Harmony }
+}
+
+pub const FULL_SCORE: u64 = 100
+
+/// Points that keep a streak going. With the scale below, a ΔE of 9 or less.
+pub const HIT: u64 = 80
+
+/// Points for an answer: 100 while the difference cannot be seen, and 2.5 fewer for each ΔE after that.
+pub fn points(delta: f64) -> u64 {
+    std.f64.round(std.f64.clamp(100.0 - 2.5 * (delta - 1.0), 0.0, 100.0)).to_u64()
+}
+
+@derive(Copy, Eq, Show)
+pub enum Axis { Hue, Saturation, Lightness }
+
+/// How far a guess is from the answer on each axis. Positive means more than the answer.
+@derive(Copy, Eq, Show)
+pub struct Miss {
+    /// Degrees on the wheel, from -180 to 180.
+    pub turn: f64
+    pub sat: f64
+    pub light: f64
+    /// The axis that would bring the guess closest if it were right.
+    pub worst: Axis
+}
+
+pub fn Hsl.miss(guess: Hsl, answer: Hsl, m: Model, sight: Option<Vision>) -> Miss {
+    // What would be left to fix after getting each axis right.
+    let hue = Hsl { h: answer.h, ..guess }.gap(answer, sight)
+    let sat = Hsl { s: answer.s, ..guess }.gap(answer, sight)
+    let light = Hsl { l: answer.l, ..guess }.gap(answer, sight)
+    Miss {
+        turn: wrap(m.angle_of(guess.h) - m.angle_of(answer.h) + 180.0) - 180.0,
+        sat: guess.s - answer.s,
+        light: guess.l - answer.l,
+        worst: if hue <= sat && hue <= light { .Hue } else if light <= sat { .Lightness } else { .Saturation },
+    }
+}
+
+/// The primary or secondary color of the wheel that lies ahead of `angle` in the direction of `turn`.
+pub fn Model.landmark(m: Model, angle: f64, turn: f64) -> Hsl {
+    let step = wrap(angle) / 60.0
+    let at = if turn >= 0.0 { std.f64.ceil(step) } else { std.f64.floor(step) }
+    Hsl { h: m.hue_at(at * 60.0), s: 1.0, l: 0.5 }
+}
+
+/// Answers that count for the precision.
+pub const RECENT: u64 = 10
+
+/// Results of one exercise.
+@derive(Eq, Show, Default)
+pub struct Record {
+    pub streak: u64
+    pub best: u64
+    /// Points of the last answers, the newest at the end.
+    pub recent: Vec<u64>
+}
+
+pub fn Record.add(mut r: Record, points: u64) {
+    r.streak = if points >= HIT { r.streak + 1 } else { 0 }
+    r.best = std.num.max(r.best, r.streak)
+    r.recent.push(points)
+    if r.recent.len() > RECENT { r.recent = r.recent[r.recent.len() - RECENT..].to_vec() }
+}
+
+/// Average points of the last answers.
+pub fn Record.precision(r: Record) -> Option<u64> {
+    if r.recent.is_empty() { return .None }
+    let sum: u64 = 0
+    for x in r.recent { sum += x }
+    .Some(std.f64.round(sum.to_f64() / r.recent.len().to_f64()).to_u64())
+}
+
+/// What is remembered between visits.
+@derive(Eq, Show)
+pub struct Progress {
+    /// One per exercise, in the order of `EXERCISES`.
+    pub records: Vec<Record>
+    pub model: Model
+    pub sight: Option<Vision>
+}
+
+pub fn Progress.new() -> Progress {
+    Progress { records: [Record.default() for _e in EXERCISES], model: .Light, sight: .None }
+}
+
+priv fn Exercise.at(e: Exercise) -> u64 { match e { .Match => 0, .Opposite => 1, .Harmony => 2 } }
+
+pub fn Progress.of(p: Progress, e: Exercise) -> view Record { p.records[e.at()] }
+
+pub fn Progress.add(mut p: Progress, e: Exercise, points: u64) { p.records[e.at()].add(points) }
+
+/// Keeps the best streaks of both, so that two open tabs do not erase each other's.
+pub fn Progress.keep_best(mut p: Progress, other: Progress) {
+    for i in 0u64..p.records.len() { p.records[i].best = std.num.max(p.records[i].best, other.records[i].best) }
+}
+
+priv const EXERCISE_WORDS: [str; 3] = ["match", "opposite", "harmony"]
+
+priv fn vision_word(v: Vision) -> str { match v { .Protan => "protan", .Deutan => "deutan", .Tritan => "tritan" } }
+
+/// One line per exercise (streak, best streak and last points) and one per setting.
+pub fn write_progress(p: Progress) -> str {
+    let out = ""
+    for i in 0u64..p.records.len() {
+        let r = p.records[i]
+        out.push("${EXERCISE_WORDS[i]} ${r.streak} ${r.best}")
+        for x in r.recent { out.push(" $x") }
+        out.push("\n")
+    }
+    if p.model is .Paint { out.push("wheel paint\n") }
+    if p.sight is .Some(v) { out.push("sight ${vision_word(v)}\n") }
+    out
+}
+
+/// Reads a line of numbers, or nothing if any of them makes no sense.
+priv fn read_record(words: [str]) -> Option<Record> {
+    let numbers: Vec<u64> = []
+    for w in words {
+        let n = std.num.parse_u64(w) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+        // No streak gets this long, and adding to it never overflows.
+        if n > 1_000_000 { return .None }
+        numbers.push(n)
+    }
+    if numbers.len() < 2 { return .None }
+    let recent = numbers[2..].to_vec()
+    if recent.len() > RECENT || recent.any({ x => x > FULL_SCORE }) { return .None }
+    .Some(Record { streak: numbers[0], best: std.num.max(numbers[0], numbers[1]), recent: move recent })
+}
+
+/// Reads what `write_progress` wrote. Skips the lines it does not understand.
+pub fn read_progress(text: str) -> Progress {
+    let p = Progress.new()
+    for line in text.split("\n") {
+        let words = line.split(" ")
+        for i in 0u64..EXERCISE_WORDS.len() {
+            if words[0] == EXERCISE_WORDS[i] { if read_record(words[1..]) is .Some(r) { p.records[i] = r.clone() } }
+        }
+        if line == "wheel paint" { p.model = .Paint }
+        for v in VISIONS { if line == "sight ${vision_word(v)}" { p.sight = .Some(v) } }
+    }
+    p
+}
