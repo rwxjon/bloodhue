@@ -49,6 +49,7 @@ pub struct LookTexts {
     pub tip_download: str
     pub profile: str
     pub tip_profile: str
+    pub down: str
     pub lut_title: str
     pub lut_what: str
     pub lut_open: str
@@ -167,7 +168,8 @@ priv fn es_look() -> LookTexts {
         tip_download: "Un archivo .cube con este ambiente, para otros programas",
         profile: "Perfil para Lightroom",
         tip_profile: "Un archivo .xmp con este ambiente, para Lightroom y Camera Raw",
-        lut_title: "Usar este ambiente en otro programa",
+        down: "Más controles",
+        lut_title: "Usarlo en otro programa",
         lut_what: "Una LUT es una tabla que dice en qué se convierte cada color. El archivo .cube guarda este ambiente, no tu foto, y sirve para cualquier otra.",
         lut_open: "En Photoshop, añade una capa de ajuste Consulta de colores y carga el archivo como LUT 3D. También lo abren Premiere, DaVinci Resolve y Affinity Photo.",
         lut_lightroom: "Lightroom no abre archivos .cube: descarga el perfil, que guarda lo mismo. En Lightroom Classic, entra en Revelar, abre el explorador de perfiles, pulsa + y elige Importar perfiles. Aparecerá en el grupo Bloodhue, con un control para regular su fuerza.",
@@ -218,7 +220,8 @@ priv fn en_look() -> LookTexts {
         tip_download: "A .cube file with this look, for other programs",
         profile: "Lightroom profile",
         tip_profile: "An .xmp file with this look, for Lightroom and Camera Raw",
-        lut_title: "Use this look in another program",
+        down: "More controls",
+        lut_title: "Use it in another program",
         lut_what: "A LUT is a table that says what each color turns into. The .cube file holds this look, not your photo, and works on any other.",
         lut_open: "In Photoshop, add a Color Lookup adjustment layer and load the file as a 3D LUT. Premiere, DaVinci Resolve and Affinity Photo open it too.",
         lut_lightroom: "Lightroom does not open .cube files: download the profile, which holds the same look. In Lightroom Classic, go to Develop, open the Profile Browser, press + and choose Import Profiles. It appears in the Bloodhue group, with a slider for its strength.",
