@@ -33,6 +33,8 @@ There are six screens. Wheel, Photo, Grading and Legibility work on the same pal
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. The daily challenge has five rounds, the same for everyone, and its result can be sent without giving the colors away. Streaks and results stay in your browser.
 
+<img src="docs/icons/undo.svg" width="20" align="top" alt=""> **Undo and redo.** Two arrows go through every change to the palette, to Grading, to In use and to the saved palettes, with Ctrl+Z and Ctrl+Y on Windows and Linux, and Cmd+Z and Cmd+Shift+Z on a Mac. Dragging a control counts as one change.
+
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save, share and export.** Saved palettes stay in your browser. Share one as a link or as an image with your photo and its colors, or export it as CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG.
 
 <img src="docs/icons/install.svg" width="20" align="top" alt=""> **Installable.** Your browser can install the website as an app, on a phone or a computer, and it opens without a connection. New versions arrive on their own.
@@ -99,6 +101,16 @@ It is an approximation. Objects do not tint each other, as a red wall would do w
 
 The website asks for each place, between 140 and 240 KB, when someone opens it, and keeps a copy in the background to work offline. The single file carries both. How the files are made is in [`site/assets/scenes/CREDITS.md`](site/assets/scenes/CREDITS.md).
 
+## How it undoes
+
+There is a single line of steps for the whole app (`ui/history.blood`). The app compares the work before and after each message, so a new control can be undone without saying so. The work is the palette, the points on the photo, the grade and the way each place is painted. Deleting a saved palette is also a step.
+
+- A step starts when the pointer goes down, so a whole drag is one. With the keyboard, the changes in a row are one step until a pause of a second or a jump to another control. A drag that ends where it started leaves none.
+- Undoing goes to the screen where the change can be seen.
+- The screen, the language, the ground and the tabs are not steps. The open photo is not either: undoing brings back the palette and leaves the photo. The answers in Practice count for a score, so they are never undone.
+- In the box for the code of a color, the shortcuts are those of the browser and undo what is being typed.
+- It keeps 100 steps, and the small copies of up to 8 style photos. They live in memory, like the palette, and closing or reloading the page forgets them.
+
 ## Known limits
 
 - RAW files open only if they carry a preview of at least 320 px. The search does not depend on the brand, but it has been tried with only one real preview, from a Canon R6. For the other brands, the tests use the headers of real files with a preview added.
@@ -145,7 +157,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/plates_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/plates_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood`, `ui/history_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon, font, sample photos, places to paint, pictures of Learn, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
 | `heic/` | HEIC decoder, in Rust. Its result is in the repository (`site/assets/vendor/heic.wasm`), so Rust is only needed to change it: `heic/build.sh` |

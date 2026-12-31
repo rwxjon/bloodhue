@@ -41,7 +41,7 @@ priv fn copy_style(mut s: State, move photo: bloodhue.Photo, example: Option<u64
     s.look.copied = match s.look.own { .Some(own) => style.carry(own), .None => bloodhue.Grade {} }
     s.look.grade = s.look.copied.clone()
     s.look.map = false
-    s.look.source = .Ready(Reference { photo: move photo, style: move style, example })
+    set_source(mut s, .Ready(Reference { photo: move photo, style: move style, example }))
     paint_source(s, mut c)
 }
 

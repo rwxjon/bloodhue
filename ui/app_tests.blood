@@ -72,9 +72,9 @@ test "«Acerca de» dice en los dos idiomas qué pasa con las fotos y los datos"
 
 test "Escape aparta las ayudas hasta la siguiente acción" {
     let t = open_app()?
-    t.send(.Hush(true))
+    t.send(.Pressed(.Escape))
     assert t.render_html().contains("app--hushed")
-    t.send(.Hush(false))
+    t.send(.Pressed(.Pointer))
     assert !t.render_html().contains("app--hushed")
 }
 
@@ -392,7 +392,10 @@ test "los ajustes sobreviven a una recarga en caliente" {
     t.send(.TypeHex("#204060"))
     let bytes = web.encode<State>(t.state())
     let back = web.decode<State>(bytes)?
-    assert back == t.state()
+    // The steps start again, as in any other reload.
+    let kept: State = t.state().to_owned()
+    kept.history = History {}
+    assert back == kept
 }
 
 test "una foto pequeña se muestra a su tamaño y una grande llena su hueco" {

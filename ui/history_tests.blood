@@ -1,0 +1,450 @@
+namespace bloodhue.ui
+
+/// A press of the mouse or of a finger, which the browser tells before anything else.
+priv fn press(mut t: web.TestApp<State, Msg>) { t.send(.Pressed(.Pointer)) }
+
+/// Presses a button.
+priv fn click(mut t: web.TestApp<State, Msg>, move msg: Msg) {
+    press(mut t)
+    t.send(move msg)
+}
+
+/// Presses a key of a control.
+priv fn press_key(mut t: web.TestApp<State, Msg>, move msg: Msg) {
+    t.send(.Pressed(.Key))
+    t.send(move msg)
+}
+
+priv fn hexes(s: State) -> str { bloodhue.as_list(s.palette.rgb()) }
+
+/// Grading with a gray photo open.
+priv fn open_graded() -> web.TestApp<State, Msg> fails { std.NotFound, image.Error } {
+    let t = open_copying()?
+    t.send(.Look(.SetStart(.Harmony)))
+    t
+}
+
+test "undo takes the palette back and redo brings it forward" {
+    let t = open_app()?
+    let first = hexes(t.state())
+    click(mut t, .SetHarmony(.Triad))
+    let second = hexes(t.state())
+    click(mut t, .SetModel(.Paint))
+    let third = hexes(t.state())
+    assert first != second && second != third
+    t.send(.Undo)
+    assert hexes(t.state()) == second && t.state().palette.model == .Light
+    t.send(.Undo)
+    assert hexes(t.state()) == first && t.state().palette.rule == .Complementary
+    assert t.state().hex == t.state().pick().to_rgb().hex()
+    // There is nothing before the start.
+    t.send(.Undo)
+    assert hexes(t.state()) == first && !t.state().can_undo()
+    t.send(.Redo)
+    t.send(.Redo)
+    assert hexes(t.state()) == third && !t.state().can_redo()
+}
+
+test "a change after undoing leaves nothing to redo" {
+    let t = open_app()?
+    click(mut t, .SetHarmony(.Triad))
+    t.send(.Undo)
+    // Looking around is not a change.
+    click(mut t, .Select(3))
+    click(mut t, .Show(.Check))
+    assert t.state().can_redo()
+    click(mut t, .SetHarmony(.Mono))
+    assert !t.state().can_redo()
+}
+
+test "one drag is one step, however long it is" {
+    let t = open_app()?
+    let start = hexes(t.state())
+    press(mut t)
+    t.send(.WheelDown(at(120.0, 0.9)))
+    for i in 0u64..200u64 { t.send(.WheelMove(at(120.0 + i.to_f64() / 2.0, 0.8))) }
+    t.send(.DragEnd)
+    let end = hexes(t.state())
+    press(mut t)
+    t.send(.WheelDown(at(20.0, 0.5)))
+    t.send(.WheelMove(at(30.0, 0.5)))
+    t.send(.DragEnd)
+    assert t.state().history.past.len() == 2
+    t.send(.Undo)
+    assert hexes(t.state()) == end
+    t.send(.Undo)
+    assert hexes(t.state()) == start
+}
+
+test "the same slider dragged twice is two steps, and one that comes back is none" {
+    let t = open_app()?
+    for x in [100.0f64, 110.0, 120.0] { t.send(.SetAngle(x)) }
+    press(mut t)
+    for x in [130.0f64, 140.0] { t.send(.SetAngle(x)) }
+    assert t.state().history.past.len() == 2
+    press(mut t)
+    for x in [150.0f64, 160.0, 140.0] { t.send(.SetAngle(x)) }
+    assert t.state().history.past.len() == 2
+    // The same drag goes on and ends somewhere else.
+    t.send(.SetAngle(200.0))
+    assert t.state().history.past.len() == 3
+    t.send(.Undo)
+    assert bloodhue.hue_gap(t.state().pick().h, 140.0) < 1.0e-6
+}
+
+test "keys in a row are one step until they pause or go to another control" {
+    let t = open_app()?
+    let start = hexes(t.state())
+    for x in [40.0f64, 41.0, 42.0] { press_key(mut t, .SetAngle(x)) }
+    assert t.state().history.past.len() == 1
+    t.tick("pause${t.state().history.beat}")
+    press_key(mut t, .SetAngle(50.0))
+    assert t.state().history.past.len() == 2
+    t.send(.Pressed(.Tab))
+    press_key(mut t, .SetColor(bloodhue.Hsl { s: 0.2, ..t.state().pick() }))
+    assert t.state().history.past.len() == 3
+    // A key after a drag does not join it.
+    press(mut t)
+    t.send(.SetAngle(90.0))
+    press_key(mut t, .SetAngle(91.0))
+    assert t.state().history.past.len() == 5
+    for _i in 0u64..5u64 { t.send(.Undo) }
+    assert hexes(t.state()) == start
+}
+
+test "a drag does not end because the pointer rests" {
+    let t = open_app()?
+    press(mut t)
+    t.send(.SetAngle(100.0))
+    let sub = web.Subs.new<Msg>()
+    listen_history(t.state(), mut sub)
+    assert !sub.has_timer("pause${t.state().history.beat}")
+}
+
+test "typing a code is one step" {
+    let t = open_app()?
+    let start = hexes(t.state())
+    for text in ["#", "#f", "#ff", "#ff0", "#ff00", "#ff000", "#ff0000"] { press_key(mut t, .TypeHex(text.clone())) }
+    assert t.state().history.past.len() == 1
+    t.send(.Undo)
+    assert hexes(t.state()) == start && t.state().hex == t.state().pick().to_rgb().hex()
+}
+
+test "undoing gives back the color that was being adjusted" {
+    let t = open_app()?
+    click(mut t, .Select(3))
+    press(mut t)
+    t.send(.SetColor(bloodhue.Hsl { h: 200.0, s: 0.4, l: 0.4 }))
+    click(mut t, .Select(1))
+    t.send(.Undo)
+    assert t.state().active == 3
+}
+
+test "what only changes the view is not a step" {
+    let t = with_places()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    let steps = t.state().history.past.len()
+    for screen in [Screen.Photo, Screen.Grade, Screen.Check, Screen.Learn, Screen.Practice, Screen.InUse, Screen.Wheel] { click(mut t, .Show(screen)) }
+    for lang in [Lang.En, Lang.Es] { click(mut t, .SetLang(lang)) }
+    click(mut t, .SetDark(true))
+    click(mut t, .SetMode(.Rgb))
+    click(mut t, .SetText(1))
+    click(mut t, .SetBack(3))
+    click(mut t, .SetSteps(7.0))
+    click(mut t, .Copy("#fff"))
+    click(mut t, .Look(.SetZone(.Shadows)))
+    click(mut t, .Look(.Split(0.2)))
+    click(mut t, .Look(.Map(true)))
+    click(mut t, .Look(.SetStart(.Style)))
+    click(mut t, .Use(.SetBare(true)))
+    click(mut t, .Save)
+    assert t.state().history.past.len() == steps
+}
+
+test "a photo takes the place of the palette in one step, and stays open" {
+    let t = open_app()?
+    let start = hexes(t.state())
+    t.send(.Show(.Photo))
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    let taken = hexes(t.state())
+    assert taken != start && t.state().history.past.len() == 1
+    t.send(.Undo)
+    assert hexes(t.state()) == start && t.state().shot is .Ready(_) && t.state().screen is .Photo
+    // The points stay where the photo has them, with the button that takes its colors again.
+    assert !t.state().from_photo() && t.render_html().contains(texts(.Es).use_theme)
+    t.send(.Redo)
+    assert hexes(t.state()) == taken && t.state().from_photo()
+}
+
+test "undoing a point takes it back to its place in the photo" {
+    let t = open_app()?
+    t.send(.Show(.Photo))
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    let spots = t.state().sample.spots.clone()
+    // From the blue half to the orange one, or the other way around.
+    let (from, to): (f64, f64) = (spots[0].y, if spots[0].y < 0.7 { 0.9 } else { 0.2 })
+    press(mut t)
+    t.send(.SpotDown(Touch { x: spots[0].x * 1000.0, y: from * 1000.0, w: 1000.0, h: 1000.0, pointer: 1 }))
+    for y in [0.4f64, 0.75, to] { t.send(.SpotMove(Touch { x: 500.0, y: y * 1000.0, w: 1000.0, h: 1000.0, pointer: 1 })) }
+    t.send(.DragEnd)
+    assert t.state().sample.spots != spots && t.state().history.past.len() == 2
+    t.send(.Undo)
+    assert t.state().sample.spots == spots && t.state().from_photo()
+}
+
+test "the points of a photo are not put on another one" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    t.send(.PhotoRead(.Ok([file(cinema_file()?)])))
+    let spots = t.state().sample.spots.clone()
+    t.send(.Undo)
+    assert t.state().sample.spots == spots && !t.state().from_photo()
+}
+
+test "grading has steps in the same line, and one drag is one of them" {
+    let t = open_graded()?
+    let steps = t.state().history.past.len()
+    click(mut t, .Look(.SetRule(.Complementary)))
+    let ruled = t.state().look.grade.clone()
+    press(mut t)
+    for x in [0.5f64, 0.6, 0.7] { t.send(.Look(.SetAmount(x))) }
+    press(mut t)
+    for x in [0.1f64, 0.2] { t.send(.Look(.SetLight(x))) }
+    assert t.state().history.past.len() == steps + 3
+    t.send(.Undo)
+    t.send(.Undo)
+    assert t.state().look.grade == ruled
+    t.send(.Undo)
+    assert t.state().look.grade.is_neutral()
+}
+
+test "a drag on the wheel of Grading is one step, and so is a tap" {
+    let t = open_graded()?
+    let steps = t.state().history.past.len()
+    press(mut t)
+    t.send(.Look(.Down(at(0.0, 0.0))))
+    for r in [0.2f64, 0.4, 0.6] { t.send(.Look(.Move(at(40.0, r)))) }
+    t.send(.Look(.Up))
+    assert t.state().history.past.len() == steps + 1
+    press(mut t)
+    t.send(.Look(.Down(at(200.0, 0.9))))
+    t.send(.Look(.Up))
+    assert t.state().history.past.len() == steps + 2
+}
+
+test "undoing shows what it undoes, on the screen where it can be seen" {
+    let t = with_places()?
+    t.send(.Show(.Grade))
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    click(mut t, .Look(.SetRule(.Triad)))
+    click(mut t, .Show(.InUse))
+    click(mut t, .Use(.Go(.Poster)))
+    click(mut t, .Use(.Paint(0, 3)))
+    click(mut t, .Use(.Go(.Room)))
+    click(mut t, .Show(.Wheel))
+    t.send(.Undo)
+    assert t.state().screen is .InUse && t.state().used.setting is .Poster && t.state().used.places[1].chosen is .None
+    t.send(.Undo)
+    assert t.state().screen is .Grade && t.state().look.grade.is_neutral()
+    // The palette is on every screen, so there is no need to leave.
+    t.send(.Undo)
+    assert t.state().screen is .Grade && hexes(t.state()) == hexes(init(Props {}))
+}
+
+test "painting a place and dealing its colors again can be undone" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    let dealt = t.state().plan(.Room)
+    click(mut t, .Use(.Paint(2, 4)))
+    let painted = t.state().plan(.Room)
+    click(mut t, .Use(.Shuffle))
+    assert t.state().plan(.Room) != painted
+    t.send(.Undo)
+    assert t.state().plan(.Room) == painted
+    t.send(.Undo)
+    assert t.state().plan(.Room) == dealt
+}
+
+test "copying a style is undone with its photo" {
+    let t = open_copying()?
+    let before = t.state().look.grade.clone()
+    let steps = t.state().history.past.len()
+    click(mut t, .Look(.OpenStyle(0)))
+    let copied = t.state().look.grade.clone()
+    // Reading a photo of one's own takes two messages, and is one step.
+    click(mut t, .Look(.StyleChosen))
+    t.send(style_file(two_tones([60u8, 10u8, 10u8], [200u8, 240u8, 220u8])?))
+    assert t.state().history.past.len() == steps + 2 && t.state().look.grade != copied
+    let own = t.state().look.source.clone()
+    t.send(.Undo)
+    assert t.state().look.grade == copied && t.state().look.source is .Ready(r) && r.example == .Some(0)
+    t.send(.Undo)
+    assert t.state().look.grade == before && t.state().look.source is .Empty
+    t.send(.Redo)
+    t.send(.Redo)
+    assert t.state().look.source == own
+}
+
+test "removing the grade can be undone, with the photo it was copied from" {
+    let t = open_copying()?
+    click(mut t, .Look(.OpenStyle(0)))
+    let copied = t.state().look.grade.clone()
+    click(mut t, .Look(.Reset))
+    t.send(.Undo)
+    assert t.state().look.grade == copied && t.state().look.source is .Ready(_)
+}
+
+test "a photo of a style that fails to open does not lose the one before" {
+    let t = open_copying()?
+    click(mut t, .Look(.OpenStyle(0)))
+    click(mut t, .Look(.StyleChosen))
+    t.send(style_file([1u8, 2u8, 3u8]))
+    assert t.state().look.source is .Failed(_)
+    press(mut t)
+    t.send(.Look(.SetStrength(0.5)))
+    t.send(.Undo)
+    assert t.state().look.source is .Ready(r) && r.example == .Some(0)
+}
+
+test "a copied style that fits itself to another photo is not a step" {
+    let t = open_copying()?
+    click(mut t, .Look(.OpenStyle(0)))
+    let copied = t.state().look.grade.clone()
+    click(mut t, .Show(.Photo))
+    t.send(.PhotoRead(.Ok([file(two_tones([80u8, 60u8, 20u8], [90u8, 200u8, 90u8])?)])))
+    let steps = t.state().history.past.len()
+    click(mut t, .Show(.Grade))
+    let fitted = t.state().look.grade.clone()
+    assert fitted != copied && t.state().history.past.len() == steps
+    // The photo stays, so the copy goes on fitting it.
+    t.send(.Undo)
+    assert t.state().look.grade == fitted
+}
+
+test "practice is never undone, nor from it" {
+    let t = open_app()?
+    click(mut t, .SetHarmony(.Triad))
+    let palette = hexes(t.state())
+    for screen in [Screen.Practice, Screen.Learn] {
+        click(mut t, .Show(screen))
+        let practice = t.state().practice.clone()
+        t.send(.Undo)
+        assert hexes(t.state()) == palette && t.state().practice == practice && t.state().screen == screen
+        assert !t.state().can_undo() && !t.render_html().contains("class=\"history")
+    }
+    click(mut t, .Show(.Wheel))
+    assert t.state().can_undo()
+}
+
+test "a deleted palette comes back to its place" {
+    let t = open_app()?
+    let kept: Vec<Vec<bloodhue.Rgb8>> = []
+    for i in 0u64..3u64 { kept.push(Vec.filled(bloodhue.STOPS, bloodhue.Rgb8 { r: i.to_u8(), g: 9, b: 9 })) }
+    t.send(.Saved(.Some(bloodhue.write_saved(kept))))
+    for screen in [Screen.Wheel, Screen.Practice] {
+        t.send(.Show(screen))
+        click(mut t, .DropSaved(1))
+        t.send(.Saved(.Some(bloodhue.write_saved(kept))))
+        assert t.state().saved == [kept[0].clone(), kept[2].clone()]
+        assert t.render_html().contains(history_texts(.Es).dropped)
+        t.send(.Undo)
+        t.send(.Saved(.Some(bloodhue.write_saved(t.state().saved))))
+        assert t.state().saved == kept && t.state().screen == screen
+        assert !t.render_html().contains(history_texts(.Es).dropped)
+    }
+    t.send(.Redo)
+    t.send(.Saved(.Some(bloodhue.write_saved(kept))))
+    assert t.state().saved == [kept[0].clone(), kept[2].clone()]
+}
+
+test "opening a saved palette can be undone, and saving one is not a step" {
+    let t = open_app()?
+    let start = hexes(t.state())
+    t.send(.Saved(.Some(bloodhue.write_saved([Vec.filled(bloodhue.STOPS, bloodhue.Rgb8 { r: 9, g: 90, b: 200 })]))))
+    click(mut t, .OpenSaved(0))
+    assert hexes(t.state()) != start
+    t.send(.Undo)
+    assert hexes(t.state()) == start
+}
+
+test "the palette of a link is the start, not a step" {
+    let t = received(bloodhue.Palette.custom([bloodhue.Rgb8 { r: 1, g: 2, b: 3 }], .Light))?
+    assert !t.state().can_undo()
+}
+
+test "the memory it takes has a limit" {
+    let t = open_copying()?
+    for i in 0u64..(MAX_STEPS + 20) { click(mut t, .SetHarmony(if i % 2 == 0 { .Triad } else { .Mono })) }
+    assert t.state().history.past.len() == MAX_STEPS
+    for i in 0u64..(MAX_STYLES * 2) { click(mut t, .Look(.OpenStyle(i % 2))) }
+    let photos: u64 = 0
+    for x in t.state().history.past { if x is .Change(_, .Some(.Ready(_))) { photos += 1 } }
+    assert photos == MAX_STYLES && t.state().history.past.len() == MAX_STEPS
+}
+
+test "the shortcuts work with Ctrl and Cmd, also over a slider" {
+    for o in [web.ShortcutOptions { ctrl: true, repeat: true, ignore_inputs: false }, web.ShortcutOptions { meta: true, repeat: true, ignore_inputs: false }] {
+        let t = open_app()?
+        let start = hexes(t.state())
+        click(mut t, .SetHarmony(.Triad))
+        let changed = hexes(t.state())
+        t.shortcut("z", o)
+        assert hexes(t.state()) == start
+        t.shortcut("z", web.ShortcutOptions { shift: true, ..o })
+        assert hexes(t.state()) == changed
+        t.shortcut("z", o)
+        t.shortcut("y", web.ShortcutOptions { ctrl: true, meta: false, ..o })
+        assert hexes(t.state()) == changed
+    }
+}
+
+test "the share window has the keys for itself" {
+    let t = open_app()?
+    click(mut t, .SetHarmony(.Triad))
+    let palette = hexes(t.state())
+    click(mut t, .OpenShare)
+    t.send(.Undo)
+    assert hexes(t.state()) == palette
+}
+
+test "the buttons say what they do and when there is nothing to do, in both languages" {
+    for lang in [Lang.Es, Lang.En] {
+        let t = open_app()?
+        t.send(.SetLang(lang))
+        let w = history_texts(lang)
+        let html = t.render_html()
+        assert html.contains("aria-label=\"${w.undo}\"") && html.contains("aria-label=\"${w.redo}\"") && html.contains(w.tip_undo)
+        assert std.text.count(html, "aria-disabled=\"true\"") == 2 && html.contains("history--empty")
+        click(mut t, .SetHarmony(.Triad))
+        assert std.text.count(t.render_html(), "aria-disabled=\"true\"") == 1 && !t.render_html().contains("history--empty")
+        t.send(.Undo)
+        assert t.render_html().contains(w.undone.replace("{n}", "0"))
+        t.send(.Redo)
+        assert t.render_html().contains(w.redone.replace("{n}", "0"))
+    }
+}
+
+test "a point that moves over the same color is a step, and undoing it shows the photo" {
+    let t = open_app()?
+    t.send(.Show(.Photo))
+    t.send(.PhotoRead(.Ok([file(two_tones([90u8, 90u8, 200u8], [90u8, 90u8, 200u8])?)])))
+    let spots = t.state().sample.spots.clone()
+    press_key(mut t, .SpotKey(0, "ArrowUp", true))
+    assert t.state().sample.spots != spots
+    click(mut t, .Show(.Wheel))
+    t.send(.Undo)
+    assert t.state().sample.spots == spots && t.state().screen is .Photo
+}
+
+test "the help explains the arrows on the screens that have them" {
+    let t = open_app()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let w = history_texts(lang)
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.InUse, Screen.Learn, Screen.Practice] {
+            t.send(.Show(screen))
+            let html = t.render_html()
+            assert html.contains("<dt>${w.title}</dt>") == screen.has_palette() && html.contains(w.about) == screen.has_palette()
+        }
+    }
+}

@@ -33,6 +33,8 @@ Hay seis pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma pal
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Práctica.** Retos cortos para entrenar el ojo: igualar un color, encontrar su complementario o reconocer la armonía de una paleta. Cada respuesta enseña lo cerca que estaba, por qué y dónde cae todo en la rueda. El reto del día tiene cinco rondas, las mismas para todos, y su resultado se puede enviar sin desvelar los colores. Las rachas y los resultados se quedan en el navegador.
 
+<img src="docs/icons/undo.svg" width="20" align="top" alt=""> **Deshacer y rehacer.** Dos flechas recorren todos los cambios de la paleta, de Grading, de En uso y de las paletas guardadas, también con Ctrl+Z y Ctrl+Y en Windows y Linux, y con Cmd+Z y Cmd+Mayús+Z en Mac. Arrastrar un control cuenta como un solo cambio.
+
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar, compartir y exportar.** Las paletas guardadas se quedan en el navegador. Se comparten con un enlace o con una imagen que lleva la foto y sus colores, y se exportan a CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG.
 
 <img src="docs/icons/install.svg" width="20" align="top" alt=""> **Se puede instalar.** El navegador puede instalar la web como aplicación, en el móvil o en el ordenador, y se abre sin conexión. Las versiones nuevas llegan solas.
@@ -105,6 +107,16 @@ Es una aproximación. Los objetos no se tiñen unos a otros, como haría una par
 
 La web pide cada sitio, de entre 140 y 240 KB, cuando alguien lo abre, y guarda una copia en segundo plano para funcionar sin conexión. El archivo único lleva los dos. Cómo están hechos los archivos se cuenta en [`site/assets/scenes/CREDITS.md`](site/assets/scenes/CREDITS.md).
 
+## Cómo deshace
+
+Hay una sola fila de pasos para toda la aplicación (`ui/history.blood`). La aplicación compara el trabajo antes y después de cada mensaje, así que un control nuevo se puede deshacer sin tener que avisar. El trabajo es la paleta, los puntos sobre la foto, el grading y cómo está pintado cada sitio. Borrar una paleta guardada también es un paso.
+
+- Un paso empieza al pulsar, así que un arrastre entero es uno solo. Con el teclado, los cambios seguidos son un paso hasta que hay una pausa de un segundo o se salta a otro control. Un arrastre que acaba donde empezó no deja ninguno.
+- Al deshacer se va a la pantalla en la que se ve el cambio.
+- La pantalla, el idioma, el fondo y las pestañas no son pasos. La foto abierta tampoco: al deshacer vuelve la paleta y la foto se queda. Las respuestas de Práctica puntúan, así que nunca se deshacen.
+- En la casilla del código de un color, los atajos son los del navegador y deshacen lo que se está escribiendo.
+- Guarda 100 pasos, y las copias pequeñas de hasta 8 fotos de estilo. Viven en memoria, como la paleta, y al cerrar o recargar la página se olvidan.
+
 ## Límites conocidos
 
 - Los RAW solo se abren si llevan una vista previa de al menos 320 px. La búsqueda no depende de la marca, pero solo se ha probado con una vista previa real, de una Canon R6. Con las demás marcas se han usado cabeceras de archivos reales con una vista previa añadida.
@@ -151,7 +163,7 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/plates_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/plates_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood`, `ui/history_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
 | `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, sitios que pintar, imágenes de Aprende, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
 | `heic/` | Descodificador de HEIC, en Rust. El resultado está en el repositorio (`site/assets/vendor/heic.wasm`), así que Rust solo hace falta para cambiarlo: `heic/build.sh` |

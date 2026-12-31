@@ -1,0 +1,44 @@
+/// The phrases for undoing and redoing, which are only used in `history.blood` and in the window of saved palettes.
+namespace bloodhue.ui
+
+pub struct HistoryTexts {
+    pub title: str
+    pub undo: str
+    pub redo: str
+    pub tip_undo: str
+    pub tip_redo: str
+    /// What the help button explains.
+    pub about: str
+    /// Read aloud after each one. `{n}` is how many are left.
+    pub undone: str
+    pub redone: str
+    /// In the window of saved palettes, next to the button that brings it back.
+    pub dropped: str
+}
+
+pub fn history_texts(l: Lang) -> HistoryTexts {
+    match l {
+        .Es => HistoryTexts {
+            title: "Deshacer y rehacer",
+            undo: "Deshacer",
+            redo: "Rehacer",
+            tip_undo: "Deshacer (Ctrl+Z o Cmd+Z)",
+            tip_redo: "Rehacer (Ctrl+Y o Cmd+Mayús+Z)",
+            about: "En cuanto cambias algo, dos flechas permiten ir atrás y adelante, paso a paso, por la paleta, Grading y En uso. Arrastrar un control cuenta como un solo cambio. La foto abierta no cambia.",
+            undone: "Deshecho. Por deshacer: {n}.",
+            redone: "Rehecho. Por rehacer: {n}.",
+            dropped: "Has borrado una paleta.",
+        },
+        .En => HistoryTexts {
+            title: "Undo and redo",
+            undo: "Undo",
+            redo: "Redo",
+            tip_undo: "Undo (Ctrl+Z or Cmd+Z)",
+            tip_redo: "Redo (Ctrl+Y or Cmd+Shift+Z)",
+            about: "Once you change something, two arrows go back and forward, step by step, through the palette, Grading and In use. Dragging a control counts as a single change. The open photo stays as it is.",
+            undone: "Undone. Left to undo: {n}.",
+            redone: "Redone. Left to redo: {n}.",
+            dropped: "You deleted a palette.",
+        },
+    }
+}

@@ -123,7 +123,10 @@ priv fn draw_popover_button(name: str, target: str, about: str, mut v: web.View<
 
 priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
     v.header(class: "head") { v =>
-        v.h1(class: "head__name") { v => v.text("Bloodhue") }
+        v.div(class: "head__start") { v =>
+            v.h1(class: "head__name") { v => v.text("Bloodhue") }
+            draw_history(s, mut v)
+        }
         v.nav(class: "head__nav", label: t.nav_label) { v =>
             for x in [
                 (Screen.Wheel, t.nav_wheel.clone(), t.tip_nav_wheel.clone()), (Screen.Photo, t.nav_photo.clone(), t.drop.clone()),
@@ -142,7 +145,7 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
             }
         }
         v.div(class: "head__tools") { v =>
-            draw_popover_button(t.saved_title, "saved", t.tip_saved, mut v)
+            draw_popover_button(t.saved_title, SAVED_POP, t.tip_saved, mut v)
             draw_share_button(s.lang, mut v)
             draw_popover_button(t.about_title, "about", t.tip_about, mut v)
             let (code, other): (str, Lang) = match s.lang { .Es => ("EN", .En), .En => ("ES", .Es) }
@@ -177,9 +180,9 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
 }
 
 priv fn draw_saved(s: State, t: Texts, mut v: web.View<Msg>) {
-    v.div(key: "saved", id: "saved", class: "pop", label: t.saved_title) { v =>
+    v.div(key: SAVED_POP, id: SAVED_POP, class: "pop", label: t.saved_title) { v =>
         v.attr("popover", "auto")
-        draw_window_head(t.saved_title, t, mut v, "saved")
+        draw_window_head(t.saved_title, t, mut v, SAVED_POP)
         v.button("save", t.save, .Save, class: "action action--main")
         if s.saved.is_empty() { v.p(key: "none", class: "quiet") { v => v.text(t.saved_empty) } }
         for i in 0u64..s.saved.len() {
@@ -198,6 +201,7 @@ priv fn draw_saved(s: State, t: Texts, mut v: web.View<Msg>) {
                 }
             }
         }
+        draw_dropped(s, mut v)
     }
 }
 
@@ -265,6 +269,12 @@ priv fn draw_help(s: State, t: Texts, mut v: web.View<Msg>) {
                 let (name, about) = x
                 v.dt { v => v.text(name) }
                 v.dd(class: "quiet") { v => v.text(about) }
+            }
+            // The arrows are on all these screens.
+            if s.screen.has_palette() {
+                let w = history_texts(s.lang)
+                v.dt { v => v.text(w.title) }
+                v.dd(class: "quiet") { v => v.text(w.about) }
             }
         }
         // En el móvil no cabe un botón aparte, así que «Acerca de» va aquí.
@@ -411,6 +421,7 @@ priv fn draw_color(s: State, t: Texts, mut v: web.View<Msg>) {
             v.value(s.hex)
             if bad { v.aria(.Invalid(true)) }
             v.on(web.INPUT) { ev => .Some(.TypeHex(ev.value.clone())) }
+            v.on(web.KEY_DOWN) { ev => if (ev.ctrl || ev.meta) && std.text.ascii_lower_str(ev.key) is "z" | "y" { .Some(.LeaveToField) } else { .None } }
         }
         v.p(class: "hex__help", role: "status") { v => v.text(if bad { t.hex_bad } else { "" }) }
         let modes: [(Mode, str, str); 3] = [

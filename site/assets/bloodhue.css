@@ -127,6 +127,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   padding: 0 var(--side);
 }
 .head__name { font-size: 1.5rem; font-weight: 500; letter-spacing: -.02em; }
+.head__start { display: flex; align-items: center; gap: 1.5rem; }
 .head__nav { display: flex; gap: 2.25rem; }
 .head__screen { padding: .35rem 0; font-size: 1.125rem; color: var(--soft); border-bottom: 2px solid transparent; }
 .head__screen:hover { color: var(--ink); }
@@ -141,6 +142,14 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   transition: rotate .3s;
 }
 :root[data-ground="dark"] .ground { rotate: 180deg; }
+
+/* Undo and redo. They go next to the name, and over the palette in windows where the header scrolls away. */
+.history { display: flex; }
+.history__go { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; color: var(--soft); }
+.history__arrow { width: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.history__go--redo .history__arrow { scale: -1 1; }
+.history__go[aria-disabled] { color: var(--line); cursor: default; }
+@media (hover: hover) { .history__go:not([aria-disabled]):hover { color: var(--ink); } }
 
 /* Windows: the ones that hang from the header and the one for sharing. */
 .pop, .share {
@@ -188,6 +197,10 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .kept__open .strip { height: 2.75rem; }
 .kept__drop { height: 2.75rem; font-size: 1.75rem; line-height: 1; color: var(--soft); }
 .kept__drop:hover { color: var(--ink); }
+.dropped {
+  position: sticky; bottom: -1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  margin-bottom: -1.5rem; padding: .5rem 0 1.5rem; background: var(--paper);
+}
 
 .strip { display: flex; width: 100%; height: 3.25rem; }
 .strip__color { flex: 1; }
@@ -762,6 +775,22 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .progress > .setting { grid-column: 2; }
   .progress > .marks { grid-row: 2 / span 2; }
 }
+
+/* The arrows wait until there is something to undo, and a notice goes first. */
+@media (max-width: 1080px) {
+  .history {
+    position: fixed; z-index: 2; right: var(--side); bottom: calc(var(--band) + .75rem);
+    border: 1px solid var(--control); border-radius: 99px; background: var(--paper); animation: fade .2s;
+  }
+  .history--empty, .app:has(.notice) .history { display: none; }
+  .history__go { width: 2.5rem; height: 2.4rem; }
+  .history__go:first-child { margin-left: .15rem; }
+  .history__go--redo { margin-right: .15rem; }
+  /* The last control can go up until they do not cover it. */
+  .app:has(.history:not(.history--empty)) .screen { padding-bottom: 4.5rem; }
+}
+/* On the narrowest phones, "More controls" makes room for them. */
+@media (max-width: 400px) { .app:has(.history:not(.history--empty)) .down .action { translate: -1.9rem; } }
 
 /* Learn next to its picture, which stays in sight while the panel moves. */
 @media (min-width: 1081px), (min-width: 761px) and (orientation: landscape) {
