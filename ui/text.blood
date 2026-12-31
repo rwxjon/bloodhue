@@ -148,6 +148,8 @@ pub struct Texts {
     pub example_canvas: str
     /// Goes before the name of the author.
     pub photo_by: str
+    pub raw_note: str
+    pub tip_raw: str
     pub examples_label: str
     pub examples_note: str
     pub examples_license: str
@@ -170,6 +172,9 @@ pub struct Texts {
     pub err_damaged: str
     pub err_too_large: str
     pub err_read: str
+    pub err_hdr: str
+    pub err_no_preview: str
+    pub err_no_decoder: str
 }
 
 /// El idioma que corresponde a un código como `es-MX`. A quien no lee español se le habla en inglés.
@@ -376,10 +381,12 @@ priv fn es() -> Texts {
         gray_pick: "Una armonía compara ángulos de la rueda y un gris no apunta a ninguno. Sube la saturación para volver a verlas.",
         choose: "Elegir una foto",
         choose_other: "Elegir otra foto",
-        privacy: "También puedes soltarla aquí. JPG, PNG o WebP. Se analiza en tu navegador y no sale de tu dispositivo.",
+        privacy: "También puedes soltarla aquí. JPG, HEIC, PNG, WebP o RAW. Se analiza en tu navegador y no sale de tu dispositivo.",
         reading: "Leyendo la foto…",
         canvas_label: "Tu foto, con un punto en el sitio del que sale cada color",
         photo_by: "Foto:",
+        raw_note: "RAW: colores de la vista previa de la cámara.",
+        tip_raw: "La cámara guarda dentro del RAW una copia ya revelada. Los colores salen de ella, así que pueden cambiar con tu propio revelado.",
         example_canvas: "{name}, con un punto en el sitio del que sale cada color",
         examples_label: "Fotos de ejemplo",
         examples_note: "¿No tienes una a mano? Prueba con estas: cada una sigue una armonía distinta en la rueda de luz (RGB).",
@@ -398,10 +405,13 @@ priv fn es() -> Texts {
         gradient_note: "La foto ordenada de oscuro a claro, en partes de igual superficie. Sirve como mapa de degradado para llevar su ambiente a otra imagen.",
         steps: "Colores",
         copy_gradient: "Copiar el degradado en CSS",
-        err_unsupported: "No puedo abrir ese archivo. Prueba con JPG, PNG o WebP. Si viene de un iPhone (HEIC) o es un RAW, expórtalo antes a JPG.",
+        err_unsupported: "No puedo abrir ese archivo. Prueba con una foto JPG, HEIC, PNG o WebP, o con el RAW de tu cámara.",
         err_damaged: "El archivo parece dañado o incompleto. Prueba con otra copia.",
         err_too_large: "La foto es demasiado grande. Prueba con una copia más pequeña.",
         err_read: "El navegador no pudo leer el archivo. Vuelve a elegirlo.",
+        err_hdr: "Esta foto está guardada en HDR y aquí sus colores no se verían bien. Expórtala antes a JPG.",
+        err_no_preview: "Este RAW no trae una vista previa que se pueda abrir. Expórtalo antes a JPG.",
+        err_no_decoder: "No se pudo cargar el lector de fotos HEIC. Comprueba la conexión y vuelve a elegir la foto.",
     }
 }
 
@@ -625,10 +635,12 @@ priv fn en() -> Texts {
         gray_pick: "A harmony compares angles on the wheel, and a gray does not point to any. Raise the saturation to see harmonies again.",
         choose: "Choose a photo",
         choose_other: "Choose another photo",
-        privacy: "You can also drop it here. JPG, PNG or WebP. It is analyzed in your browser and never leaves your device.",
+        privacy: "You can also drop it here. JPG, HEIC, PNG, WebP or RAW. It is analyzed in your browser and never leaves your device.",
         reading: "Reading the photo…",
         canvas_label: "Your photo, with a dot where each color comes from",
         photo_by: "Photo:",
+        raw_note: "RAW: colors from the camera preview.",
+        tip_raw: "The camera keeps an already developed copy inside the RAW. The colors come from it, so they may differ from your own development.",
         example_canvas: "{name}, with a dot where each color comes from",
         examples_label: "Sample photos",
         examples_note: "No photo at hand? Try these: each one follows a different harmony on the light (RGB) wheel.",
@@ -647,10 +659,13 @@ priv fn en() -> Texts {
         gradient_note: "The photo sorted from dark to light, in parts of equal area. Use it as a gradient map to give its mood to another image.",
         steps: "Colors",
         copy_gradient: "Copy the gradient as CSS",
-        err_unsupported: "This file can't be opened. Try JPG, PNG or WebP. If it comes from an iPhone (HEIC) or is a RAW, export it to JPG first.",
+        err_unsupported: "This file can't be opened. Try a JPG, HEIC, PNG or WebP photo, or a RAW from your camera.",
         err_damaged: "The file seems damaged or incomplete. Try another copy.",
         err_too_large: "The photo is too large. Try a smaller copy.",
         err_read: "The browser could not read the file. Choose it again.",
+        err_hdr: "This photo is saved in HDR and its colors would not look right here. Export it to JPG first.",
+        err_no_preview: "This RAW has no preview that can be opened. Export it to JPG first.",
+        err_no_decoder: "The HEIC reader could not be loaded. Check your connection and choose the photo again.",
     }
 }
 

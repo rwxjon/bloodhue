@@ -39,6 +39,9 @@ pub struct Assets {
     pub canvas: str
     pub gpu: str
     pub share: str
+    pub heic: str
+    /// The HEIC decoder. Its source is in `heic/`.
+    pub decoder: Vec<u8>
     pub font: Vec<u8>
     pub icon: Vec<u8>
     /// The sample photos, in the order of `bloodhue.ui.examples()`, and their small versions.
@@ -64,6 +67,8 @@ priv const ICON_LINK: str = "<link rel=\"icon\">"
 pub const SITE_URL: str = "https://bloodhue.com/"
 /// The single file that opens with a double click.
 pub const STANDALONE: str = "Bloodhue.html"
+/// The HEIC decoder in the website.
+pub const DECODER: str = "heic.wasm"
 
 /// One of the HTML files that this program writes.
 pub struct Page {
@@ -157,14 +162,15 @@ priv fn first_paint(page: Page) -> str {
 /// that start it are modules, which always run later than this one.
 ///
 /// The props go with it, because they carry the sample photos. blood-web writes them in hexadecimal, so
-/// they need no escaping.
-pub fn app_last(html: str, wasm: [u8]) -> str fails { std.NotFound } {
+/// they need no escaping. The address of the HEIC decoder is there too: in the single file, it is the
+/// decoder itself.
+pub fn app_last(html: str, wasm: [u8], decoder: str) -> str fails { std.NotFound } {
     let props = html.find(PROPS_ATTR)?
     let value = props + PROPS_ATTR.len()
     let close = html.find_from("\"", value)?
     let end = html.find_from("</body></html>", close)?
     let set = "e.setAttribute(\"data-bw-props\",\"${html[value..close]}\");e.setAttribute(\"data-bw-src\",\"${data_url("application/wasm", wasm)}\")"
-    "${html[0..props]}${html[close + 1..end]}<script>{const e=document.querySelector(\"[data-bw-island]\");$set}</script>${html[end..]}"
+    "${html[0..props]}${html[close + 1..end]}<script>{const e=document.querySelector(\"[data-bw-island]\");$set}</script><script type=\"text/plain\" id=\"heic\">$decoder</script>${html[end..]}"
 }
 
 priv const PROPS_ATTR: str = " data-bw-props=\""
@@ -216,6 +222,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move canvas },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move gpu },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: a.share.clone() },
+        web.Head.Tag { kind: "script", attrs: [("type", "module")], body: a.heic.clone() },
         web.Head.Tag { kind: "script", attrs: [("type", "module")], body: move boot },
     ] {
         more.push(tag.clone())
@@ -239,7 +246,9 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
     let icon = data_url("image/svg+xml", a.icon)
-    app_last(metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?, a.wasm)?
+    // The website asks for the decoder when someone opens a HEIC photo.
+    let decoder = if page.hosted() { "/$DECODER" } else { data_url("application/wasm", a.decoder) }
+    app_last(metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?, a.wasm, decoder)?
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
@@ -254,6 +263,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         // El WebAssembly lleva dentro parte de la biblioteca de Blood, que a su vez usa código de otros.
         let notices = std.sys.Fs.read_text("$dir/vendor/blood-THIRD-PARTY-NOTICES.md")?
         let unicode = std.sys.Fs.read_text("$dir/vendor/blood-UNICODE-LICENSE.txt")?
+        let decoder_licenses = std.sys.Fs.read_text("$dir/vendor/heic-LICENSES.txt")?
         let ofl = std.sys.Fs.read_text("$dir/jost-OFL.txt")?
         let photos: Vec<Vec<u8>> = []
         let thumbs: Vec<Vec<u8>> = []
@@ -267,11 +277,13 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             canvas: std.sys.Fs.read_text("$dir/vendor/blood-canvas2d.min.js")?,
             gpu: std.sys.Fs.read_text("$dir/vendor/blood-gpu.min.js")?,
             share: std.sys.Fs.read_text("$dir/share.js")?,
+            heic: std.sys.Fs.read_text("$dir/heic.js")?,
+            decoder: std.sys.Fs.read("$dir/vendor/heic.wasm")?,
             font: std.sys.Fs.read("$dir/jost.woff2")?,
             icon: std.sys.Fs.read("$dir/icon.svg")?,
             photos: move photos,
             thumbs: move thumbs,
-            licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nJost\n\n$ofl",
+            licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nHEIC\n\n$decoder_licenses\n\nJost\n\n$ofl",
         }
         for page in pages() {
             let html = render(assets, page)?
@@ -281,6 +293,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             std.sys.Stdio.eprintln("$path: ${html.len() / 1024} KB")
         }
         std.sys.write_text("${args[2]}/web/sitemap.xml", sitemap())?
+        std.sys.Fs.write("${args[2]}/web/$DECODER", assets.decoder)?
     } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("no se pudo leer o escribir: $path")

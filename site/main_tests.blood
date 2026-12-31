@@ -7,6 +7,8 @@ priv fn sample_assets() -> Assets {
         canvas: "",
         gpu: "window.webgl2_painter=1",
         share: "/* share */",
+        heic: "/* heic */",
+        decoder: [0u8, 97u8, 115u8, 109u8],
         font: [1u8, 2u8, 3u8],
         icon: [60u8, 115u8, 118u8, 103u8, 62u8],
         photos: [[0xabu8, 0xcdu8]],
@@ -24,6 +26,15 @@ test "la página lleva todo dentro y no carga nada de fuera" {
     assert html.contains("lang=\"es\"") && html.contains("webgl2_painter") && html.contains("/* share */")
     assert !html.contains("import(\"./")
     assert html.contains("MIT License, SIL OPEN FONT LICENSE")
+}
+
+test "only the single file carries the HEIC decoder, after the text" {
+    let file = render(sample_assets(), home(STANDALONE))?
+    let website = render(sample_assets(), home("web/index.html"))?
+    let start = "<script type=\"text/plain\" id=\"heic\">"
+    assert file.contains("${start}data:application/wasm;base64,AGFzbQ==</script></body></html>")
+    assert website.contains("$start/heic.wasm</script></body></html>")
+    for html in [file, website] { assert html.contains("/* heic */") }
 }
 
 test "each sample photo gives the harmony that the app announces for it" {

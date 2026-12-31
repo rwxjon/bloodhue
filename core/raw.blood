@@ -1,0 +1,110 @@
+/// RAW photos. They are not developed: the app opens the JPEG that the camera leaves inside, the same one
+/// that it shows on its screen.
+namespace bloodhue
+
+/// The JPEG inside a RAW file.
+@derive(Copy)
+priv struct Preview {
+    /// Where it starts.
+    at: u64
+    w: u64
+    h: u64
+}
+
+/// With less than this on its long side, a preview is only a thumbnail.
+priv const MIN_PREVIEW: u64 = 320
+/// More JPEG files of the same size than this are tiles, and not previews.
+priv const MAX_COPIES: u64 = 3
+
+priv const TAG_COMPRESSION: u64 = 0x0103
+priv const TAG_PHOTOMETRIC: u64 = 0x0106
+priv const TAG_SUB_DIRS: u64 = 0x014a
+priv const TAG_DNG_VERSION: u64 = 0xc612
+
+priv fn is_cr3(d: [u8]) -> bool { has(d, 4, b"ftypcrx ") }
+
+priv fn is_dng(d: [u8]) -> bool {
+    is_tiff_like(d) && tiff_entry(d, tiff32(d, 4, d[0] == 'I'), TAG_DNG_VERSION) is .Some(_)
+}
+
+/// Whether a file comes from the sensor of a camera. The names in the comments are the usual extensions.
+pub fn is_raw(d: [u8]) -> bool {
+    // RAF, X3F and MRW.
+    if is_cr3(d) || has(d, 0, b"FUJIFILMCCD-RAW") || has(d, 0, b"FOVb") || has(d, 0, b"\0MRM") { return true }
+    if !is_tiff_like(d) { return false }
+    let le = d[0] == 'I'
+    // ORF, RW2 and CRW use another number here, and IIQ has its own mark right after.
+    if tiff16(d, 2, le) != 42 || has(d, 8, b"IIII") || has(d, 8, b"MMMM") { return true }
+    // The rest are TIFF files, like some photos that are not RAW. DNG says so. Many keep the data of the
+    // sensor in a directory of its own (NEF, ARW, SRW), PEF has it in the main one, and CR2 has there a JPEG
+    // compressed in a way that no other program uses today.
+    let main = tiff32(d, 4, le)
+    let photometric = tiff_value(d, main, TAG_PHOTOMETRIC)
+    is_dng(d) || tiff_entry(d, main, TAG_SUB_DIRS) is .Some(_) || photometric == .Some(32803u64)
+        || tiff_value(d, main, TAG_COMPRESSION) == .Some(6u64)
+}
+
+/// All the JPEG pictures inside a file. The data of the sensor may be a JPEG too, of a kind that is never
+/// used for pictures, and `image` rejects it.
+priv fn jpegs(d: [u8]) -> Vec<Preview> {
+    let out: Vec<Preview> = []
+    let at: u64 = 0
+    while at < d.len() {
+        at = std.bytes.find(d, at, d.len(), [0xffu8, 0xd8u8, 0xffu8])
+        if at == d.len() { break }
+        if image.probe(d[at..], image.Caps { max_pixels: JPEG_PIXELS }) is .Some(head) && head.channels == 3 {
+            out.push(Preview { at, w: head.w.to_u64(), h: head.h.to_u64() })
+        }
+        at += 3
+    }
+    out
+}
+
+/// Each brand keeps the preview in a different place, and there are usually several: this takes the largest.
+/// Compressed DNG files also cut the photo into JPEG tiles, all of the same size, and those are left out.
+priv fn largest_preview(d: [u8]) -> Option<Preview> {
+    let all = jpegs(d)
+    let best: Option<Preview> = .None
+    let top: u64 = 0
+    for p in all {
+        if p.w * p.h <= top { continue }
+        let equal: u64 = 0
+        for other in all { if other.w == p.w && other.h == p.h { equal += 1 } }
+        if equal <= MAX_COPIES { top = p.w * p.h; best = .Some(p) }
+    }
+    best
+}
+
+/// What the RAW file says about its preview, which often comes without metadata of its own.
+priv fn raw_exif(d: [u8]) -> Exif {
+    if !is_cr3(d) {
+        let exif = read_exif(d)
+        // Adobe writes sRGB previews in its DNG files whatever the camera was set to.
+        return Exif { orientation: exif.orientation, adobe_rgb: exif.adobe_rgb && !is_dng(d) }
+    }
+    Exif { orientation: cr3_block(d, b"CMT1").orientation, adobe_rgb: cr3_block(d, b"CMT2").adobe_rgb }
+}
+
+/// CR3 files have near the start several TIFF blocks, each one with a directory and a name.
+priv fn cr3_block(d: [u8], name: [u8]) -> Exif {
+    let end = std.num.min(d.len(), 65536u64)
+    let at = std.bytes.find(d, 0, end, name)
+    if at + 4 > end { Exif {} } else { read_exif(d[(at + 4)..]) }
+}
+
+/// Opens the preview of a RAW file. Nothing if the file holds a larger picture that can be read as it is:
+/// a TIFF that looked like a RAW.
+priv fn open_raw(d: [u8]) -> Option<Photo> fails { PhotoError } {
+    let own: (u64, u64) = match image.probe(d, image.Caps { max_pixels: OTHER_PIXELS }) {
+        .Some(head) => (head.w.to_u64(), head.h.to_u64()),
+        .None => (0, 0),
+    }
+    let found = largest_preview(d) ?? Preview { at: 0, w: 0, h: 0 }
+    let mine = own.0 * own.1 > found.w * found.h
+    let side = if mine { std.num.max(own.0, own.1) } else { std.num.max(found.w, found.h) }
+    if side < MIN_PREVIEW { fail .NoPreview }
+    if mine { return .None }
+    let photo = open_image(d[found.at..], raw_exif(d))?
+    photo.raw = true
+    .Some(move photo)
+}

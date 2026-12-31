@@ -1,0 +1,19 @@
+[package]
+name = "bloodhue-heic"
+description = "The HEIC decoder of Bloodhue"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+heic-rs = { version = "=0.2.0", default-features = false }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
