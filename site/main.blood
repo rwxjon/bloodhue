@@ -82,6 +82,20 @@ priv fn website_tags() -> Vec<web.Head.Tag> {
     ]
 }
 
+/// What messaging apps and social networks show when someone shares the link. They take the title, the
+/// description and the address from the head of the page.
+priv fn link_preview() -> web.Social {
+    web.Social {
+        card: .LargeImage,
+        site_name: "Bloodhue",
+        // They only accept a full address.
+        image: "${SITE_URL}link-preview.png",
+        image_width: 1200,
+        image_height: 630,
+        image_alt: "Bloodhue. Aprende teoría del color con tus fotos. Learn color theory with your own photos.",
+    }
+}
+
 /// Moves the metadata ahead of the styles and scripts. Link previews and search engines may read only
 /// the start of a page, and without this the start is the font.
 pub fn metadata_first(html: str) -> str fails { std.NotFound } {
@@ -116,6 +130,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         canonical: page.url,
         color_scheme: "light dark",
         theme_color: "#f7f7f7",
+        social: link_preview(),
         more: move more,
     }
     let html = web.page(head) { v =>
