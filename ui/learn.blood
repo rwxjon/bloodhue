@@ -324,7 +324,7 @@ priv fn grow(part: bloodhue.Part) -> str { "flex-grow:${std.f64.round(part.share
 
 /// The colors of the picture, each as wide as the part it covers, with its name under it. On phones there is
 /// no room for the names, so there is a bar without them and they go below it.
-priv fn draw_parts(s: State, w: LearnTexts, p: Plate, x: PlateText, mut v: web.View<Msg>) {
+priv fn draw_portions(s: State, w: LearnTexts, p: Plate, x: PlateText, mut v: web.View<Msg>) {
     let .Ready(exhibit) = s.learn.view else { return }
     if exhibit.parts.is_empty() { return }
     let names = strip_names(s.lang, w, p, x)
@@ -511,7 +511,7 @@ priv fn draw_learn(s: State, t: Texts, mut v: web.View<Msg>) {
                 draw_work(s, w, p, x, mut v)
                 draw_wait(s, w, mut v)
             }
-            draw_parts(s, w, p, x, mut v)
+            draw_portions(s, w, p, x, mut v)
             draw_works(s.lang, p, x, mut v)
         }
         draw_lead(s, t, w, p, x, mut v)

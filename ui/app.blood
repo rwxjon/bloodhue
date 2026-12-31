@@ -10,6 +10,10 @@ pub struct Props {
     pub examples: Vec<Vec<u8>> = []
     /// The same for `style_examples()`.
     pub styles: Vec<Vec<u8>> = []
+    /// The pictures of `SETTINGS`, in the same order. If the page does not bring them, the app asks for them.
+    pub scenes: Vec<Vec<u8>> = []
+    /// The small room at the end of the palette.
+    pub small_scene: Vec<u8> = []
 }
 
 /// Una foto abierta y lo que se leyó en ella.
@@ -50,9 +54,9 @@ pub enum CopyState { Idle, Done(str), Failed }
 pub enum Mode { Hsl, Hsb, Rgb }
 
 /// Las tres formas de trabajar con la paleta, que está siempre a la vista.
-/// Learn and Practice show colors of their own instead.
+/// Learn and Practice show colors of their own instead. InUse opens from the palette, not from the header.
 @derive(Copy, Eq, Show)
-pub enum Screen { Wheel, Photo, Grade, Check, Learn, Practice }
+pub enum Screen { Wheel, Photo, Grade, Check, Learn, Practice, InUse }
 
 /// Whether the palette is at the bottom of this screen.
 pub fn Screen.has_palette(x: Screen) -> bool { !(x is .Learn | .Practice) }
@@ -106,6 +110,9 @@ pub struct State {
     pub look: Look
     pub learn: Learn
     pub practice: Practice
+    /// Files of the places of `SETTINGS`. See `Props`.
+    pub scenes: Vec<Vec<u8>>
+    pub used: InUse
     /// The last control of the screen is under the palette.
     pub below: bool
     /// The page is no longer at the top, so there is no need to say that it scrolls.
@@ -205,6 +212,7 @@ pub enum Msg {
     Look(LookMsg)
     Learn(LearnMsg)
     Practice(PracticeMsg)
+    Use(UseMsg)
     Below(bool)
     Scrolled(bool)
     /// Moves the page to the controls that are out of sight.
@@ -236,7 +244,7 @@ priv const GRAB_MARK: f64 = 13.0
 priv const GRAB_SPOT: f64 = 24.0
 
 pub fn init(move p: Props) -> State {
-    let Props { lang: page_lang, examples: files, styles } = move p
+    let Props { lang: page_lang, examples: files, styles, scenes, small_scene } = move p
     let pick = bloodhue.Rgb8 { r: 230, g: 167, b: 60 }
     State {
         lang: page_lang ?? .Es,
@@ -266,6 +274,8 @@ pub fn init(move p: Props) -> State {
         look: new_look(),
         learn: Learn.new(.Harmony(.Mono)),
         practice: Practice.new(0),
+        scenes: move scenes,
+        used: new_use(small_scene),
         below: false,
         scrolled: false,
         share: .Closed,
@@ -425,10 +435,13 @@ priv fn read_file(key: str, field: str, mut c: web.Cmds<Msg>) {
 /// Asks the page to decode a HEIC photo (site/assets/heic.js). It answers with `PhotoDecoded`.
 priv fn decode_heic(mut c: web.Cmds<Msg>) { c.set_doc_attr("data-heic", "") }
 
-priv fn paint_photo(p: bloodhue.Photo, canvas: str, mut c: web.Cmds<Msg>) {
+priv fn paint_photo(p: bloodhue.Photo, canvas: str, mut c: web.Cmds<Msg>) { paint_pixels(p.w, p.h, p.rgba, canvas, mut c) }
+
+/// Fills a canvas with pixels in RGBA, and gives it their size.
+priv fn paint_pixels(w: u32, h: u32, rgba: [u8], canvas: str, mut c: web.Cmds<Msg>) {
     let g = web.Canvas2d.new()
-    g.size(p.w.to_f32(), p.h.to_f32(), 1.0)
-    g.put_rgba(0, 0, p.w, p.h, p.rgba)
+    g.size(w.to_f32(), h.to_f32(), 1.0)
+    g.put_rgba(0, 0, w, h, rgba)
     c.canvas2d(canvas, g.to_vec())
 }
 
@@ -438,7 +451,7 @@ priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
         .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, SHOT_CANVAS, mut c) } },
         .Grade => open_look(mut s, mut c),
         .Learn => show_picture(mut s, mut c),
-        .Wheel | .Check | .Practice => {},
+        .Wheel | .Check | .Practice | .InUse => {},
     }
 }
 
@@ -521,8 +534,14 @@ priv fn open_screen(mut s: State, screen: Screen, mut c: web.Cmds<Msg>) {
 }
 
 pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
+    react(mut s, move msg, mut c)
+    repaint_use(mut s, mut c)
+}
+
+priv fn react(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
     match move msg {
         .Show(screen) => {
+            if screen is .InUse && !(s.screen is .InUse) { s.used.back = s.screen; open_place(mut s, mut c) }
             open_screen(mut s, screen, mut c)
             if screen is .Practice { return_to_daily(mut s.practice) }
             // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
@@ -676,6 +695,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Look(x) => on_look(mut s, x, mut c),
         .Learn(x) => on_learn(mut s, move x, mut c),
         .Practice(x) => on_practice(mut s, move x, mut c),
+        .Use(x) => on_use(mut s, move x, mut c),
         .Below(x) => { s.below = x },
         .Scrolled(x) => { if x == s.scrolled { c.skip_draw() }; s.scrolled = x },
         .GoDown => { c.scroll_into_view(.Select(next_part(s))); c.skip_draw() },
@@ -721,6 +741,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     listen_daily(mut sub)
     listen_look(s, mut sub)
     listen_learn(s, mut sub)
+    listen_use(s, mut sub)
     listen_down(s, mut sub)
 }
 
@@ -730,6 +751,7 @@ priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
     // The page may be waiting for the language to show itself, so it goes last.
     c.clock(CLOCK_KEY)
     for key in [SAVED_KEY, GROUND_KEY, PRACTICE_KEY, DAILY_KEY, LANG_KEY] { c.storage_get(key) }
+    repaint_use(mut s, mut c)
 }
 
 pub fn app() -> web.App<State, Msg, Props> {

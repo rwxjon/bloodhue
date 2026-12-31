@@ -251,6 +251,7 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
         },
         .Learn => learn_help(s, mut out),
         .Practice => practice_help(s.lang, mut out),
+        .InUse => return use_help(s.lang),
     }
     out
 }
@@ -296,6 +297,13 @@ priv fn draw_credits(l: Lang, t: Texts, mut v: web.View<Msg>) {
             for e in style_examples() { draw_author(subject_name(l, e.subject), e.author, e.source, mut v) }
         }
         draw_plate_credits(l, mut v)
+        let w = use_texts(l)
+        v.p(class: "quiet") { v => v.text(w.sources) }
+        v.ul(class: "quiet") { v =>
+            draw_author(w.room, ROOM_PICTURE.author, ROOM_PICTURE.source, mut v)
+            draw_author("${w.poster}: ${std.text.ascii_lower_str(w.staircase)}", STAIRCASE_PICTURE.author, STAIRCASE_PICTURE.source, mut v)
+            draw_author("${w.poster}: ${std.text.ascii_lower_str(w.wall)}", WALL_PICTURE.author, WALL_PICTURE.source, mut v)
+        }
     }
 }
 
@@ -656,13 +664,17 @@ priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
 
 // Legibilidad
 
-/// Fila de muestras de la paleta para elegir una.
-priv fn draw_choice(s: State, label: str, about: str, now: u64, mut v: web.View<Msg>, send: u64 -> Msg) {
+/// Fila de muestras de la paleta para elegir una. `note` goes next to the name.
+priv fn draw_choice(s: State, label: str, about: str, now: u64, mut v: web.View<Msg>, note: str = "", send: u64 -> Msg) {
     // La clave separa las dos filas: sin ella, sus botones 1 a 5 enviarían el mismo mensaje.
     v.div(key: label, class: "choice") { v =>
-        v.span(class: "choice__name") { v => v.attr("data-tip", about); v.text(label) }
+        v.span(class: "choice__name") { v =>
+            if !about.is_empty() { v.attr("data-tip", about) }
+            v.text(label)
+            if !note.is_empty() { v.text(" "); v.span(class: "quiet") { v => v.text(note) } }
+        }
         v.div(class: "choice__row", role: "group", label: label) { v =>
-            v.aria(.Other("description", about.clone()))
+            if !about.is_empty() { v.aria(.Other("description", about.clone())) }
             let colors = s.palette.rgb()
             for i in 0u64..colors.len() {
                 let hex = colors[i].hex()
@@ -814,6 +826,7 @@ priv fn draw_band(s: State, t: Texts, mut v: web.View<Msg>) {
                 v.div(class: "plane__copy") { v => draw_copy(s, t, hex, mut v, "", "plane__hex") }
             }
         }
+        draw_use_button(s, mut v)
         draw_copy_status(s, t, mut v)
     }
 }
@@ -855,6 +868,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             },
             .Learn => draw_learn(s, t, mut v),
             .Practice => draw_practice(s, t, mut v),
+            .InUse => draw_use(s, t, mut v),
         }
         if s.screen is .Learn { draw_shelf(s, mut v) }
         if s.screen.has_palette() { draw_band(s, t, mut v) }

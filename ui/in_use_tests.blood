@@ -1,0 +1,245 @@
+namespace bloodhue.ui
+
+/// A place of six pixels in a row, with one part in each. The last ones have none if it has fewer parts.
+priv fn row_of_parts(parts: u64) -> Vec<u8> fails { image.Error } {
+    let layers: [Vec<u8>; 3] = [[], [], []]
+    for i in 0u64..bloodhue.SCENE_PARTS {
+        for k in 0u64..3u64 {
+            layers[0].push(197)
+            layers[1].push(if k == i && i < parts { 255 } else { 0 })
+            layers[2].push(if k + 3 == i && i < parts { 255 } else { 0 })
+        }
+        for k in 0u64..3u64 { layers[k].push(255) }
+    }
+    let out: Vec<u8> = []
+    for k in 0u64..3u64 { out.push_bytes(image.webp_encode(image.Image { w: 6, h: 1, pixels: layers[k].clone() })?) }
+    out
+}
+
+/// The app as in the single file, which brings the places with it.
+priv fn with_places() -> web.TestApp<State, Msg> fails { std.NotFound, image.Error } {
+    let props = Props { scenes: [row_of_parts(6)?, row_of_parts(5)?], small_scene: row_of_parts(6)? }
+    web.TestApp.new(app(), move props, web.Env {})?
+}
+
+/// The pointer over a pixel of those places.
+priv fn on_part(i: u64) -> Touch { Touch { x: i.to_f64() * 10.0 + 5.0, y: 5.0, w: 60.0, h: 10.0, pointer: 1 } }
+
+test "the palette leads to the places from every screen that has it, and back" {
+    let t = with_places()?
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+        for lang in [Lang.Es, Lang.En] {
+            t.send(.SetLang(lang))
+            t.send(.Show(screen))
+            let w = use_texts(lang)
+            assert t.render_html().contains("aria-label=\"${w.open}\"")
+            t.send(.Show(.InUse))
+            let html = t.render_html()
+            assert html.contains("aria-label=\"${w.back}\"") && html.contains(w.room_line) && !html.contains("aria-current=\"page\"")
+            // Opening it again does not lose the way back.
+            t.send(.Show(.InUse))
+            assert t.state().used.back == screen
+        }
+    }
+    t.send(.Show(.Learn))
+    assert !t.render_html().contains("use-button")
+}
+
+test "the single file opens the places without asking for anything" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    t.send(.Use(.Go(.Poster)))
+    assert t.fetches().is_empty()
+    for place in t.state().used.places { assert place.scene is .Ready(_) }
+}
+
+test "the website asks for each place once, when it is opened" {
+    let t = open_app()?
+    assert t.fetches().is_empty()
+    t.send(.Show(.InUse))
+    t.send(.Show(.Wheel))
+    t.send(.Show(.InUse))
+    assert t.fetches().len() == 1 && t.fetches()[0].1.url == "/room.scene"
+    assert t.render_html().contains(use_texts(.Es).loading)
+    // The poster is asked for while the room is on its way, and each answer goes to its place.
+    t.send(.Use(.Go(.Poster)))
+    assert t.fetches().len() == 2 && t.fetches()[1].1.url == "/poster.scene"
+    let (room, _) = t.fetches()[0].clone()
+    let (poster, _) = t.fetches()[1].clone()
+    t.reply(poster, .Ok(web.Response { body: row_of_parts(5)? }))
+    t.reply(room, .Ok(web.Response { body: row_of_parts(6)? }))
+    let html = t.render_html()
+    assert !html.contains(use_texts(.Es).loading) && html.contains(use_texts(.Es).poster_canvas)
+    t.send(.Use(.Go(.Room)))
+    assert t.fetches().len() == 2 && t.render_html().contains(use_texts(.Es).room_canvas)
+}
+
+test "when a place does not arrive, the screen says so and lets try again" {
+    let t = open_app()?
+    t.send(.Show(.InUse))
+    for answer in [Result<web.Response, web.NetError>.Err(.Offline), .Ok(web.Response { status: 404 }), .Ok(web.Response { body: [1u8, 2, 3] })] {
+        let (id, _) = t.fetches()[t.fetches().len() - 1].clone()
+        t.reply(id, answer.clone())
+        for lang in [Lang.Es, Lang.En] {
+            t.send(.SetLang(lang))
+            assert t.render_html().contains(use_texts(lang).failed) && t.render_html().contains(use_texts(lang).retry)
+        }
+        t.send(.Use(.Retry))
+        assert t.render_html().contains(use_texts(.En).loading)
+    }
+    let (id, _) = t.fetches()[t.fetches().len() - 1].clone()
+    t.reply(id, .Ok(web.Response { body: row_of_parts(6)? }))
+    assert t.state().used.places[0].scene is .Ready(_)
+}
+
+test "a click on the picture paints that part with the color picked in the palette" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    for x in SETTINGS {
+        t.send(.Use(.Go(x)))
+        for part in 0u64..part_names(x, use_texts(.Es)).len() {
+            let color = (part + 2) % bloodhue.STOPS
+            let before = t.state().plan(x)
+            t.send(.Select(color))
+            t.send(.Use(.Tap(on_part(part))))
+            before[part] = color
+            assert t.state().plan(x) == before
+            assert t.state().used.shown[part] == t.state().palette.rgb()[color]
+        }
+    }
+    // Nothing can be painted there.
+    let before = t.state().plan(.Poster)
+    t.send(.Use(.Tap(on_part(5))))
+    t.send(.Use(.Tap(Touch { x: 0.0, y: 0.0, w: 0.0, h: 0.0, pointer: 1 })))
+    assert t.state().plan(.Poster) == before
+}
+
+test "the dots do the same as the picture" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    t.send(.Use(.Paint(3, 0)))
+    assert t.state().plan(.Room)[3] == 0
+    // There are six parts.
+    t.send(.Use(.Paint(6, 1)))
+    assert t.state().plan(.Room).len() == 6
+}
+
+test "the name of the part under the pointer says what a click does" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    t.send(.Select(1))
+    t.send(.Use(.Over(on_part(0))))
+    let color = color_name(.Es, t.state().palette.rgb()[1])
+    assert t.render_html().contains("Pared: pintar de 2, $color")
+    t.send(.Use(.Tap(on_part(0))))
+    assert t.render_html().contains("Pared: ya es 2, $color")
+    t.send(.Use(.Out))
+    assert !t.render_html().contains("place__part")
+}
+
+test "every color can lead, and dealing again forgets what was painted by hand" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    for x in SETTINGS {
+        t.send(.Use(.Go(x)))
+        t.send(.Use(.Paint(1, 0)))
+        let led: Vec<u64> = []
+        for _i in 0u64..bloodhue.STOPS {
+            t.send(.Use(.Shuffle))
+            assert t.state().used.places[x.at()].chosen is .None
+            led.push(t.state().plan(x)[0])
+        }
+        assert led == [1, 2, 3, 4, 0]
+    }
+}
+
+test "the places follow the palette, and what was painted by hand keeps its place in it" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    t.send(.Use(.Paint(0, 2)))
+    let before = t.state().used.shown.clone()
+    let small = t.state().used.shown_small.clone()
+    assert before == small
+    t.send(.Show(.Wheel))
+    t.send(.Select(2))
+    t.send(.SetRgb(bloodhue.Rgb8 { r: 10, g: 200, b: 90 }))
+    assert t.state().used.shown_small[0] == t.state().palette.rgb()[2] && t.state().used.shown_small != small
+    t.send(.Show(.InUse))
+    assert t.state().used.shown == t.state().used.shown_small && t.state().plan(.Room)[0] == 2
+}
+
+test "without color everything is white, until something is painted" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    let w = use_texts(.Es)
+    let before = t.state().used.shown.clone()
+    t.send(.Use(.SetBare(true)))
+    for c in t.state().used.shown { assert c == BARE }
+    assert t.render_html().contains(w.bare_note)
+    // The button of the palette always shows it.
+    assert t.state().used.shown_small == before
+    t.send(.Use(.SetBare(false)))
+    assert t.state().used.shown == before
+    t.send(.Use(.SetBare(true)))
+    t.send(.Use(.Paint(0, 1)))
+    assert !t.state().used.bare && !t.render_html().contains(w.bare_note)
+}
+
+test "a canvas that is new is painted again" {
+    let t = with_places()?
+    assert t.state().used.shown_small.len() == 6
+    t.send(.Show(.Practice))
+    assert t.state().used.shown_small.is_empty()
+    t.send(.Show(.InUse))
+    assert t.state().used.shown_small.len() == 6 && t.state().used.shown.len() == 6
+    t.send(.Use(.Go(.Poster)))
+    assert t.state().used.shown.len() == 5
+    t.send(.Show(.Wheel))
+    assert t.state().used.shown.is_empty() && t.state().used.shown_small.len() == 6
+}
+
+test "the note names the color that leads in the room and says if the title can be read" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    // Six parts of the same size: the first color has two of them.
+    for i in 0u64..6u64 { t.send(.Use(.Paint(i, i % 5))) }
+    let colors = t.state().palette.rgb()
+    let note = use_note(t.state(), use_texts(.Es))
+    assert note.starts_with("Manda el 1, ${color_name(.Es, colors[0])}: ocupa el 33 % de lo pintado. El 2, ${color_name(.Es, colors[1])}, solo un 17 %.")
+    assert use_note(t.state(), use_texts(.En)).starts_with("Color 1, ")
+    for i in 0u64..6u64 { t.send(.Use(.Paint(i, 3))) }
+    assert use_note(t.state(), use_texts(.Es)) == "Todo es ${color_name(.Es, colors[3])}."
+    t.send(.Use(.Go(.Poster)))
+    let w = use_texts(.Es)
+    t.send(.Use(.Paint(0, 0)))
+    let cases: [(u8, str); 3] = [(0, w.reads_all.clone()), (120, w.reads_title.clone()), (200, w.reads_poor.clone())]
+    t.send(.Show(.Wheel))
+    t.send(.SetHarmony(.Custom))
+    t.send(.SetRgb(bloodhue.Rgb8 { r: 235, g: 235, b: 235 }))
+    t.send(.Select(1))
+    t.send(.Use(.Paint(1, 1)))
+    for x in cases {
+        let (gray, reads) = x
+        t.send(.SetRgb(bloodhue.Rgb8 { r: gray, g: gray, b: gray }))
+        assert use_note(t.state(), w).ends_with(reads)
+    }
+}
+
+test "every part has a name in both languages, and every author is named" {
+    let t = with_places()?
+    t.send(.Show(.InUse))
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let w = use_texts(lang)
+        for x in SETTINGS {
+            t.send(.Use(.Go(x)))
+            let html = t.render_html()
+            assert part_names(x, w).len() == t.state().plan(x).len()
+            for name in part_names(x, w) { assert html.contains("role=\"group\" aria-label=\"$name\"") }
+        }
+        // About names them all, and the poster has two of them under it.
+        let html = t.render_html()
+        for x in [ROOM_PICTURE, STAIRCASE_PICTURE, WALL_PICTURE] { assert html.contains("href=\"${x.source}\"") }
+        assert std.text.count(html, ">${STAIRCASE_PICTURE.author}</a>") == 1 && html.contains(w.invented)
+    }
+}

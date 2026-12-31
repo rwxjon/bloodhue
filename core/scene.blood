@@ -1,0 +1,191 @@
+/// Pictures of real places whose parts are painted with a palette, keeping their light and their shadows.
+///
+/// A scene file has three WebP pictures, one after another. In the first one, everything that can be painted
+/// is white, so all it has left is its light. The other two say how much of each pixel belongs to each part,
+/// three parts in each picture. Painting multiplies that light by a color, in linear RGB.
+namespace bloodhue
+
+/// The most parts that a scene can have.
+pub const SCENE_PARTS: u64 = 6
+
+/// What the white of the pictures gives back of the light. It is not 1 to leave room for the highlights.
+priv const WHITE: f64 = 0.56
+
+@derive(Eq, Show)
+pub struct Scene {
+    pub w: u32
+    pub h: u32
+    /// How much of what can be painted each part takes, from 0 to 1. Parts that a scene does not have take 0.
+    pub shares: Vec<f64>
+    /// The three pictures of the file, in RGBA.
+    priv white: Vec<u8>
+    priv first: Vec<u8>
+    priv second: Vec<u8>
+}
+
+// A scene is made for the app, so a larger one is a mistake.
+priv const SCENE_PIXELS: u64 = 4_000_000
+
+/// Takes the next picture out of a file. A WebP says how long it is.
+priv fn next_picture(d: [u8], mut at: u64) -> image.Image fails { PhotoError } {
+    if !has(d, at, b"RIFF") || at + 12 > d.len() { fail PhotoError.Damaged }
+    let end = at + 8 + tiff32(d, at + 4, true)
+    if end > d.len() { fail PhotoError.Damaged }
+    let picture = image.decode(d[at..end], image.Caps { max_pixels: SCENE_PIXELS }) catch { e => fail photo_error(e) }
+    at = end
+    picture
+}
+
+pub fn open_scene(d: [u8]) -> Scene fails { PhotoError } {
+    let at: u64 = 0
+    let white = next_picture(d, mut at)?
+    let first = next_picture(d, mut at)?
+    let second = next_picture(d, mut at)?
+    for x in [first.w, second.w] { if x != white.w { fail PhotoError.Damaged } }
+    for x in [first.h, second.h] { if x != white.h { fail PhotoError.Damaged } }
+    let shares = shares_of(first.pixels, second.pixels)
+    Scene { w: white.w, h: white.h, shares: move shares, white: move white.pixels, first: move first.pixels, second: move second.pixels }
+}
+
+priv fn shares_of(first: [u8], second: [u8]) -> Vec<f64> {
+    let sums: [u64; 6] = [0, 0, 0, 0, 0, 0]
+    for i in 0u64..(first.len() / 4) {
+        for k in 0u64..3u64 {
+            sums[k] += first[i * 4 + k].to_u64()
+            sums[k + 3] += second[i * 4 + k].to_u64()
+        }
+    }
+    let all: u64 = 0
+    for x in sums { all += x }
+    let out: Vec<f64> = []
+    for x in sums { out.push(x.to_f64() / std.num.max(all, 1u64).to_f64()) }
+    out
+}
+
+/// Highlights approach white little by little instead of being cut, which would leave flat patches.
+priv fn soften(light: f64) -> f64 { if light < KNEE { light } else { 1.0 - (1.0 - KNEE) * std.f64.exp((KNEE - light) / (1.0 - KNEE)) } }
+
+// Where highlights start to soften.
+priv const KNEE: f64 = 0.85
+// The darkest colors are less than one level apart with this many steps. The brightest light is 1 / WHITE.
+priv const TONES: u64 = 16384
+priv const BRIGHTEST: f64 = 1.8
+
+/// The scene with each part in its color, in RGBA. In average light, a part shows the exact code of its
+/// color, except for the lightest ones, which stay a little short of it.
+pub fn Scene.paint(s: Scene, colors: [Rgb8]) -> Vec<u8> {
+    let linear = linear_table()
+    let scale = TONES.to_f64() / BRIGHTEST
+    let tones = Vec.with_capacity<u8>(TONES + 1)
+    for i in 0u64..(TONES + 1) { tones.push(color.to_srgb_u8_f64(soften(i.to_f64() / scale))) }
+    // How much each part has to change the light of the picture, by channel, for a whole pixel of it.
+    let change: Vec<f64> = Vec.filled(SCENE_PARTS * 3, 0.0)
+    for i in 0u64..std.num.min(colors.len(), SCENE_PARTS) {
+        let c = colors[i].to_linear()
+        change[i * 3] = (c.r / WHITE - 1.0) / 255.0
+        change[i * 3 + 1] = (c.g / WHITE - 1.0) / 255.0
+        change[i * 3 + 2] = (c.b / WHITE - 1.0) / 255.0
+    }
+    let out = Vec.with_capacity<u8>(s.white.len())
+    for i in 0u64..(s.white.len() / 4) {
+        let p = i * 4
+        let r = scale
+        let g = scale
+        let b = scale
+        for k in 0u64..SCENE_PARTS {
+            let part = if k < 3 { s.first[p + k] } else { s.second[p + k - 3] }
+            if part == 0 { continue }
+            let x = part.to_f64() * scale
+            r += x * change[k * 3]
+            g += x * change[k * 3 + 1]
+            b += x * change[k * 3 + 2]
+        }
+        out.push(tones[tone(linear[s.white[p].to_u64()] * r)])
+        out.push(tones[tone(linear[s.white[p + 1].to_u64()] * g)])
+        out.push(tones[tone(linear[s.white[p + 2].to_u64()] * b)])
+        out.push(255)
+    }
+    out
+}
+
+priv fn tone(x: f64) -> u64 { std.num.min((x + 0.5).to_u64(), TONES) }
+
+/// The part at a point of the picture, with `x` and `y` in `[0, 1]`. It looks at a small square around it, and
+/// the smaller a part is, the more it counts, because thin things are hard to hit.
+pub fn Scene.part_at(s: Scene, x: f64, y: f64) -> Option<u64> {
+    if s.w == 0 || s.h == 0 { return .None }
+    let w = s.w.to_u64()
+    let h = s.h.to_u64()
+    let reach = w / 160
+    let cx = std.num.min((unit(x) * w.to_f64()).to_u64(), w - 1)
+    let cy = std.num.min((unit(y) * h.to_f64()).to_u64(), h - 1)
+    let sums: [u64; 6] = [0, 0, 0, 0, 0, 0]
+    let seen: u64 = 0
+    for v in (cy - std.num.min(cy, reach))..std.num.min(cy + reach + 1, h) {
+        for u in (cx - std.num.min(cx, reach))..std.num.min(cx + reach + 1, w) {
+            let p = (v * w + u) * 4
+            for k in 0u64..3u64 {
+                sums[k] += s.first[p + k].to_u64()
+                sums[k + 3] += s.second[p + k].to_u64()
+            }
+            seen += 255
+        }
+    }
+    let best: Option<u64> = .None
+    let top = 0.0
+    for k in 0u64..SCENE_PARTS {
+        // A few stray pixels are not enough.
+        if sums[k] * 20 < seen { continue }
+        let score = sums[k].to_f64() / s.shares[k]
+        if score > top { top = score; best = .Some(k) }
+    }
+    best
+}
+
+// Which color goes where
+
+/// The colors for the room: wall, sofa, rug, armchair, low chair and lamp. The leading color takes the wall
+/// and the rest follow in the order of the palette. The lamp stands against the wall, so it takes the color
+/// that looks least like it.
+pub fn furnish(colors: [Rgb8], lead: u64) -> Vec<u64> {
+    let rest = others(colors, lead)
+    let out: Vec<u64> = [lead]
+    for i in rest { out.push(i) }
+    let wall = colors[lead].to_lab()
+    out.push(pick(rest, { i => colors[i].to_lab().dist2(wall) }))
+    out
+}
+
+/// The colors for the poster: ground, title, steps, handrail and shadows. The title takes the one that reads
+/// best on the ground; the shadows, the darkest one left; the handrail, which is a thin line, the most vivid.
+pub fn print_poster(colors: [Rgb8], lead: u64) -> Vec<u64> {
+    let rest = others(colors, lead)
+    let title = pick(rest, { i => contrast(colors[i], colors[lead]) })
+    rest.retain { i => i != title }
+    let shadows = pick(rest, { i => 0.0 - colors[i].to_linear().luminance() })
+    rest.retain { i => i != shadows }
+    let rail = pick(rest, { i => colors[i].to_lab().chroma() })
+    rest.retain { i => i != rail }
+    [lead, title, rest[0], rail, shadows]
+}
+
+/// The places of the other colors, starting after this one and going around.
+priv fn others(colors: [Rgb8], lead: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 1u64..colors.len() { out.push((lead + i) % colors.len()) }
+    out
+}
+
+/// The one with the highest score. The first one wins a tie.
+priv fn pick(from: [u64], score: u64 -> f64) -> u64 {
+    let best = from[0]
+    for i in from { if score(i) > score(best) { best = i } }
+    best
+}
+
+/// How much of a scene each color of the palette takes, from 0 to 1.
+pub fn Scene.color_shares(s: Scene, plan: [u64]) -> Vec<f64> {
+    let out: Vec<f64> = Vec.filled(STOPS, 0.0)
+    for part in 0u64..plan.len() { out[plan[part]] += s.shares[part] }
+    out
+}

@@ -55,6 +55,9 @@ pub struct Assets {
     pub pictures: str
     /// A small version of the first picture of each page of Learn, in the order of `bloodhue.ui.spines()`.
     pub spines: Vec<Vec<u8>>
+    /// The places to see the palette in use, in the order of `bloodhue.ui.SETTINGS`, and the small room.
+    pub scenes: Vec<Vec<u8>>
+    pub small_scene: Vec<u8>
     /// Licencias de Blood, blood-web y la fuente, que tienen que ir con cada copia.
     pub licenses: str
 }
@@ -276,7 +279,12 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         more: move more,
     }
     let html = web.page(head) { v =>
-        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props { lang: page.lang, examples: a.photos.clone(), styles: a.styles.clone() }))
+        v.mount(bloodhue.ui.app().with(bloodhue.ui.Props {
+            lang: page.lang, examples: a.photos.clone(), styles: a.styles.clone(),
+            // The website asks for them when someone wants to see the palette in use.
+            scenes: if page.hosted() { [] } else { a.scenes.clone() },
+            small_scene: a.small_scene.clone(),
+        }))
     }
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
@@ -313,6 +321,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         for p in bloodhue.ui.plates() { plates.push(std.sys.Fs.read("$dir${p.url()}")?) }
         let spines: Vec<Vec<u8>> = []
         for file in bloodhue.ui.spines() { spines.push(std.sys.Fs.read("$dir${bloodhue.ui.spine_url(file)}")?) }
+        let scenes: Vec<Vec<u8>> = []
+        for x in bloodhue.ui.SETTINGS { scenes.push(std.sys.Fs.read("$dir/scenes/${x.file()}")?) }
         let assets = Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
@@ -329,6 +339,8 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             plates: move plates,
             pictures: std.sys.Fs.read_text("$dir/pictures.js")?,
             spines: move spines,
+            scenes: move scenes,
+            small_scene: std.sys.Fs.read("$dir/scenes/${bloodhue.ui.SMALL_SCENE}")?,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nHEIC\n\n$decoder_licenses\n\nJost\n\n$ofl",
         }
         for page in pages() {
@@ -340,6 +352,9 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         }
         std.sys.write_text("${args[2]}/web/sitemap.xml", sitemap())?
         std.sys.Fs.write("${args[2]}/web/$DECODER", assets.decoder)?
+        for i in 0u64..bloodhue.ui.SETTINGS.len() {
+            std.sys.Fs.write("${args[2]}/web/${bloodhue.ui.SETTINGS[i].file()}", assets.scenes[i])?
+        }
     } catch {
         std.sys.IoError { path, .. } => {
             std.sys.Stdio.eprintln("no se pudo leer o escribir: $path")

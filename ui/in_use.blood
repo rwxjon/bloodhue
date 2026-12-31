@@ -1,0 +1,352 @@
+/// The palette in use: a real room and a printed poster, painted with its colors.
+///
+/// The way in is a small room at the end of the palette, always painted with it, so it is on every screen
+/// that has a palette and takes no place in the header. How the pictures are painted is in `core/scene.blood`.
+namespace bloodhue.ui
+
+/// The places where the palette can be seen.
+@derive(Copy, Eq, Show)
+pub enum Setting { Room, Poster }
+
+pub const SETTINGS: [Setting; 2] = [.Room, .Poster]
+
+/// Its place in the lists that follow `SETTINGS`.
+pub fn Setting.at(x: Setting) -> u64 { match x { .Room => 0, .Poster => 1 } }
+
+/// The file with the picture of a place, in `site/assets/scenes/` and at the root of the website.
+pub fn Setting.file(x: Setting) -> str { match x { .Room => "room.scene", .Poster => "poster.scene" } }
+
+/// The room again, for the button of the palette.
+pub const SMALL_SCENE: str = "room-small.scene"
+
+@derive(Eq, Show)
+pub enum SceneState {
+    Empty
+    Loading(web.RequestId)
+    Failed
+    Ready(bloodhue.Scene)
+}
+
+@derive(Eq, Show)
+pub struct Place {
+    pub scene: SceneState = .Empty
+    /// The color of the palette that takes the most room.
+    pub lead: u64 = 0
+    /// The color of each part once someone has chosen any. Until then, the app deals them.
+    pub chosen: Option<Vec<u64>> = .None
+}
+
+@derive(Eq, Show)
+pub struct InUse {
+    pub setting: Setting
+    /// The screen to go back to.
+    pub back: Screen
+    /// In the order of `SETTINGS`.
+    pub places: Vec<Place>
+    /// Everything in white.
+    pub bare: bool
+    /// The part under the pointer.
+    pub under: Option<u64>
+    /// The room of the button.
+    pub small: SceneState
+    /// What each canvas shows. Empty if it has to be painted, because it is new.
+    pub shown: Vec<bloodhue.Rgb8>
+    pub shown_small: Vec<bloodhue.Rgb8>
+    /// The place is painted on two canvases in turn, so that a change fades in over the last one.
+    pub turn: bool
+}
+
+pub enum UseMsg {
+    Go(Setting)
+    Opened(Setting, Result<web.Response, web.NetError>)
+    Retry
+    /// A part and the color of the palette to paint it with.
+    Paint(u64, u64)
+    Tap(Touch)
+    Over(Touch)
+    Out
+    Shuffle
+    SetBare(bool)
+}
+
+priv const SMALL_CANVAS: str = ".use-button__canvas"
+priv const CANVASES: [str; 2] = [".place__canvas--even", ".place__canvas--odd"]
+/// What everything is painted with when there is no color: a white that leaves room for the highlights.
+priv const BARE: bloodhue.Rgb8 = bloodhue.Rgb8 { r: 204, g: 204, b: 204 }
+
+pub fn new_use(small: [u8]) -> InUse {
+    InUse {
+        setting: .Room, back: .Wheel, places: [Place {}, Place {}], bare: false, under: .None,
+        small: read_scene(small), shown: [], shown_small: [], turn: false,
+    }
+}
+
+priv fn read_scene(bytes: [u8]) -> SceneState {
+    match (try { bloodhue.open_scene(bytes)? }) { .Ok(scene) => .Ready(move scene), .Err(_) => .Failed }
+}
+
+/// The color of the palette on each part of a place.
+pub fn State.plan(s: State, x: Setting) -> Vec<u64> {
+    let place = s.used.places[x.at()]
+    if place.chosen is .Some(plan) { return plan.clone() }
+    let colors = s.palette.rgb()
+    match x { .Room => bloodhue.furnish(colors, place.lead), .Poster => bloodhue.print_poster(colors, place.lead) }
+}
+
+priv fn planned_colors(s: State, x: Setting) -> Vec<bloodhue.Rgb8> {
+    let colors = s.palette.rgb()
+    let out: Vec<bloodhue.Rgb8> = []
+    for i in s.plan(x) { out.push(colors[i]) }
+    out
+}
+
+/// Asks for the picture of the open place, unless it is already here. The single file brings them all.
+priv fn open_place(mut s: State, mut c: web.Cmds<Msg>) {
+    let x = s.used.setting
+    if s.used.places[x.at()].scene is .Ready(_) | .Loading(_) { return }
+    s.used.places[x.at()].scene = if x.at() < s.scenes.len() { read_scene(s.scenes[x.at()]) }
+        else { .Loading(c.fetch(web.Request.get("/${x.file()}"))) }
+}
+
+/// The part of the open place under the pointer.
+priv fn part_under(s: State, t: Touch) -> Option<u64> {
+    if t.w <= 0.0 || t.h <= 0.0 { return .None }
+    match s.used.places[s.used.setting.at()].scene { .Ready(scene) => scene.part_at(t.x / t.w, t.y / t.h), _ => .None }
+}
+
+priv fn paint_part(mut s: State, part: u64, color: u64) {
+    let plan = s.plan(s.used.setting)
+    if part >= plan.len() { return }
+    plan[part] = color
+    s.used.places[s.used.setting.at()].chosen = .Some(move plan)
+    s.used.bare = false
+}
+
+/// Lets the next color of the palette lead, and deals the rest again.
+priv fn shuffle(mut s: State) {
+    let plan = s.plan(s.used.setting)
+    let at = s.used.setting.at()
+    s.used.places[at].lead = (plan[0] + 1) % bloodhue.STOPS
+    s.used.places[at].chosen = .None
+    s.used.bare = false
+}
+
+priv fn on_use(mut s: State, move msg: UseMsg, mut c: web.Cmds<Msg>) {
+    match move msg {
+        .Go(x) => { s.used.setting = x; s.used.under = .None; open_place(mut s, mut c) },
+        .Opened(x, r) => {
+            s.used.places[x.at()].scene = match r {
+                .Ok(response) if response.status == 200 => read_scene(response.body),
+                _ => .Failed,
+            }
+        },
+        .Retry => open_place(mut s, mut c),
+        .Paint(part, color) => paint_part(mut s, part, color),
+        .Tap(t) => {
+            let .Some(part) = part_under(s, t) else { c.skip_draw(); return }
+            let color = s.active
+            paint_part(mut s, part, color)
+        },
+        .Over(t) => {
+            let part = part_under(s, t)
+            if part == s.used.under { c.skip_draw() }
+            s.used.under = part
+        },
+        .Out => { s.used.under = .None },
+        .Shuffle => shuffle(mut s),
+        .SetBare(on) => { s.used.bare = on },
+    }
+}
+
+/// Keeps the pictures in the colors of the palette, after every message. A canvas that has just been
+/// created is empty, and one that goes away with its screen is forgotten.
+priv fn repaint_use(mut s: State, mut c: web.Cmds<Msg>) {
+    if s.screen.has_palette() {
+        let colors = planned_colors(s, .Room)
+        if s.used.small is .Ready(scene) && colors != s.used.shown_small {
+            paint_pixels(scene.w, scene.h, scene.paint(colors), SMALL_CANVAS, mut c)
+            s.used.shown_small = move colors
+        }
+    } else { s.used.shown_small = [] }
+    if !(s.screen is .InUse) { s.used.shown = []; return }
+    let x = s.used.setting
+    if s.used.places[x.at()].scene is .Ready(scene) {
+        let colors = if s.used.bare { Vec.filled(bloodhue.SCENE_PARTS, BARE) } else { planned_colors(s, x) }
+        // The room has more parts than the poster, so the same colors are never the same list.
+        if s.used.bare { colors.truncate(s.plan(x).len()) }
+        if colors == s.used.shown { return }
+        let turn = !s.used.turn
+        paint_pixels(scene.w, scene.h, scene.paint(colors), if turn { CANVASES[1] } else { CANVASES[0] }, mut c)
+        s.used.shown = move colors
+        s.used.turn = turn
+    }
+}
+
+priv fn listen_use(s: State, mut sub: web.Subs<Msg>) {
+    for x in SETTINGS {
+        if s.used.places[x.at()].scene is .Loading(id) { sub.response(id) { move r => .Use(.Opened(x, move r)) } }
+    }
+}
+
+// The view
+
+/// The names of the parts of a place, in the order of its picture.
+pub fn part_names(x: Setting, w: UseTexts) -> [str] { match x { .Room => w.room_parts[..], .Poster => w.poster_parts[..] } }
+
+/// The picture, and the name of what is under the pointer, because it is what a click paints.
+priv fn draw_place(s: State, w: UseTexts, mut v: web.View<Msg>) {
+    let x = s.used.setting
+    v.div(key: "stage", class: "stage") { v =>
+        v.div(key: "place", class: "place") { v =>
+            match s.used.places[x.at()].scene {
+                .Ready(_) => {},
+                .Failed => {
+                    v.div(key: "failed", class: "place__wait", role: "alert") { v =>
+                        v.p { v => v.text(w.failed) }
+                        v.button("retry", w.retry, .Use(.Retry), class: "action")
+                    }
+                    return
+                },
+                .Empty | .Loading(_) => { v.p(key: "loading", class: "place__wait quiet", role: "status") { v => v.text(w.loading) }; return },
+            }
+            v.on(web.CLICK) { ev => .Some(.Use(.Tap(touch(ev)))) }
+            v.on(web.POINTER_MOVE) { ev => if ev.kind is .Mouse { .Some(.Use(.Over(touch(ev)))) } else { .None } }
+            v.on(web.POINTER_LEAVE) { _ => .Some(.Use(.Out)) }
+            if s.used.under is .Some(_) { v.class("place--paint") }
+            v.div(key: "picture", role: "img", label: match x { .Room => w.room_canvas, .Poster => w.poster_canvas }) { v =>
+                v.el("canvas", key: "even", class: "place__canvas place__canvas--even") { v => if !s.used.turn { v.class("place__canvas--new") } }
+                v.el("canvas", key: "odd", class: "place__canvas place__canvas--odd") { v => if s.used.turn { v.class("place__canvas--new") } }
+            }
+            if s.used.under is .Some(part) {
+                v.p(key: "part", class: "place__part") { v => v.aria(.Other("hidden", "true")); v.text(part_label(s, part, w)) }
+            }
+        }
+    }
+}
+
+priv fn part_label(s: State, part: u64, w: UseTexts) -> str {
+    let x = s.used.setting
+    let phrase = if !s.used.bare && s.plan(x)[part] == s.active { w.painted.clone() } else { w.paint.clone() }
+    let color = color_name(s.lang, s.palette.rgb()[s.active])
+    phrase.replace("{part}", part_names(x, w)[part]).replace("{n}", "${s.active + 1}").replace("{color}", color)
+}
+
+/// Who made each picture. The poster is made of two.
+@derive(Eq, Show)
+pub struct PlacePicture {
+    pub author: str
+    pub source: str
+}
+
+pub const ROOM_PICTURE: PlacePicture = PlacePicture { author: "Sergej Majboroda", source: "https://polyhaven.com/a/provence_studio" }
+pub const STAIRCASE_PICTURE: PlacePicture = PlacePicture { author: "Estelle Henrion", source: "https://wordpress.org/photos/photo/5866733762/" }
+pub const WALL_PICTURE: PlacePicture = PlacePicture { author: "Greg Zaal", source: "https://polyhaven.com/a/lebombo" }
+
+priv fn draw_place_credit(s: State, t: Texts, w: UseTexts, mut v: web.View<Msg>) {
+    if s.used.setting is .Room { draw_credit(ROOM_PICTURE.author, ROOM_PICTURE.source, t, mut v); return }
+    v.p(key: "credits", class: "credit quiet") { v =>
+        v.text("${w.staircase}: ")
+        draw_link(STAIRCASE_PICTURE.author, STAIRCASE_PICTURE.source, mut v)
+        v.text(". ${w.wall}: ")
+        draw_link(WALL_PICTURE.author, WALL_PICTURE.source, mut v)
+        v.text(", CC0. ${w.invented}")
+    }
+}
+
+/// How much of what is painted something takes. No part is so small that it takes nothing.
+priv fn part_share(l: Lang, x: f64) -> str { percent(l, std.f64.max(x, 0.01)) }
+
+/// What this way of dealing the colors does, in one line.
+pub fn use_note(s: State, w: UseTexts) -> str {
+    if s.used.bare { return w.bare_note.clone() }
+    let x = s.used.setting
+    let plan = s.plan(x)
+    let colors = s.palette.rgb()
+    match x {
+        .Room => match s.used.places[x.at()].scene { .Ready(scene) => lead_note(s.lang, colors, scene.color_shares(plan), w), _ => "" },
+        .Poster => {
+            let x = bloodhue.contrast(colors[plan[1]], colors[plan[0]])
+            let reads = if x < bloodhue.AA_LARGE { w.reads_poor.clone() } else if x < bloodhue.AA_TEXT { w.reads_title.clone() } else { w.reads_all.clone() }
+            "${w.contrast.replace("{x}", ratio(s.lang, x))} $reads"
+        },
+    }
+}
+
+/// Which color takes the most and which the least, among those that take something.
+priv fn lead_note(l: Lang, colors: [bloodhue.Rgb8], shares: [f64], w: UseTexts) -> str {
+    let most: u64 = 0
+    let least: Option<u64> = .None
+    for i in 0u64..shares.len() {
+        if shares[i] > shares[most] { most = i }
+        if shares[i] > 0.0 && (match least { .Some(k) => shares[i] < shares[k], .None => true }) { least = .Some(i) }
+    }
+    let .Some(few) = least else { return "" }
+    if few == most { return w.single.replace("{color}", color_name(l, colors[most])) }
+    w.lead.replace("{n}", "${most + 1}").replace("{color}", color_name(l, colors[most])).replace("{share}", part_share(l, shares[most]))
+        .replace("{m}", "${few + 1}").replace("{other}", color_name(l, colors[few])).replace("{least}", part_share(l, shares[few]))
+}
+
+priv fn draw_use(s: State, t: Texts, mut v: web.View<Msg>) {
+    let w = use_texts(s.lang)
+    let x = s.used.setting
+    v.main(key: "use", class: "screen photo photo--ready photo--credited use") { v =>
+        draw_place(s, w, mut v)
+        draw_place_credit(s, t, w, mut v)
+        v.section(key: "read", class: "panel photo__read", label: w.title) { v =>
+            draw_title(Title { text: w.title.clone(), line: match x { .Room => w.room_line.clone(), .Poster => w.poster_line.clone() } }, mut v)
+            let places: [(Setting, str, str); 2] = [(.Room, w.room.clone(), ""), (.Poster, w.poster.clone(), "")]
+            draw_switch(w.places_label, places, x, mut v) { p => .Use(.Go(p)) }
+            v.p(key: "hint", class: "quiet use__hint") { v => v.text(w.hint) }
+            draw_parts(s, w, mut v)
+            v.div(key: "do", class: "actions use__do") { v =>
+                draw_action("shuffle", w.shuffle, w.tip_shuffle, .Use(.Shuffle), mut v)
+                let bare = s.used.bare
+                v.el("button", key: "bare", class: "action") { v =>
+                    v.attr("type", "button")
+                    tip(w.tip_bare, mut v)
+                    v.aria(.Pressed(bare))
+                    v.on_click(.Use(.SetBare(!bare)))
+                    v.text(w.bare)
+                }
+            }
+            v.p(key: "note", class: "use__note", role: "status") { v => v.text(use_note(s, w)) }
+        }
+    }
+}
+
+/// Every part of the place with the palette next to it. It does the same as the picture, and with the keyboard.
+priv fn draw_parts(s: State, w: UseTexts, mut v: web.View<Msg>) {
+    let x = s.used.setting
+    let plan = s.plan(x)
+    let names = part_names(x, w)
+    v.div(key: "parts", class: "parts") { v =>
+        for i in 0u64..names.len() {
+            let share = match s.used.places[x.at()].scene { .Ready(scene) => part_share(s.lang, scene.shares[i]), _ => "" }
+            draw_choice(s, names[i], "", plan[i], mut v, share) { color => .Use(.Paint(i, color)) }
+        }
+    }
+}
+
+/// The small room at the end of the palette. With the place open, it takes back to where one was.
+priv fn draw_use_button(s: State, mut v: web.View<Msg>) {
+    let w = use_texts(s.lang)
+    let open = s.screen is .InUse
+    v.el("button", key: "use", class: "use-button", label: if open { w.back } else { w.open }) { v =>
+        v.attr("type", "button")
+        if !open { tip(w.tip_open, mut v) }
+        v.on_click(.Show(if open { s.used.back } else { .InUse }))
+        v.el("canvas", key: "canvas", class: "use-button__canvas") { _ => }
+        v.span(class: "use-button__name") { v =>
+            if open { v.text(w.back); return }
+            v.span(class: "use-button__long") { v => v.text(w.open) }
+            v.span(class: "use-button__short") { v => v.text(w.open_short) }
+        }
+    }
+}
+
+priv fn use_help(l: Lang) -> Vec<(str, str)> {
+    let w = use_texts(l)
+    [
+        (w.title.clone(), w.hint.clone()), (w.shuffle.clone(), "${w.tip_shuffle}."), (w.bare.clone(), "${w.tip_bare}."),
+    ]
+}
