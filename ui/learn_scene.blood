@@ -1,0 +1,243 @@
+/// The pictures of the Learn screen: flat planes of color that change under the pointer.
+///
+/// Sizes and places are in the style sheet, except for what the pointer moves.
+namespace bloodhue.ui
+
+// Contrast
+
+priv fn draw_ground(l: Lang, key: str, color: bloodhue.Rgb8, mut v: web.View<Msg>) {
+    v.div(key: key, class: "backdrop") { v =>
+        v.class(ink(color))
+        v.attr("style", "background:${color.hex()}")
+        v.span(class: "backdrop__name") { v => v.text(color_name(l, color)) }
+    }
+}
+
+/// One of the two equal squares. Its code would give the answer away.
+priv fn draw_square(key: str, color: bloodhue.Rgb8, seen: bool, mut v: web.View<Msg>) {
+    v.div(key: key, class: "square") { v =>
+        v.class("square--$key")
+        v.class(ink(color))
+        v.attr("style", "background:${color.hex()}")
+        if seen { v.span(class: "square__code") { v => v.text(color.hex()) } }
+    }
+}
+
+priv fn draw_around(s: State, mut v: web.View<Msg>) {
+    let p = s.learn.around.pair()
+    draw_ground(s.lang, "ground-left", p.left, mut v)
+    draw_ground(s.lang, "ground-right", p.right, mut v)
+    draw_square("left", p.patch, s.learn.seen, mut v)
+    draw_square("right", p.patch, s.learn.seen, mut v)
+}
+
+// Light. The colors were chosen so that the sun turns into exactly the gray of the sky, and its reflection
+// into that of the sea.
+
+pub const SKY: bloodhue.Rgb8 = .{ r: 134, g: 166, b: 190 }
+pub const SEA: bloodhue.Rgb8 = .{ r: 67, g: 119, b: 164 }
+pub const GLINT: bloodhue.Rgb8 = .{ r: 203, g: 71, b: 23 }
+priv const BOAT: bloodhue.Rgb8 = .{ r: 24, g: 37, b: 55 }
+priv const ORANGE: f64 = 17.0
+/// The light of the sun, as in `Seascape.sun`, with which it gets lost in the sky.
+pub const SUN_LOST: f64 = 0.6
+
+pub fn sun_color(k: Seascape) -> bloodhue.Rgb8 { bloodhue.shining(ORANGE, 0.92, k.sun * k.sun) }
+
+priv fn draw_plane(class: str, color: bloodhue.Rgb8, mut v: web.View<Msg>) {
+    v.div(class: class) { v => v.attr("style", "background:${color.hex()}") }
+}
+
+priv fn draw_shape(points: str, color: bloodhue.Rgb8, mut v: web.View<Msg>) {
+    v.el("polygon") { v => v.attr("points", points); v.attr("fill", color.hex()) }
+}
+
+priv fn paint(c: bloodhue.Rgb8, gray: bool) -> bloodhue.Rgb8 { if gray { c.drained() } else { c } }
+
+priv fn draw_sea(k: Seascape, gray: bool, mut v: web.View<Msg>) {
+    v.div(key: if gray { "gray" } else { "color" }, class: if gray { "sea sea--gray" } else { "sea" }) { v =>
+        v.attr("style", "background:${paint(SKY, gray).hex()}")
+        draw_plane("sea__water", paint(SEA, gray), mut v)
+        draw_plane("sea__sun", paint(sun_color(k), gray), mut v)
+        for i in 1u64..5u64 { draw_plane("sea__glint sea__glint--$i", paint(GLINT, gray), mut v) }
+        v.el("svg", class: "sea__boat") { v =>
+            v.attr("viewBox", "0 0 300 400")
+            for points in ["0,330 300,330 252,400 42,400", "140,10 290,309 140,309", "130,79 130,309 40,309"] { draw_shape(points, paint(BOAT, gray), mut v) }
+        }
+    }
+}
+
+/// The picture and its gray copy on top, cut by a divider like the one of the Grading screen.
+priv fn draw_seascape(s: State, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn.light
+    draw_sea(k, false, mut v)
+    draw_sea(k, true, mut v)
+    v.div(key: "line", class: "divider") { _ => }
+    v.el("input", key: "cover", class: "divider__range", label: w.cover_label) { v =>
+        v.attr("type", "range"); v.attr("min", "0"); v.attr("max", "100"); v.attr("step", "1")
+        v.value("${std.f64.round(k.cover * 100.0).to_u64()}")
+        v.aria(.Other("valuetext", percent(s.lang, k.cover)))
+        v.on(web.INPUT) { ev =>
+            let x = std.num.parse_f64(ev.value) catch { std.Malformed { .. } => return .None }
+            .Some(.Learn(.SetCover(x / 100.0)))
+        }
+    }
+}
+
+// Saturation
+
+/// Each tile can be tapped. With the keyboard, the sliders do the same without twelve stops.
+priv fn draw_crowd(s: State, mut v: web.View<Msg>) {
+    let k = s.learn.crowd
+    let colors = bloodhue.crowd(k.lead, k.rest)
+    let vivid = bloodhue.crowd(k.lead, 1.0)
+    for i in 0u64..colors.len() {
+        let key = "tile$i"
+        let name = color_name(s.lang, vivid[i])
+        v.el("button", key: key, class: "tile", label: name, tab: .Skip) { v =>
+            v.class(ink(colors[i]))
+            v.attr("type", "button")
+            v.attr("style", "background:${colors[i].hex()}")
+            v.aria(.Pressed(s.learn.seen && i == k.lead))
+            v.on_click(.Learn(.Pick(i)))
+            if s.learn.seen && i == k.lead { v.span(class: "backdrop__name") { v => v.text(name) } }
+        }
+    }
+}
+
+// Temperature. The wall that faces the sun is white, so it shows the color of the light as it is. The other
+// one only gets the light of the sky.
+
+/// How far the sun goes, as a part of the height of the picture. The same as in the CSS.
+priv const SUN_PATH: f64 = 0.6
+priv const SKYLIGHT: f64 = 10000.0
+priv const WHITE: bloodhue.Rgb8 = .{ r: 247, g: 246, b: 243 }
+priv const TILES: bloodhue.Rgb8 = .{ r: 205, g: 128, b: 93 }
+priv const SOIL: bloodhue.Rgb8 = .{ r: 188, g: 180, b: 150 }
+priv const GLASS: bloodhue.Rgb8 = .{ r: 63, g: 79, b: 101 }
+
+/// The temperature as it is written, in steps of 50.
+pub fn kelvin_text(height: f64) -> str { "${std.f64.round(sunlight(height) / 50.0).to_u64() * 50} K" }
+
+priv fn draw_day(s: State, mut v: web.View<Msg>) {
+    let up = s.learn.height
+    let sun = bloodhue.lamp(sunlight(up))
+    let sky = bloodhue.lamp(SKYLIGHT)
+    let soil = SOIL.under(sun, 0.7 + 0.15 * up)
+    v.div(key: "dusk", class: "day__sky day__sky--dusk") { _ => }
+    v.div(key: "noon", class: "day__sky day__sky--noon") { v => v.attr("style", "opacity:${std.f64.min(1.0, up * 1.3)}") }
+    v.div(key: "sun", class: "day__sun") { v => v.attr("style", "background:${bloodhue.Rgb8 { r: 255, g: 255, b: 255 }.under(sun, 1.0).hex()}") }
+    v.div(key: "soil", class: "day__soil") { v =>
+        v.class(ink(soil))
+        v.attr("style", "background:${soil.hex()}")
+        v.span(class: "backdrop__name") { v => v.text(kelvin_text(up)) }
+    }
+    v.el("svg", key: "house", class: "day__house") { v =>
+        v.attr("viewBox", "0 0 600 440")
+        let shadow = 640.0 + 420.0 * (1.0 - up)
+        draw_shape("600,440 600,402 ${num(shadow)},402 ${num(shadow + 24.0)},440", SOIL.under(sky, 0.28), mut v)
+        draw_shape("0,440 0,190 130,60 260,190 260,440", WHITE.under(sun, 1.0), mut v)
+        draw_shape("259,440 259,190 600,190 600,440", WHITE.under(sky, 0.24 + 0.12 * up), mut v)
+        draw_shape("130,60 470,60 600,190 260,190", TILES.under(sun, 0.95), mut v)
+        for points in ["95,440 95,290 165,290 165,440", "330,250 390,250 390,320 330,320", "470,250 530,250 530,320 470,320"] {
+            draw_shape(points, GLASS.under(sky, 0.7), mut v)
+        }
+    }
+}
+
+// Proportion
+
+/// The three colors of the composition, which take turns to lead.
+pub const TRIO: [bloodhue.Rgb8; 3] = [.{ r: 236, g: 222, b: 192 }, .{ r: 42, g: 92, b: 66 }, .{ r: 239, g: 112, b: 47 }]
+
+/// Where the right side of the square is, as a part of the width. The same as in the CSS.
+priv const SQUARE_RIGHT: f64 = 0.92
+
+priv fn trio_name(l: Lang, i: u64) -> str { color_name(l, TRIO[i]) }
+
+priv fn draw_area(l: Lang, class: str, i: u64, x: f64, mut v: web.View<Msg>) {
+    let c = TRIO[i]
+    v.div(key: class, class: class) { v =>
+        v.class(ink(c))
+        v.attr("style", "background:${c.hex()}")
+        v.span(class: "backdrop__name") { v => v.text(trio_name(l, i)) }
+        v.span { v => v.text(percent(l, x)) }
+    }
+}
+
+priv fn draw_shares(s: State, mut v: web.View<Msg>) {
+    let k = s.learn.shares
+    let n = TRIO.len()
+    draw_area(s.lang, "area area--base", k.ruler, k.base(), mut v)
+    draw_area(s.lang, "area area--second", (k.ruler + 1) % n, k.second, mut v)
+    draw_area(s.lang, "area area--accent", (k.ruler + 2) % n, k.accent, mut v)
+    for grip in ["grip grip--second", "grip grip--accent"] { v.span(key: grip, class: grip) { _ => } }
+}
+
+// Culture
+
+/// Black, white and red for both rites, and one more for each.
+pub fn rite_colors(x: Rite) -> [bloodhue.Rgb8; 4] {
+    let last: bloodhue.Rgb8 = match x { .Mourning => .{ r: 106, g: 50, b: 148 }, .Wedding => .{ r: 243, g: 192, b: 36 } }
+    [.{ r: 18, g: 18, b: 18 }, .{ r: 245, g: 244, b: 240 }, .{ r: 197, g: 42, b: 32 }, last]
+}
+
+priv fn draw_custom(s: State, mut v: web.View<Msg>) {
+    let k = s.learn.custom
+    let colors = rite_colors(k.rite)
+    let places = rite_places(s.lang, k.rite)
+    for i in 0u64..colors.len() {
+        let on = k.chosen == .Some(i)
+        let key = "choice$i"
+        v.el("button", key: key, class: "custom") { v =>
+            v.class(ink(colors[i]))
+            v.attr("type", "button")
+            v.attr("style", "background:${colors[i].hex()}")
+            v.aria(.Pressed(on))
+            v.on_click(.Learn(.Choose(i)))
+            v.span(class: "backdrop__name") { v => v.text(color_name(s.lang, colors[i])) }
+            if k.told {
+                v.span(key: "place", class: "custom__place") { v => v.text(places[i].place) }
+                if on { v.span(key: "note", class: "custom__note") { v => v.text(places[i].note) } }
+            }
+        }
+    }
+}
+
+/// The picture of the open lesson. Each one has its own key, so that nothing moves from one to the next.
+priv fn draw_scene(s: State, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn
+    let (key, class, label): (str, str, str) = match k.topic {
+        .Around => (match k.around.axis { .Lightness => "scene-l", .Hue => "scene-h", .Saturation => "scene-s" }, "scene scene--around", w.around_label.clone()),
+        .Light => ("scene-light", "scene scene--light", topic_name(s.lang, .Light)),
+        .Saturation => ("scene-crowd", "scene scene--crowd", w.crowd_label.clone()),
+        .Temperature => ("scene-day", "scene scene--day", w.day_label.clone()),
+        .Proportion => ("scene-shares", "scene scene--shares", w.shares_label.clone()),
+        .Culture => (match k.custom.rite { .Mourning => "scene-m", .Wedding => "scene-w" }, "scene scene--custom", w.rites_label.clone()),
+    }
+    v.div(key: key, class: class, role: "group", label: label) { v =>
+        if k.at_once { v.class("scene--at-once") }
+        if !(k.held is .None | .Dial { .. }) { v.class("scene--held") }
+        match k.topic {
+            .Around => v.attr("style", "--apart:${k.around.apart}"),
+            .Light => v.attr("style", "--at:${k.light.cover}"),
+            .Temperature => v.attr("style", "--up:${k.height}"),
+            .Proportion => v.attr("style", "--second:${k.shares.second};--accent:${std.f64.sqrt(k.shares.accent)}"),
+            _ => {},
+        }
+        if k.topic is .Around | .Temperature | .Proportion {
+            v.on(web.POINTER_DOWN) { ev => .Some(.Learn(.Grab(touch(ev)))) }
+            v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.Learn(.Pull(touch(ev)))) } }
+            v.on(web.POINTER_UP) { _ => .Some(.Learn(.LetGo)) }
+            v.on(web.POINTER_CANCEL) { _ => .Some(.Learn(.LetGo)) }
+        }
+        match k.topic {
+            .Around => draw_around(s, mut v),
+            .Light => draw_seascape(s, w, mut v),
+            .Saturation => draw_crowd(s, mut v),
+            .Temperature => draw_day(s, mut v),
+            .Proportion => draw_shares(s, mut v),
+            .Culture => draw_custom(s, mut v),
+        }
+    }
+}

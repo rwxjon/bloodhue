@@ -58,7 +58,7 @@ pub fn last_control(s: State) -> Option<str> {
         .Grade if ready => .Some(".look__file"),
         .Check => .Some(".vision__note"),
         // On phones the wheel goes after the buttons, and the explanation asks to turn it.
-        .Learn => .Some(if s.learn.seen && s.learn.axis is .Hue { ".wheel--dial" } else { ".lesson__do" }),
+        .Learn => .Some(if s.learn.topic is .Around && s.learn.seen && s.learn.around.axis is .Hue { ".wheel--dial" } else { ".lesson__do" }),
         _ => .None,
     }
 }

@@ -64,7 +64,7 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 .name { font-weight: 300; font-size: var(--title); line-height: 1.05; letter-spacing: -.015em; text-wrap: balance; }
 /* Smaller, but as tall as the rest. */
 .name--long { font-size: calc(var(--title) * .745); line-height: 1.409; white-space: nowrap; }
-.name::first-letter, .title__line::first-letter { text-transform: uppercase; }
+.name::first-letter, .title__line::first-letter, .switch__option::first-letter, .range__value::first-letter { text-transform: uppercase; }
 .title { display: grid; align-content: start; gap: .5rem; outline: 0; }
 .title .name { outline-offset: 0; }
 .subtitle { font-size: 1.125rem; font-weight: 500; }
@@ -399,7 +399,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .compare canvas { display: block; width: 100%; aspect-ratio: var(--ratio); }
 .look__canvas { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--x)); }
 /* The divider: a line with a round handle. The dark edge keeps it visible on a white sky. */
-.compare__photo::after {
+.compare__photo::after, .divider {
   content: ""; position: absolute; inset: 0 auto 0 var(--x); width: 2rem; translate: -50%; pointer-events: none;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%231a1a1a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23fff' stroke='%23000' stroke-opacity='.3' stroke-width='1'/%3E%3Cpath d='m12.5 11.5-4.5 4.5 4.5 4.5m7-9 4.5 4.5-4.5 4.5'/%3E%3C/svg%3E") center / 2rem no-repeat,
@@ -407,14 +407,14 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 /* What moves it is an invisible slider. It is wider than the photo by one thumb, so that the center of the
    thumb reaches both edges. */
-.compare__range {
+.compare__range, .divider__range {
   position: absolute; inset: 0 calc(var(--thumb) / -2); width: calc(100% + var(--thumb)); height: 100%;
   margin: 0; appearance: none; opacity: 0; cursor: ew-resize; touch-action: pan-y;
 }
 .compare__photo:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
-.compare__range::-webkit-slider-runnable-track { height: 100%; }
-.compare__range::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 100%; }
-.compare__range::-moz-range-thumb { width: var(--thumb); height: 100%; border: 0; }
+.compare__range::-webkit-slider-runnable-track, .divider__range::-webkit-slider-runnable-track { height: 100%; }
+.compare__range::-webkit-slider-thumb, .divider__range::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 100%; }
+.compare__range::-moz-range-thumb, .divider__range::-moz-range-thumb { width: var(--thumb); height: 100%; border: 0; }
 .compare__side { position: absolute; inset: 0; display: flex; align-items: end; padding: .75rem; pointer-events: none; color: #fff; font-size: .9375rem; }
 .compare__side span { padding: .1rem .6rem; border-radius: 99px; background: rgb(0 0 0 / .6); }
 .compare__side--before { clip-path: inset(0 calc(100% - var(--x)) 0 0); }
@@ -511,29 +511,96 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Learn: the picture of the lesson, its panel, and the lessons in the place of the palette. */
 .learn { grid-template-columns: minmax(0, 1fr) minmax(18rem, var(--col)); column-gap: var(--gutter); }
 .scene {
-  /* The size of the squares is also in ui/learn.blood, which works out how far they can go. */
-  --size: min(22cqw, 40cqh);
   position: relative; display: flex; overflow: hidden; container-type: size;
   height: var(--tall);
-  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none;
 }
-.scene--held { cursor: grabbing; }
-.backdrop { flex: 1; display: flex; align-items: end; min-width: 0; padding: 1rem 1.25rem; pointer-events: none; }
+/* After a button, the picture takes its time. Under the pointer or a slider, it does not lag behind. */
+.scene--at-once * { transition: none !important; }
+.scene:has(.divider__range:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.scene button:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; }
+.backdrop { flex: 1; display: flex; align-items: end; min-width: 0; padding: 1rem 1.25rem; }
 .backdrop__name { line-height: 1.2; }
 .backdrop__name::first-letter { text-transform: uppercase; }
+
+/* Contrast */
+.scene--around {
+  /* The size of the squares is also in ui/learn.blood, which works out how far they can go. */
+  --size: min(22cqw, 40cqh);
+  cursor: grab;
+}
+.scene--held { cursor: grabbing; }
+.scene--around > * { pointer-events: none; }
 /* Without a border: a thin line around them is enough to spoil the effect. */
 .square {
   --go: calc((1 - var(--apart)) * (25cqw - var(--size) / 2));
   position: absolute; top: calc(50% - var(--size) / 2); left: calc(25cqw - var(--size) / 2);
   width: var(--size); height: var(--size);
   display: flex; align-items: end; padding: .5rem .6rem;
-  translate: var(--go); transition: translate .6s cubic-bezier(.3, .7, .2, 1); pointer-events: none;
+  translate: var(--go); transition: translate .6s cubic-bezier(.3, .7, .2, 1);
 }
 .square--right { left: calc(75cqw - var(--size) / 2); translate: calc(-1 * var(--go)); }
 /* When they meet, this one goes on under the other, so that no line shows between them. */
 .square--left { width: calc(var(--size) + (1 - var(--apart)) * 4px); }
-.scene--held .square { transition: none; }
 .square__code { font-size: clamp(.8125rem, 2.2cqw, 1.125rem); line-height: 1.2; animation: fade .4s .3s both; }
+
+/* Light */
+.scene--light { --thumb: 2.75rem; --x: calc(var(--at) * 100%); }
+.sea { position: absolute; inset: 0; }
+.sea > * { position: absolute; }
+.sea--gray { clip-path: inset(0 calc(100% - var(--x)) 0 0); transition: clip-path .9s cubic-bezier(.4, 0, .2, 1); }
+.divider { transition: left .9s cubic-bezier(.4, 0, .2, 1); }
+.sea__water { inset: 62% 0 0; }
+.sea__sun { left: calc(63% - 14cqmin); top: calc(34% - 14cqmin); width: 28cqmin; height: 28cqmin; border-radius: 50%; }
+.sea__glint { left: calc(63% - var(--wide) / 2 - var(--shift, 0cqmin)); width: var(--wide); height: 2.2cqmin; border-radius: 9cqmin; }
+.sea__glint--1 { --wide: 16cqmin; top: calc(62% + 4cqmin); }
+.sea__glint--2 { --wide: 11cqmin; --shift: 2cqmin; top: calc(62% + 10cqmin); }
+.sea__glint--3 { --wide: 14cqmin; top: calc(62% + 16cqmin); }
+.sea__glint--4 { --wide: 7cqmin; --shift: 2cqmin; top: calc(62% + 22cqmin); }
+.sea__boat { left: calc(27% - 15cqmin); top: calc(62% - 34cqmin); width: 30cqmin; height: 40cqmin; }
+
+/* Saturation */
+.scene--crowd { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.tile { display: flex; align-items: end; padding: .75rem 1rem; text-align: left; transition: background-color .6s; }
+
+/* Temperature. How far the sun goes is also in ui/learn_scene.blood. */
+.day__sky { position: absolute; inset: 0 0 24%; transition: opacity .9s; }
+.day__sky--dusk { background: linear-gradient(#5c70a0, #ffb078); }
+.day__sky--noon { background: linear-gradient(#68a0dc, #bad6f0); }
+.day__sun {
+  position: absolute; left: calc(16% - 8cqmin); top: calc(76% - 8cqmin - var(--up) * 60%); width: 16cqmin; height: 16cqmin; border-radius: 50%;
+  cursor: grab; touch-action: none; transition: top .9s cubic-bezier(.4, 0, .2, 1), background-color .9s;
+}
+.scene--held .day__sun { cursor: grabbing; }
+.day__soil { position: absolute; inset: 76% 0 0; display: flex; align-items: end; padding: 1rem 1.25rem; transition: background-color .9s; }
+.day__house { position: absolute; left: calc(58% - 30cqmin); top: calc(76% - 38cqmin); width: 60cqmin; height: 44cqmin; overflow: visible; }
+.day__house polygon { transition: fill .9s; }
+
+/* Proportion. Where the square is, is also in ui/learn_scene.blood. */
+.area { position: absolute; display: grid; align-content: end; padding: 1rem 1.25rem; line-height: 1.2; transition: .7s cubic-bezier(.4, 0, .2, 1); transition-property: width, height, bottom, background-color; }
+.area--base { inset: 0; align-content: start; }
+.area--second { inset: auto 0 0; height: calc(var(--second) * 100%); cursor: ns-resize; touch-action: none; }
+.area--accent {
+  right: 8%; bottom: calc(var(--second) * 100%); width: calc(var(--accent) * 100%); height: calc(var(--accent) * 100%);
+  padding: .75rem 1rem; cursor: nwse-resize; touch-action: none;
+}
+.grip {
+  position: absolute; width: 1.125rem; height: 1.125rem; margin: -.5625rem; border-radius: 50%; background: #fff; pointer-events: none;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .3), 0 2px 5px rgb(0 0 0 / .25); transition: .7s cubic-bezier(.4, 0, .2, 1); transition-property: left, top;
+}
+.grip--second { left: 16%; top: calc((1 - var(--second)) * 100%); }
+.grip--accent { left: calc((.92 - var(--accent)) * 100%); top: calc((1 - var(--second) - var(--accent)) * 100%); }
+
+/* Culture */
+.custom {
+  flex: 1 1 0; display: flex; flex-direction: column; justify-content: end; align-items: start; gap: .25rem; min-width: 0;
+  padding: 1rem 1.25rem; text-align: left; line-height: 1.2; transition: flex-grow .5s cubic-bezier(.4, 0, .2, 1);
+}
+.custom[aria-pressed="true"] { flex-grow: 1.9; }
+/* The place comes above the name, which stays where it was. */
+.custom__place { order: -2; font-size: 1.25rem; animation: fade .4s both; }
+.custom__note { order: -1; animation: fade .4s .2s both; }
+
 /* The buttons stay in place when the explanation takes the place of the question. */
 .lesson .title__line { min-height: 3lh; }
 .dial { display: grid; justify-items: center; gap: .5rem; text-align: center; }
@@ -545,14 +612,12 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   height: var(--band); padding: .5rem var(--side) .75rem; background: var(--paper);
 }
 .topic { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .35rem; min-width: 0; text-align: left; line-height: 1.3; }
-.topic:disabled { color: var(--soft); cursor: default; }
-.topic:disabled .topic__picture { opacity: .4; }
+.topic:not([aria-current], :hover) { color: var(--soft); }
 .topic__picture { display: flex; }
 .topic[aria-current] .topic__picture { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
 .topic__tile { flex: 1 1 0; display: grid; place-items: center; }
 .topic__square { height: 42%; aspect-ratio: 1; }
-.topic__name { display: flex; justify-content: space-between; gap: .5rem; white-space: nowrap; }
-.topic__soon { font-size: .9375rem; }
+.topic__name { white-space: nowrap; }
 
 /* En ventanas medianas, «Texto» y «Fondo» van sobre sus colores, porque la columna es más estrecha. */
 @media (min-width: 1081px) and (max-width: 1300px) {
@@ -782,7 +847,14 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .check > .contrast, .check > .vision { grid-area: auto; }
   .planes { height: 25dvh; }
   .scene { height: 33dvh; margin-inline: calc(-1 * var(--side)); }
-  .backdrop { padding: .75rem var(--side); }
+  .backdrop, .day__soil, .area { padding: .75rem var(--side); }
+  .tile { padding: .5rem .6rem; font-size: .9375rem; }
+  .area--accent { padding: .5rem .6rem; font-size: .9375rem; }
+  /* One color per row, with its place next to its name. */
+  .scene--custom { flex-direction: column; }
+  .custom { display: grid; grid-template-columns: 5.5rem 1fr; align-content: center; align-items: baseline; gap: 0 1rem; padding: .25rem var(--side); }
+  .custom :is(.custom__place, .custom__note) { order: 0; grid-column: 2; }
+  .custom__place { font-size: 1.125rem; }
   .topics { gap: .9rem; }
   .planes .plane { align-items: start; padding: .6rem .5rem; }
   .planes .plane__n { position: absolute; top: .4rem; text-align: left; }

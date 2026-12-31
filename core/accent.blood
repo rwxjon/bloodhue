@@ -1,0 +1,19 @@
+/// One color that stands out because the ones around it are muted.
+namespace bloodhue
+
+/// How many colors there are. Next to each other they are 150° apart, so that no two neighbors look alike.
+pub const CROWD: u64 = 12
+
+priv const CROWD_LIGHT: f64 = 0.7
+
+/// Hues of the RGB wheel, all as light as each other in Oklab and as vivid as the screen can show, except
+/// that every color but `lead` keeps only `rest` of its chroma, from 0 to 1.
+pub fn crowd(lead: u64, rest: f64) -> Vec<Rgb8> {
+    let out: Vec<Rgb8> = []
+    for i in 0u64..CROWD {
+        let hue = wrap(i.to_f64() * 150.0)
+        let vivid = lit(hue, 1.0, CROWD_LIGHT)
+        out.push(if i == lead || rest >= 1.0 { vivid } else { toned(hue, CROWD_LIGHT, vivid.to_lab().chroma() * unit(rest)) })
+    }
+    out
+}

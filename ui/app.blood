@@ -251,7 +251,7 @@ pub fn init(move p: Props) -> State {
         saved: [],
         edit: .None,
         look: new_look(),
-        learn: Learn.new(CONTRASTS[0]),
+        learn: Learn.new(.Around),
         practice: Practice.new(0),
         below: false,
         scrolled: false,
