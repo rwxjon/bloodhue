@@ -381,6 +381,12 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .choice { grid-template-columns: 1fr; gap: .35rem; }
 }
 
+/* With four screens, the header needs a little less air before it splits in two rows. */
+@media (min-width: 1081px) and (max-width: 1240px) {
+  .head__nav { gap: 1.5rem; }
+  .head__tools { gap: 1.1rem; }
+}
+
 /* Tableta: la rueda arriba y los ajustes en dos columnas. */
 @media (max-width: 1080px) {
   :root { --band: 7.5rem; }
@@ -426,7 +432,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 @media (max-width: 640px) {
   :root { --band: 4.75rem; }
   /* The names of the screens slide if they do not fit, without going under the "?" button. */
-  .head__nav { gap: 1.25rem; margin-right: 2rem; overflow-x: auto; scrollbar-width: none; }
+  .head__nav { gap: 1.25rem; margin-right: 2.4rem; overflow-x: auto; scrollbar-width: none; }
   .name { font-size: 2.35rem; }
   .name--long { font-size: 1.95rem; }
   .harmony { order: -1; }
@@ -441,7 +447,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Móviles muy estrechos: la cabecera tiene que caber en 320 px. */
 @media (max-width: 380px) {
   .head__name { font-size: 1.2rem; }
-  .head__nav { gap: .9rem; }
+  .head__nav { gap: .75rem; }
   .head__screen { font-size: 1rem; }
   .head__tools { gap: .6rem; font-size: .9375rem; }
   .choice { grid-template-columns: 4rem 1fr; }
