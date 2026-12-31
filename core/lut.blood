@@ -31,11 +31,12 @@ priv fn encode(curve: [f64], linear: f64) -> f64 {
     mix(curve[at], curve[at + 1], x - at.to_f64())
 }
 
-priv fn build(change: Linear -> Linear) -> Lut {
+/// The values of a table with `side` points per side, in the order of `Lut.values`.
+priv fn table(side: u64, change: Linear -> Linear) -> Vec<f64> {
     let steps: Vec<f64> = []
-    for i in 0u64..LUT_SIDE { steps.push(color.Transfer.Srgb.decode(i.to_f64() / (LUT_SIDE - 1).to_f64())) }
+    for i in 0u64..side { steps.push(color.Transfer.Srgb.decode(i.to_f64() / (side - 1).to_f64())) }
     let gamma = curve()
-    let values = Vec.with_capacity<f64>(LUT_SIDE * LUT_SIDE * LUT_SIDE * 3)
+    let values = Vec.with_capacity<f64>(side * side * side * 3)
     for b in steps {
         for g in steps {
             for r in steps {
@@ -46,20 +47,21 @@ priv fn build(change: Linear -> Linear) -> Lut {
             }
         }
     }
-    Lut { values: move values }
+    values
 }
 
 pub fn Grade.lut(g: Grade) -> Lut {
     let f = g.filter()
-    build({ c => f.apply(c) })
+    Lut { values: table(LUT_SIDE, { c => f.apply(c) }) }
 }
 
 /// Shows how much of a zone each color has: white is all of it and black, nothing.
 pub fn Zone.map(z: Zone) -> Lut {
-    build { c =>
+    let values = table(LUT_SIDE, { c =>
         let light = color.Transfer.Srgb.decode(z.weight(std.f64.cbrt(c.luminance())))
         Linear { r: light, g: light, b: light }
-    }
+    })
+    Lut { values: move values }
 }
 
 /// Where an 8-bit value falls in the grid: the point before it and how far it is towards the next.
@@ -81,15 +83,15 @@ priv fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
 /// Applies the table to RGBA pixels with trilinear interpolation. Alpha is kept.
 pub fn Lut.apply(l: Lut, rgba: [u8]) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(rgba.len())
-    let table = places()
+    let grid = places()
     let v: [f64] = l.values
     let up = LUT_SIDE * 3
     let deep = LUT_SIDE * up
     for i in 0u64..(rgba.len() / 4) {
         let p = i * 4
-        let r = table[rgba[p].to_u64()]
-        let g = table[rgba[p + 1].to_u64()]
-        let b = table[rgba[p + 2].to_u64()]
+        let r = grid[rgba[p].to_u64()]
+        let g = grid[rgba[p + 1].to_u64()]
+        let b = grid[rgba[p + 2].to_u64()]
         let at = b.at * deep + g.at * up + r.at * 3
         for k in 0u64..3u64 {
             let q = at + k

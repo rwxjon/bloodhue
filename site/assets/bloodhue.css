@@ -368,7 +368,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .look .glyphs__option::after { position-area: bottom span-right; }
 .look__file { display: flex; flex-wrap: wrap; gap: .75rem; }
 .action[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.action--main:disabled { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
+.action:disabled, .action:disabled:hover { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
 .more { border-top: 1px solid var(--line); padding-top: 1rem; }
 .more summary { display: flex; justify-content: space-between; cursor: pointer; list-style: none; }
 .more summary::-webkit-details-marker { display: none; }

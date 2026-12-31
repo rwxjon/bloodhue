@@ -46,6 +46,7 @@ pub enum LookMsg {
     Map(bool)
     Reset
     Download
+    Profile
     /// The browser is about to draw a frame.
     Frame
     /// Whether the browser refused WebGL2.
@@ -244,6 +245,12 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
         .Map(on) => { s.look.map = on },
         .Reset => { s.look.grade = bloodhue.Grade {}; s.look.map = false },
         .Download => { c.download("bloodhue.cube", s.look.grade.lut().cube()); c.skip_draw(); return },
+        .Profile => {
+            let p = s.look.grade.profile()
+            c.download(p.file, p.xmp)
+            c.skip_draw()
+            return
+        },
         .Frame => {
             s.look.queued = false
             c.skip_draw()

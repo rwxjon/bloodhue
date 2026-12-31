@@ -47,9 +47,12 @@ pub struct LookTexts {
     pub tip_reset: str
     pub download: str
     pub tip_download: str
+    pub profile: str
+    pub tip_profile: str
     pub lut_title: str
     pub lut_what: str
     pub lut_open: str
+    pub lut_lightroom: str
     pub lut_space: str
 }
 
@@ -161,10 +164,13 @@ priv fn es_look() -> LookTexts {
         reset: "Empezar de cero",
         tip_reset: "Quita todos los cambios",
         download: "Descargar LUT",
-        tip_download: "Guarda este ambiente para usarlo en otros programas",
-        lut_title: "Usar la LUT en otro programa",
+        tip_download: "Un archivo .cube con este ambiente, para otros programas",
+        profile: "Perfil para Lightroom",
+        tip_profile: "Un archivo .xmp con este ambiente, para Lightroom y Camera Raw",
+        lut_title: "Usar este ambiente en otro programa",
         lut_what: "Una LUT es una tabla que dice en qué se convierte cada color. El archivo .cube guarda este ambiente, no tu foto, y sirve para cualquier otra.",
         lut_open: "En Photoshop, añade una capa de ajuste Consulta de colores y carga el archivo como LUT 3D. También lo abren Premiere, DaVinci Resolve y Affinity Photo.",
+        lut_lightroom: "Lightroom no abre archivos .cube: descarga el perfil, que guarda lo mismo. En Lightroom Classic, entra en Revelar, abre el explorador de perfiles, pulsa + y elige Importar perfiles. Aparecerá en el grupo Bloodhue, con un control para regular su fuerza.",
         lut_space: "Espera colores sRGB y devuelve sRGB. Revela antes los RAW y convierte los vídeos LOG, o el resultado no se parecerá a este.",
     }
 }
@@ -209,10 +215,13 @@ priv fn en_look() -> LookTexts {
         reset: "Start over",
         tip_reset: "Removes every change",
         download: "Download LUT",
-        tip_download: "Saves this look for other programs",
-        lut_title: "Use the LUT in another program",
+        tip_download: "A .cube file with this look, for other programs",
+        profile: "Lightroom profile",
+        tip_profile: "An .xmp file with this look, for Lightroom and Camera Raw",
+        lut_title: "Use this look in another program",
         lut_what: "A LUT is a table that says what each color turns into. The .cube file holds this look, not your photo, and works on any other.",
         lut_open: "In Photoshop, add a Color Lookup adjustment layer and load the file as a 3D LUT. Premiere, DaVinci Resolve and Affinity Photo open it too.",
+        lut_lightroom: "Lightroom does not open .cube files: download the profile, which holds the same look. In Lightroom Classic, go to Develop, open the Profile Browser, press + and choose Import Profiles. It appears in the Bloodhue group, with a slider for its strength.",
         lut_space: "It expects sRGB colors and returns sRGB. Develop RAW files and convert LOG footage first, or the result will not look like this one.",
     }
 }

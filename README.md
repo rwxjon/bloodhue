@@ -23,7 +23,7 @@ There are four screens (Wheel, Photo, Grading and Legibility), and the palette a
 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights.
 
-<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, starting from the harmony the photo already follows, and explains what each change does. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo.
+<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, starting from the harmony the photo already follows, and explains what each change does. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo, and as an `.xmp` profile for Lightroom and Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
 
@@ -59,6 +59,8 @@ The colors shown are always real pixels of that 960 px copy. The "Colorful" mood
 3. It writes the result to a 33-point 3D table. The preview draws that same table, so the exported file looks like what is on screen.
 
 The LUT takes sRGB values, with their gamma, and returns sRGB. It is not meant for LOG footage or RAW files that have not been developed. The tests read the exported file with an independent reader, and it matches the preview to within one level out of 255. Programs with tetrahedral interpolation, such as DaVinci Resolve, can differ by a few levels.
+
+Lightroom and Camera Raw do not open `.cube` files, so for them the app writes a color profile (`core/profile.blood`). It holds the same look in a table of 32 points per side, the most a profile takes, and cuts to sRGB the colors outside it. The tests decode the file and compare it with the exact formula. It has not been tested in Lightroom itself yet.
 
 ## Known limits
 

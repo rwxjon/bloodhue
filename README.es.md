@@ -23,7 +23,7 @@ Hay cuatro pantallas (Rueda, Foto, Grading y Legibilidad) y la paleta está siem
 
 <img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. La foto se procesa en el navegador y no se envía a ningún sitio.
 
-<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, a partir de la armonía que la foto ya sigue, y explica qué hace cada cambio. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo.
+<img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, a partir de la armonía que la foto ya sigue, y explica qué hace cada cambio. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo, y como un perfil `.xmp` para Lightroom y Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
@@ -65,6 +65,8 @@ El daltonismo se simula con las matrices de Machado, Oliveira y Fernandes (2009)
 3. Escribe el resultado en una tabla 3D de 33 puntos por lado. La vista previa dibuja esa misma tabla, así que el archivo exportado se ve como en pantalla.
 
 La LUT espera valores sRGB, con su gamma, y devuelve sRGB. No está pensada para vídeo LOG ni para RAW sin revelar. Los tests leen el archivo exportado con un lector independiente y coincide con la vista previa con un nivel de diferencia, sobre 255, como máximo. Los programas con interpolación tetraédrica, como DaVinci Resolve, pueden variar unos pocos niveles.
+
+Lightroom y Camera Raw no abren archivos `.cube`, así que para ellos la app escribe un perfil de color (`core/profile.blood`). Guarda el mismo ambiente en una tabla de 32 puntos por lado, el máximo que admite un perfil, y recorta a sRGB los colores que queden fuera. Los tests decodifican el archivo y lo comparan con la fórmula exacta. Todavía no se ha probado en Lightroom.
 
 ## Límites conocidos
 

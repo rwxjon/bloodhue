@@ -218,3 +218,22 @@ test "without a rule, the text compares the two hues" {
     t.send(.Look(.SetAmount(0.0)))
     assert look_reason(t.state().look, .En, words, .Light) == words.single
 }
+
+test "both files wait until the look changes something, and the help covers Lightroom" {
+    let t = open_grading()?
+    for lang in [Lang.Es, Lang.En] {
+        let words = look_texts(lang)
+        t.send(.SetLang(lang))
+        t.send(.Look(.Reset))
+        for ready in [false, true] {
+            if ready { t.send(.Look(.SetRule(.Complementary))) }
+            let html = t.render_html()
+            assert html.contains(words.download) && html.contains(words.profile) && html.contains(words.lut_lightroom)
+            assert html.contains(words.tip_download) == ready && html.contains(words.tip_profile) == ready
+        }
+        // Saving does not change the look.
+        let before = t.state().look.grade.clone()
+        t.send(.Look(.Profile))
+        assert t.state().look.grade == before
+    }
+}

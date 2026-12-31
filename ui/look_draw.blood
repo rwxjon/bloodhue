@@ -181,21 +181,26 @@ priv fn draw_look_palette(s: State, t: LookTexts, mut v: web.View<Msg>) {
     }
 }
 
+/// A button that saves the look. A neutral one would be a file that changes nothing.
+priv fn draw_save(key: str, class: str, label: str, help: str, msg: Msg, idle: bool, mut v: web.View<Msg>) {
+    v.el("button", key: key, class: class) { v =>
+        v.attr("type", "button")
+        if idle { v.attr("disabled", "") } else { tip(help, mut v) }
+        v.on_click(msg.clone())
+        v.text(label)
+    }
+}
+
 priv fn draw_look_file(s: State, t: LookTexts, mut v: web.View<Msg>) {
     let idle = s.look.grade.is_neutral()
     v.div(class: "look__file") { v =>
-        v.el("button", key: "download", class: "action action--main") { v =>
-            v.attr("type", "button")
-            // It would be a file that changes nothing.
-            if idle { v.attr("disabled", "") } else { tip(t.tip_download, mut v) }
-            v.on_click(.Look(.Download))
-            v.text(t.download)
-        }
+        draw_save("download", "action action--main", t.download, t.tip_download, .Look(.Download), idle, mut v)
+        draw_save("profile", "action", t.profile, t.tip_profile, .Look(.Profile), idle, mut v)
         if !idle { draw_action("reset", t.reset, t.tip_reset, .Look(.Reset), mut v) }
     }
     v.details(class: "more") { v =>
         v.summary { v => v.text(t.lut_title) }
-        for x in [t.lut_what.clone(), t.lut_open.clone(), t.lut_space.clone()] { v.p(class: "quiet") { v => v.text(x) } }
+        for x in [t.lut_what.clone(), t.lut_open.clone(), t.lut_space.clone(), t.lut_lightroom.clone()] { v.p(class: "quiet") { v => v.text(x) } }
     }
 }
 
