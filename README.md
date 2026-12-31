@@ -85,7 +85,7 @@ blood test --engine native
 ./build.sh        # on Windows: .\build.ps1
 ```
 
-The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `build.ps1` has not been tested on a real Windows machine yet.
+The result is `dist/Bloodhue.html`, a single file that opens with a double click, with no server or connection. `dist/web/` has the website as it is published: the page, one more for each language (`/es/` and `/en/`, which search engines need to list both) and the files in `site/public/`. `build.ps1` has not been tested on a real Windows machine yet.
 
 Every change on `main` is checked, tested and published to GitHub Pages by [`pages.yml`](.github/workflows/pages.yml).
 

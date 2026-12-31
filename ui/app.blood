@@ -1,9 +1,9 @@
 /// Estado y mensajes de Bloodhue.
 namespace bloodhue.ui
 
-/// La aplicación no necesita datos iniciales, pero `web.App` pide un tipo.
+/// The language of the page, when its address sets one, like `/en/`. Otherwise the browser decides.
 @derive(Copy, Eq, Show, Default, web.Wire)
-pub struct Props {}
+pub struct Props { pub lang: Option<Lang> = .None }
 
 /// Una foto abierta y lo que se leyó en ella.
 @derive(Eq, Show)
@@ -58,6 +58,8 @@ pub enum SavedEdit { None, Add(Vec<bloodhue.Rgb8>), Remove(Vec<bloodhue.Rgb8>) }
 @derive(Eq, Show)
 pub struct State {
     pub lang: Lang
+    /// The language of the address. See `Props`.
+    pub page_lang: Option<Lang>
     pub screen: Screen
     pub dark: bool
     pub palette: bloodhue.Palette
@@ -192,10 +194,11 @@ priv const MAX_SAVED: u64 = 50
 priv const GRAB_MARK: f64 = 13.0
 priv const GRAB_SPOT: f64 = 24.0
 
-pub fn init(move _p: Props) -> State {
+pub fn init(move p: Props) -> State {
     let pick = bloodhue.Rgb8 { r: 230, g: 167, b: 60 }
     State {
-        lang: .Es,
+        lang: p.lang ?? .Es,
+        page_lang: p.lang,
         screen: .Wheel,
         dark: false,
         palette: bloodhue.Palette.new(pick.to_hsl(), .Complementary, .Light),
@@ -423,9 +426,10 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
         .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
         // Manda lo que se eligió a mano; si no hay nada, se pregunta al navegador.
-        .StoredLang(text) => match text {
-            .Some(code) => set_lang(mut s, lang_of(code), mut c),
-            .None => c.format_intl(LANG_KEY, []),
+        .StoredLang(text) => match (text, s.page_lang) {
+            (.Some(code), _) => set_lang(mut s, lang_of(code), mut c),
+            (.None, .Some(lang)) => set_lang(mut s, lang, mut c),
+            (.None, .None) => c.format_intl(LANG_KEY, []),
         },
         .BrowserLang(code) => set_lang(mut s, lang_of(code), mut c),
         .Ground(text) => set_ground(mut s, text == .Some("dark"), mut c),

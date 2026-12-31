@@ -1,0 +1,23 @@
+namespace bloodhue.site
+
+/// The value of a metadata tag, as a link preview reads it.
+priv fn meta(html: str, name: str) -> str fails { std.NotFound } {
+    let tag = "<meta $name content=\""
+    let start = html.find(tag)? + tag.len()
+    html[start..html.find_from("\"", start)?]
+}
+
+test "a shared link shows the title, a description that fits and a large image" {
+    for page in pages() {
+        let html = render(sample_assets(), page)?
+        assert meta(html, "property=\"og:title\"")? == page.title
+        assert meta(html, "property=\"og:description\"")? == page.description
+        assert meta(html, "property=\"og:url\"")? == page.url
+        assert meta(html, "property=\"og:image\"")? == "https://bloodhue.com/link-preview.png"
+        assert meta(html, "property=\"og:image:width\"")? == "1200" && meta(html, "property=\"og:image:height\"")? == "630"
+        assert meta(html, "name=\"twitter:card\"")? == "summary_large_image"
+        assert html.find("og:image")? < html.find("<style>")?
+    }
+    // WhatsApp shows about 80 characters of the description.
+    assert home(STANDALONE).description.len() <= 80
+}
