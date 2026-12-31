@@ -300,6 +300,19 @@ test "el idioma es el del navegador hasta que se elige otro" {
     assert t.state().lang == .En && t.render_html().contains(texts(.En).nav_wheel)
 }
 
+test "a page with its own language uses it until another one is chosen" {
+    for lang in [Lang.Es, Lang.En] {
+        let t: web.TestApp<State, Msg> = web.TestApp.new(app(), Props { lang: .Some(lang) }, web.Env {})?
+        assert t.state().lang == lang && t.render_html().contains(texts(lang).nav_wheel)
+        t.send(.StoredLang(.None))
+        assert t.state().lang == lang
+        for code in ["es", "en"] {
+            t.send(.StoredLang(.Some(code.clone())))
+            assert t.state().lang == lang_of(code)
+        }
+    }
+}
+
 test "en inglés no queda nada en español" {
     let t = open_app()?
     t.send(.SetLang(.En))

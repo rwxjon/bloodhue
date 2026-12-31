@@ -14,7 +14,7 @@ priv fn sample_assets() -> Assets {
 
 test "la página lleva todo dentro y no carga nada de fuera" {
     let html = render(sample_assets(), home(STANDALONE))?
-    assert html.contains("data-bw-src=\"data:application/wasm;base64,AGFzbQ==\"")
+    assert html.contains("\"data-bw-src\",\"data:application/wasm;base64,AGFzbQ==\"")
     assert html.contains("data:font/woff2;base64,AQID")
     assert html.contains("<link rel=\"icon\" href=\"data:image/svg+xml;base64,PHN2Zz4=\">")
     assert html.contains("lang=\"es\"")
