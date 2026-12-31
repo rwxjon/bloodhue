@@ -285,7 +285,7 @@ priv fn draw_about(t: Texts, mut v: web.View<Msg>) {
             v.text(t.about_what)
         }
         v.h2 { v => v.text(t.about_data) }
-        for x in [t.about_photos.clone(), t.about_saved.clone(), t.about_tracking.clone(), t.about_terms.clone()] {
+        for x in [t.about_photos.clone(), t.about_saved.clone(), t.about_offline.clone(), t.about_tracking.clone(), t.about_terms.clone()] {
             v.p(class: "quiet") { v => v.text(x) }
         }
         v.p(class: "about__links") { v =>

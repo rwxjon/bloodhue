@@ -27,6 +27,8 @@ Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. 
 
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
 
+<img src="docs/icons/install.svg" width="20" align="top" alt=""> **Se puede instalar.** El navegador puede instalar la web como aplicación, en el móvil o en el ordenador, y se abre sin conexión. Las versiones nuevas llegan solas.
+
 <img src="docs/icons/language.svg" width="20" align="top" alt=""> **Español e inglés.** Empieza en el idioma del navegador (en inglés si no es español) y recuerda el que se elija.
 
 ## Diseño

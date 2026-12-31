@@ -64,7 +64,7 @@ test "«Acerca de» dice en los dos idiomas qué pasa con las fotos y los datos"
         let html = t.render_html()
         assert html.contains("popovertarget=\"about\"") && html.contains("id=\"about\"")
         assert html.contains("href=\"$AUTHOR_URL\"") && html.contains(">$AUTHOR</a>")
-        for x in [words.about_what.clone(), words.about_photos.clone(), words.about_saved.clone(), words.about_tracking.clone()] {
+        for x in [words.about_what.clone(), words.about_photos.clone(), words.about_saved.clone(), words.about_offline.clone(), words.about_tracking.clone()] {
             assert html.contains(x)
         }
     }

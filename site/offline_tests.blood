@@ -1,0 +1,8 @@
+namespace bloodhue.site
+
+test "only the website can be installed and opened without a connection" {
+    let parts = ["<link rel=\"manifest\" href=\"/manifest.webmanifest\">", "<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">", "serviceWorker.register(\"/sw.js\")"]
+    let website = render(sample_assets(), home("web/index.html"))?
+    let file = render(sample_assets(), home(STANDALONE))?
+    for x in parts { assert website.contains(x) && !file.contains(x) }
+}
