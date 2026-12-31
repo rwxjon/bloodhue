@@ -43,8 +43,9 @@ pub enum CopyState { Idle, Done(str), Failed }
 pub enum Mode { Hsl, Hsb, Rgb }
 
 /// Las tres formas de trabajar con la paleta, que está siempre a la vista.
+/// Practice shows the colors of its own questions instead.
 @derive(Copy, Eq, Show)
-pub enum Screen { Wheel, Photo, Grade, Check }
+pub enum Screen { Wheel, Photo, Grade, Check, Practice }
 
 /// Qué se está arrastrando.
 @derive(Copy, Eq, Show)
@@ -86,6 +87,7 @@ pub struct State {
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
     pub look: Look
+    pub practice: Practice
     pub share: Share
     pub arrival: Arrival
 }
@@ -174,6 +176,7 @@ pub enum Msg {
     UseTheme
     SeeOnWheel
     Look(LookMsg)
+    Practice(PracticeMsg)
     OpenShare
     SetShare(Share)
     CloseShare
@@ -220,6 +223,7 @@ pub fn init(move p: Props) -> State {
         saved: [],
         edit: .None,
         look: new_look(),
+        practice: Practice.new(0),
         share: .Closed,
         arrival: .None,
     }
@@ -364,7 +368,7 @@ priv fn show_shot(mut s: State, mut c: web.Cmds<Msg>) {
     match s.screen {
         .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } },
         .Grade => open_look(mut s, mut c),
-        .Wheel | .Check => {},
+        .Wheel | .Check | .Practice => {},
     }
 }
 
@@ -503,6 +507,8 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Saved(text) => apply_saved(mut s, text, mut c),
         .OpenSaved(i) => {
             if i >= s.saved.len() { c.skip_draw(); return }
+            // Practice does not show the palette.
+            if s.screen is .Practice { s.screen = .Wheel }
             let p = bloodhue.Palette.custom(s.saved[i], s.palette.model)
             s.palette = move p
             s.active = 0
@@ -567,6 +573,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             s.screen = .Wheel
         },
         .Look(x) => on_look(mut s, x, mut c),
+        .Practice(x) => on_practice(mut s, move x, mut c),
         .OpenShare => open_share(mut s, mut c),
         .SetShare(x) => { s.share = x; show_card(s, mut c) },
         // The window tells back when it is closed, whichever way it happens.
@@ -603,13 +610,15 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.storage(SAVED_KEY) { move text => .Saved(move text) }
     sub.storage(GROUND_KEY) { move text => .Ground(move text) }
     sub.storage(LANG_KEY) { move text => .StoredLang(move text) }
+    sub.storage(PRACTICE_KEY) { move text => .Practice(.Stored(move text)) }
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
     listen_look(mut sub)
 }
 
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {
+    s.practice = Practice.new(env.seed.0)
     arrive(mut s, env.hash)
-    for key in [SAVED_KEY, GROUND_KEY, LANG_KEY] { c.storage_get(key) }
+    for key in [SAVED_KEY, GROUND_KEY, LANG_KEY, PRACTICE_KEY] { c.storage_get(key) }
 }
 
 pub fn app() -> web.App<State, Msg, Props> {

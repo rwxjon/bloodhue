@@ -1,0 +1,235 @@
+namespace bloodhue.ui
+
+/// Opens Practice with nothing stored and this exercise on screen.
+priv fn practicing(e: bloodhue.Exercise) -> web.TestApp<State, Msg> fails { std.NotFound } {
+    let t = open_app()?
+    t.send(.Practice(.Stored(.None)))
+    t.send(.Show(.Practice))
+    t.send(.Practice(.SetExercise(e)))
+    t
+}
+
+priv fn answer_of(s: State) -> bloodhue.Hsl { match s.practice.answer() { .Some((c, _)) => c, .None => s.practice.guess } }
+
+priv fn rule_of(s: State) -> bloodhue.Harmony { match s.practice.question { .Harmony { palette, .. } => palette.rule, _ => .Custom } }
+
+priv fn points_of(s: State) -> Option<u64> { match s.practice.told { .Some(x) => .Some(x.points), .None => .None } }
+
+test "practice shows the colors of the question and not the palette" {
+    let t = practicing(.Match)?
+    let html = t.render_html()
+    assert html.contains("class=\"planes\"") && !html.contains("class=\"band\"")
+    t.send(.Show(.Wheel))
+    assert t.render_html().contains("class=\"band\"")
+}
+
+test "the colors are named from the start and their codes wait for the answer" {
+    for e in bloodhue.EXERCISES {
+        let t = practicing(e)?
+        for p in planes(t.state().practice, practice_texts(.Es)) {
+            assert t.render_html().contains(color_name(.Es, p.color)) && !t.render_html().contains(">${p.color.hex()}<")
+        }
+        t.send(.Practice(.Check))
+        t.send(.Practice(.Name(.Mono)))
+        for p in planes(t.state().practice, practice_texts(.Es)) { assert t.render_html().contains(">${p.color.hex()}<") }
+    }
+}
+
+test "the exact color gets 100 points and starts a streak" {
+    for e in [bloodhue.Exercise.Match, bloodhue.Exercise.Opposite] {
+        let t = practicing(e)?
+        for n in 1u64..4u64 {
+            t.send(.Practice(.Guess(answer_of(t.state()))))
+            t.send(.Practice(.Check))
+            assert points_of(t.state()) == .Some(100u64) && t.state().practice.progress.of(e).streak == n
+            let html = t.render_html()
+            assert html.contains("100 de 100") && html.contains("ΔE 0,0") && html.contains(practice_texts(.Es).exact)
+            t.send(.Practice(.Next))
+        }
+        assert t.state().practice.progress.of(.Harmony).streak == 0
+    }
+}
+
+test "answering without moving anything is never a hit and ends the streak" {
+    let t = practicing(.Match)?
+    t.send(.Practice(.Guess(answer_of(t.state()))))
+    t.send(.Practice(.Check))
+    t.send(.Practice(.Next))
+    t.send(.Practice(.Check))
+    let r = t.state().practice.progress.of(.Match)
+    assert r.streak == 0 && r.best == 1 && r.recent.len() == 2
+    assert t.render_html().contains(practice_texts(.Es).miss)
+}
+
+test "an answer counts once and cannot be changed" {
+    let t = practicing(.Match)?
+    t.send(.Practice(.Check))
+    let was = t.state().practice.clone()
+    t.send(.Practice(.Guess(answer_of(t.state()))))
+    t.send(.Practice(.Check))
+    t.send(.Practice(.Name(.Triad)))
+    assert t.state().practice == was
+    t.send(.Practice(.Next))
+    let next = t.state().practice.clone()
+    assert next.told is .None && next.question != was.question
+    // There is nothing to go on to until this one is answered.
+    t.send(.Practice(.Next))
+    assert t.state().practice == next
+}
+
+test "the complementary appears with the answer and explains both wheels" {
+    let words = practice_texts(.Es)
+    let t = practicing(.Opposite)?
+    for m in [bloodhue.Model.Light, bloodhue.Model.Paint] {
+        t.send(.Practice(.SetWheel(m)))
+        assert t.render_html().contains(words.opposite_ask.replace("{wheel}", wheel_name(m, texts(.Es))))
+        assert !t.render_html().contains(words.right)
+        t.send(.Practice(.Check))
+        let html = t.render_html()
+        assert html.contains(words.right) && html.contains("luz (RGB)") && html.contains("pintura (RYB)") && !html.contains("{")
+        t.send(.Practice(.Next))
+    }
+}
+
+test "naming a harmony teaches the right one, whatever was answered" {
+    let words = practice_texts(.Es)
+    let t = practicing(.Harmony)?
+    for turn in 0u64..12u64 {
+        let rule = rule_of(t.state())
+        let picked = if turn % 2 == 0 { rule } else if rule is .Mono { bloodhue.Harmony.Triad } else { bloodhue.Harmony.Mono }
+        assert !t.render_html().contains(lesson(.Es, rule).why)
+        t.send(.Practice(.Name(picked)))
+        let html = t.render_html()
+        assert html.contains(lesson(.Es, rule).why) && html.contains(">${lesson(.Es, rule).name}</h2>")
+        assert html.contains(if picked == rule { words.named_it } else { "✕" })
+        assert points_of(t.state()) == .Some(if picked == rule { 100u64 } else { 0u64 })
+        t.send(.Practice(.Next))
+    }
+    assert t.state().practice.progress.of(.Harmony).precision() == .Some(50u64)
+}
+
+test "changing the exercise, the wheel or the color vision asks something new" {
+    let t = practicing(.Opposite)?
+    for msg in [PracticeMsg.SetWheel(.Paint), PracticeMsg.SetSight(.Some(.Deutan)), PracticeMsg.SetExercise(.Match), PracticeMsg.SetExercise(.Harmony)] {
+        t.send(.Practice(.Check))
+        let was = t.state().practice.question.clone()
+        t.send(.Practice(msg.clone()))
+        assert t.state().practice.question != was && t.state().practice.told is .None
+        // Choosing what is already chosen changes nothing.
+        let now = t.state().practice.clone()
+        t.send(.Practice(msg.clone()))
+        assert t.state().practice == now
+    }
+}
+
+test "a difference that a color blind person cannot see takes no points" {
+    let t = practicing(.Opposite)?
+    t.send(.Practice(.SetSight(.Some(.Deutan))))
+    let checked: u64 = 0
+    for _i in 0u64..40u64 {
+        // Of the hues that look the same without green cones, the most different one for everyone else.
+        let answer = answer_of(t.state())
+        let guess = answer
+        for h in 0u64..360u64 {
+            let c = bloodhue.Hsl { h: h.to_f64(), ..answer }
+            if c.gap(answer, .Some(.Deutan)) <= 3.0 && c.gap(answer, .None) > guess.gap(answer, .None) { guess = c }
+        }
+        t.send(.Practice(.Guess(guess)))
+        t.send(.Practice(.Check))
+        let .Some(points) = points_of(t.state()) else { assert false; return }
+        assert points >= 95
+        if bloodhue.points(guess.gap(answer, .None)) < bloodhue.HIT { checked += 1 }
+        t.send(.Practice(.Next))
+    }
+    assert checked > 5
+}
+
+test "progress comes back on the next visit with its wheel and color vision" {
+    let t = open_app()?
+    t.send(.Practice(.Stored(.Some("match 3 7 90 85 100\nwheel paint\nsight protan"))))
+    let p = t.state().practice
+    assert p.progress.of(.Match).streak == 3 && p.progress.of(.Match).best == 7
+    assert p.progress.model == .Paint && p.progress.sight == .Some(.Protan)
+    t.send(.Show(.Practice))
+    assert t.render_html().contains("92 %")
+    // From here on, what is stored only adds a better streak from another tab.
+    t.send(.Practice(.Check))
+    let told = t.state().practice.told
+    t.send(.Practice(.Stored(.Some("match 1 20\nsight tritan"))))
+    let after = t.state().practice
+    assert after.told == told && after.progress.of(.Match).best == 20 && after.progress.of(.Match).streak == 0
+    assert after.progress.sight == .Some(.Protan)
+}
+
+test "the colors of a question can be taken to the wheel" {
+    let t = practicing(.Harmony)?
+    t.send(.Select(3))
+    let rule = rule_of(t.state())
+    t.send(.Practice(.Name(rule)))
+    let shown = [p.color for p in planes(t.state().practice, practice_texts(.Es))]
+    t.send(.Practice(.SeeOnWheel))
+    assert t.state().screen == .Wheel && t.state().active == 0 && t.state().palette.rule == rule
+    for c in t.state().palette.rgb() { assert shown.contains(c) }
+    assert t.state().hex == t.state().pick().to_rgb().hex()
+
+    t.send(.Practice(.SetWheel(.Paint)))
+    t.send(.Practice(.SetExercise(.Opposite)))
+    let answer = answer_of(t.state()).to_rgb()
+    t.send(.Practice(.SeeOnWheel))
+    assert t.state().palette.rule == .Complementary && t.state().palette.model == .Paint && t.state().palette.rgb()[1] == answer
+}
+
+test "opening a saved palette from practice goes to the wheel, where it can be seen" {
+    let t = practicing(.Match)?
+    t.send(.Saved(.Some("#111111 #222222 #333333 #444444 #555555")))
+    t.send(.OpenSaved(0))
+    assert t.state().screen == .Wheel && t.state().palette.rgb()[0].hex() == "#111111"
+}
+
+test "practice is fully translated and leaves no gaps in its phrases" {
+    let t = open_app()?
+    t.send(.SetLang(.En))
+    t.send(.Practice(.Stored(.None)))
+    t.send(.Show(.Practice))
+    let es = practice_texts(.Es)
+    let spanish = [es.nav, es.match_title, es.opposite_title, es.harmony_title, es.shown, es.yours, es.check, es.next, es.streak, es.best, "azul", "naranja", " %", "hacia"]
+    for e in bloodhue.EXERCISES {
+        t.send(.Practice(.SetExercise(e)))
+        for told in [false, true] {
+            if told { t.send(.Practice(.Check)); t.send(.Practice(.Name(.Mono))) }
+            let html = t.render_html()
+            for word in spanish { assert !html.contains(word) }
+            for gap in ["{n}", "{pct}", "{color}", "{wheel}", "{other}", "{base}", "{answer}", "{name}"] { assert !html.contains(gap) }
+        }
+    }
+}
+
+test "the help panel explains practice and About says its results stay in the browser" {
+    let t = practicing(.Match)?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        for x in help(t.state(), texts(lang)) { let (name, _) = x; assert t.render_html().contains("<dt>$name</dt>") }
+        assert texts(lang).about_saved.contains(practice_texts(lang).nav)
+    }
+}
+
+test "a gray guess has no hue to correct" {
+    let t = practicing(.Match)?
+    t.send(.Practice(.Guess(bloodhue.Hsl { h: 0.0, s: 0.0, l: 0.5 })))
+    t.send(.Practice(.Check))
+    assert t.render_html().contains(practice_texts(.Es).no_hue)
+}
+
+test "sharing works from practice, and the notice of a shared link waits outside" {
+    let t = received(bloodhue.Palette.custom([bloodhue.Rgb8 { r: 1, g: 2, b: 3 }], .Light))?
+    let opened = share_texts(.Es).opened
+    t.send(.Show(.Practice))
+    // The notice talks about a palette that is not on this screen.
+    assert !t.render_html().contains(opened)
+    t.send(.OpenShare)
+    let html = t.render_html()
+    assert html.contains("<dialog") && html.contains(share_url(t.state().palette))
+    t.send(.SetShare(.Closed))
+    t.send(.Show(.Wheel))
+    assert t.render_html().contains(opened)
+}

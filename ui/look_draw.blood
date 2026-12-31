@@ -182,8 +182,8 @@ priv fn draw_look_palette(s: State, t: LookTexts, mut v: web.View<Msg>) {
 }
 
 /// A button that saves the look. A neutral one would be a file that changes nothing.
-priv fn draw_save(key: str, class: str, label: str, help: str, msg: Msg, idle: bool, mut v: web.View<Msg>) {
-    v.el("button", key: key, class: class) { v =>
+priv fn draw_save(key: str, label: str, help: str, main: bool, msg: Msg, idle: bool, mut v: web.View<Msg>) {
+    v.el("button", key: key, class: if main { "action action--main" } else { "action" }) { v =>
         v.attr("type", "button")
         if idle { v.attr("disabled", "") } else { tip(help, mut v) }
         v.on_click(msg.clone())
@@ -194,8 +194,8 @@ priv fn draw_save(key: str, class: str, label: str, help: str, msg: Msg, idle: b
 priv fn draw_look_file(s: State, t: LookTexts, mut v: web.View<Msg>) {
     let idle = s.look.grade.is_neutral()
     v.div(class: "look__file") { v =>
-        draw_save("download", "action action--main", t.download, t.tip_download, .Look(.Download), idle, mut v)
-        draw_save("profile", "action", t.profile, t.tip_profile, .Look(.Profile), idle, mut v)
+        draw_save("download", t.download, t.tip_download, true, .Look(.Download), idle, mut v)
+        draw_save("profile", t.profile, t.tip_profile, false, .Look(.Profile), idle, mut v)
         if !idle { draw_action("reset", t.reset, t.tip_reset, .Look(.Reset), mut v) }
     }
     v.details(class: "more") { v =>

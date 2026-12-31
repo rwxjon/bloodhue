@@ -15,7 +15,7 @@ Learn color theory with a color wheel and your own photos. Bloodhue is a test pr
 
 ## What it does
 
-There are four screens (Wheel, Photo, Grading and Legibility), and the palette always stays at the bottom. What you change in one shows up in all of them.
+There are five screens. Wheel, Photo, Grading and Legibility work on the same palette, which always stays at the bottom: what you change in one shows up in all of them. Practice has its own colors.
 
 <img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
 
@@ -26,6 +26,8 @@ There are four screens (Wheel, Photo, Grading and Legibility), and the palette a
 <img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, starting from the harmony the photo already follows, and explains what each change does. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo, and as an `.xmp` profile for Lightroom and Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
+
+<img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. Streaks and results stay in your browser.
 
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save, share and export.** Saved palettes stay in your browser. Share one as a link or as an image with your photo and its colors, or export it as CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG.
 
@@ -69,6 +71,12 @@ Lightroom and Camera Raw do not open `.cube` files, so for them the app writes a
 - It does not apply ICC color profiles: a Display P3 or Adobe RGB photo is read as if it were sRGB.
 - Very large JPGs are decoded at a reduced size to save memory, and that first reduction is not done in linear light.
 
+## How it scores practice
+
+The difference between your color and the right one is measured with CIEDE2000 (ΔE), the formula used to calibrate monitors (`core/difference.blood`, checked against the published reference pairs). A ΔE of 1 or less is worth 100 points, and each extra unit takes 2.5 away. From 80 points on, an answer adds to the streak.
+
+Every challenge says which wheel it uses, because the right answer depends on it. Colors are always named, and if you are color blind you can have the difference measured as you would see it, with the same simulation as in Legibility.
+
 ## How sharing works
 
 There is no server, so a link carries the palette in the part of the address after `#`, which browsers don't send to the site. It holds the five color codes and, after them, the harmony, the wheel and the base color, so the palette can still be played with. If that second part is missing or doesn't match, the five codes win. Opening a link never touches saved palettes. The format is described in `core/share.blood`.
@@ -82,7 +90,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood` and `ui/share_text.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon, font and `share.js`, the little that blood-web can't do yet for sharing |
 

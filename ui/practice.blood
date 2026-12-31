@@ -1,0 +1,432 @@
+/// The Practice screen: short challenges to train the eye.
+namespace bloodhue.ui
+
+/// An answer that has already been scored.
+@derive(Copy, Eq, Show)
+pub struct Told {
+    pub points: u64
+    /// Visible difference (ΔE). Zero when a harmony was named.
+    pub delta: f64
+    /// The harmony that was chosen, if that was the question.
+    pub picked: Option<bloodhue.Harmony>
+}
+
+@derive(Eq, Show)
+pub struct Practice {
+    pub exercise: bloodhue.Exercise
+    pub question: bloodhue.Question
+    /// The color set with the sliders.
+    pub guess: bloodhue.Hsl
+    pub told: Option<Told>
+    pub progress: bloodhue.Progress
+    /// Whether the stored progress has been read. From then on it is only written.
+    pub loaded: bool
+    /// Where the next question comes from.
+    pub seed: u64
+}
+
+pub enum PracticeMsg {
+    SetExercise(bloodhue.Exercise)
+    SetWheel(bloodhue.Model)
+    SetSight(Option<bloodhue.Vision>)
+    Guess(bloodhue.Hsl)
+    Check
+    Name(bloodhue.Harmony)
+    Next
+    Stored(Option<str>)
+    SeeOnWheel
+}
+
+pub const PRACTICE_KEY: str = "bloodhue.practice"
+
+pub fn Practice.new(seed: u64) -> Practice {
+    let r = std.rand.seeded(seed)
+    let question = bloodhue.Question.new(.Match, .Light, .None, mut r)
+    let guess = first_guess(question)
+    Practice {
+        exercise: .Match, question: move question, guess, told: .None,
+        progress: bloodhue.Progress.new(), loaded: false, seed: r.next(),
+    }
+}
+
+priv fn first_guess(q: bloodhue.Question) -> bloodhue.Hsl {
+    match q {
+        .Match { start, .. } => start,
+        .Opposite { start, .. } => start,
+        .Harmony { palette, .. } => palette.base,
+    }
+}
+
+priv fn ask(mut p: Practice) {
+    let r = std.rand.seeded(p.seed)
+    p.question = bloodhue.Question.new(p.exercise, p.progress.model, p.progress.sight, mut r)
+    p.guess = first_guess(p.question)
+    p.told = .None
+    p.seed = r.next()
+}
+
+/// The color the sliders should reach and the wheel they are measured on.
+pub fn Practice.answer(p: Practice) -> Option<(bloodhue.Hsl, bloodhue.Model)> {
+    match p.question {
+        .Match { target, .. } => .Some((target, .Light)),
+        .Opposite { model, base, .. } => .Some((base.opposite(model), model)),
+        .Harmony { .. } => .None,
+    }
+}
+
+/// Scores the answer and shows it from the top, where the explanation starts.
+priv fn tell(mut p: Practice, told: Told, mut c: web.Cmds<Msg>) {
+    p.told = .Some(told)
+    p.progress.add(p.exercise, told.points)
+    c.storage_get(PRACTICE_KEY)
+    c.scroll_to(0.0, 0.0)
+    c.focus_target(.Select(".brief__next"), prevent_scroll: true)
+}
+
+priv fn on_practice(mut s: State, move msg: PracticeMsg, mut c: web.Cmds<Msg>) {
+    match move msg {
+        .SetExercise(e) => {
+            if e == s.practice.exercise { c.skip_draw(); return }
+            s.practice.exercise = e
+            ask(mut s.practice)
+        },
+        .SetWheel(m) => {
+            if m == s.practice.progress.model { c.skip_draw(); return }
+            s.practice.progress.model = m
+            ask(mut s.practice)
+            c.storage_get(PRACTICE_KEY)
+        },
+        .SetSight(x) => {
+            if x == s.practice.progress.sight { c.skip_draw(); return }
+            s.practice.progress.sight = x
+            ask(mut s.practice)
+            c.storage_get(PRACTICE_KEY)
+        },
+        .Guess(color) => {
+            if s.practice.told is .Some(_) { c.skip_draw(); return }
+            s.practice.guess = color
+        },
+        .Check => {
+            let .Some((answer, _)) = s.practice.answer() else { c.skip_draw(); return }
+            if s.practice.told is .Some(_) { c.skip_draw(); return }
+            let delta = s.practice.guess.gap(answer, s.practice.progress.sight)
+            tell(mut s.practice, Told { points: bloodhue.points(delta), delta, picked: .None }, mut c)
+        },
+        .Name(h) => {
+            if s.practice.told is .Some(_) { c.skip_draw(); return }
+            let right = match s.practice.question { .Harmony { palette, .. } => palette.rule == h, _ => { c.skip_draw(); return } }
+            tell(mut s.practice, Told { points: if right { bloodhue.FULL_SCORE } else { 0 }, delta: 0.0, picked: .Some(h) }, mut c)
+        },
+        .Next => {
+            if s.practice.told is .None { c.skip_draw(); return }
+            ask(mut s.practice)
+            c.scroll_to(0.0, 0.0)
+            c.focus_target(.Select(".brief__title"), prevent_scroll: true)
+        },
+        .Stored(text) => {
+            let stored = match text { .Some(x) => bloodhue.read_progress(x), .None => bloodhue.Progress.new() }
+            if s.practice.loaded {
+                s.practice.progress.keep_best(stored)
+                c.storage_set(PRACTICE_KEY, bloodhue.write_progress(s.practice.progress))
+            } else {
+                s.practice.loaded = true
+                s.practice.progress = move stored
+                // The wheel or the color vision may not be the ones the first question was made for.
+                ask(mut s.practice)
+            }
+        },
+        .SeeOnWheel => {
+            s.palette = match s.practice.question {
+                .Opposite { model, base, .. } => bloodhue.Palette.new(base, .Complementary, model),
+                .Harmony { palette, .. } => palette.clone(),
+                .Match { .. } => { c.skip_draw(); return },
+            }
+            s.active = 0
+            refresh(mut s)
+            s.screen = .Wheel
+        },
+    }
+}
+
+// View
+
+priv fn wheel_name(m: bloodhue.Model, t: Texts) -> str { match m { .Light => t.light_short.clone(), .Paint => t.paint_short.clone() } }
+
+/// One decimal, with the separator of each language.
+priv fn tenths(l: Lang, x: f64) -> str {
+    let n = std.f64.round(x * 10.0).to_u64()
+    "${n / 10}${match l { .Es => ",", .En => "." }}${n % 10}"
+}
+
+/// A color on screen. `label` is empty when its number says enough.
+priv struct Plane { label: str, color: bloodhue.Rgb8, at: Mark }
+
+priv fn plane_at(label: str, c: bloodhue.Hsl, m: bloodhue.Model) -> Plane {
+    Plane { label: label.clone(), color: c.to_rgb(), at: Mark { deg: m.angle_of(c.h), r: c.s } }
+}
+
+/// The colors on screen, in order. The right complementary only appears once there is an answer.
+priv fn planes(p: Practice, w: PracticeTexts) -> Vec<Plane> {
+    match p.question {
+        .Match { target, .. } => [plane_at(w.shown, target, .Light), plane_at(w.yours, p.guess, .Light)],
+        .Opposite { model, base, .. } => {
+            let out = [plane_at(w.shown, base, model), plane_at(w.yours, p.guess, model)]
+            if p.told is .Some(_) { out.push(plane_at(w.right, base.opposite(model), model)) }
+            out
+        },
+        .Harmony { palette, order, .. } => {
+            let colors = palette.rgb()
+            let at = marks(palette)
+            [Plane { label: "", color: colors[i], at: at[i] } for i in order]
+        },
+    }
+}
+
+priv fn draw_planes(s: State, w: PracticeTexts, all: [Plane], mut v: web.View<Msg>) {
+    v.ul(key: "planes", class: "planes", label: w.planes_label) { v =>
+        for i in 0u64..all.len() {
+            let p = all[i]
+            let key = "plane$i"
+            v.li(key: key, class: "plane") { v =>
+                v.class(ink(p.color))
+                v.attr("style", "background:${p.color.hex()}")
+                v.span(class: "plane__n") { v => v.text("${i + 1}") }
+                if !p.label.is_empty() { v.span(class: "plane__label") { v => v.text(p.label) } }
+                v.span(class: "plane__name") { v => v.text(color_name(s.lang, p.color)) }
+                // The code would give the answer away.
+                if s.practice.told is .Some(_) { v.span(class: "plane__code") { v => v.text(p.color.hex()) } }
+            }
+        }
+    }
+}
+
+/// Title and instructions of the question.
+priv fn question_text(p: Practice, w: PracticeTexts, t: Texts) -> (str, str) {
+    match p.question {
+        .Match { .. } => (w.match_title.clone(), w.match_ask.clone()),
+        .Opposite { model, .. } => (w.opposite_title.clone(), w.opposite_ask.replace("{wheel}", wheel_name(model, t))),
+        .Harmony { palette, .. } => (w.harmony_title.clone(), w.harmony_ask.replace("{wheel}", wheel_name(palette.model, t))),
+    }
+}
+
+priv fn verdict_text(points: u64, w: PracticeTexts) -> str {
+    let how = if points == bloodhue.FULL_SCORE { w.same.clone() } else if points >= bloodhue.HIT { w.close.clone() }
+        else if points >= 50 { w.halfway.clone() } else { w.far.clone() }
+    "$how ${if points >= bloodhue.HIT { w.hit } else { w.miss }}"
+}
+
+/// Title and first line of the result.
+priv fn result_text(s: State, told: Told, w: PracticeTexts) -> (str, str) {
+    let .Some(picked) = told.picked else { return (w.score.replace("{n}", "${told.points}"), verdict_text(told.points, w)) }
+    let rule = match s.practice.question { .Harmony { palette, .. } => palette.rule, _ => picked }
+    let name = std.text.ascii_lower_str(lesson(s.lang, picked).name)
+    let line = if picked == rule { "✓ ${w.named_it} ${w.hit}" } else { "✕ ${w.not_it.replace("{name}", name)}" }
+    (lesson(s.lang, rule).name.clone(), line)
+}
+
+/// By how much an axis is off, in words. Less than half a point does not count.
+priv fn off_by(l: Lang, x: f64, w: PracticeTexts) -> str {
+    let size = std.f64.abs(x)
+    if size < 0.005 { return w.exact.clone() }
+    (if x > 0.0 { w.too_much.clone() } else { w.too_little.clone() }).replace("{pct}", percent(l, size))
+}
+
+priv fn hue_off(l: Lang, guess: bloodhue.Hsl, turn: f64, m: bloodhue.Model, w: PracticeTexts) -> str {
+    if guess.to_rgb().to_lab().chroma() < bloodhue.NEUTRAL_CHROMA { return w.no_hue.clone() }
+    if std.f64.abs(turn) < 0.5 { return w.exact.clone() }
+    let towards = color_name(l, m.landmark(m.angle_of(guess.h), turn).to_rgb())
+    w.leans.replace("{n}", "${std.f64.round(std.f64.abs(turn)).to_u64()}").replace("{color}", towards)
+}
+
+priv fn draw_row(name: str, about: str, value: str, mut v: web.View<Msg>) {
+    v.li(class: "marks__row") { v =>
+        if about.is_empty() { v.span { v => v.text(name) } }
+        else { v.span(tab: .Yes) { v => tip(about, mut v); v.text(name) } }
+        v.span { v => v.text(value) }
+    }
+}
+
+/// The complementary on this wheel and on the other one.
+priv fn opposite_text(l: Lang, base: bloodhue.Hsl, m: bloodhue.Model, w: PracticeTexts, t: Texts) -> str {
+    let other: bloodhue.Model = match m { .Light => .Paint, .Paint => .Light }
+    let here = color_name(l, base.opposite(m).to_rgb())
+    let there = color_name(l, base.opposite(other).to_rgb())
+    let first = w.opposite_why.replace("{wheel}", wheel_name(m, t)).replace("{base}", color_name(l, base.to_rgb())).replace("{answer}", here)
+    let second = (if there == here { w.opposite_alike.clone() } else { w.opposite_other.clone() })
+        .replace("{wheel}", wheel_name(other, t)).replace("{answer}", there)
+    "$first $second"
+}
+
+/// What was off in an answer given with the sliders and how to get closer.
+priv fn draw_miss(s: State, told: Told, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
+    let p = s.practice
+    let .Some((answer, model)) = p.answer() else { return }
+    let off = p.guess.miss(answer, model, p.progress.sight)
+    v.ul(class: "marks") { v =>
+        draw_row(w.delta, w.tip_delta, "ΔE ${tenths(s.lang, told.delta)}", mut v)
+        draw_row(t.hue, "", hue_off(s.lang, p.guess, off.turn, model, w), mut v)
+        if p.question is .Match { .. } {
+            draw_row(t.saturation, "", off_by(s.lang, off.sat, w), mut v)
+            draw_row(t.lightness, "", off_by(s.lang, off.light, w), mut v)
+        }
+    }
+    v.p { v => v.text(match p.question {
+        .Opposite { base, .. } => opposite_text(s.lang, base, model, w, t),
+        _ => if told.points == bloodhue.FULL_SCORE { w.nothing_to_fix.clone() } else {
+            match off.worst {
+                .Hue => w.fix_hue.clone(),
+                .Saturation => w.fix_saturation.clone(),
+                .Lightness => w.fix_lightness.clone(),
+            }
+        },
+    }) }
+}
+
+/// The question or, once answered, the result.
+priv fn draw_brief(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
+    let p = s.practice
+    let exercises: Vec<(bloodhue.Exercise, str, str)> = []
+    for e in bloodhue.EXERCISES { let (name, about) = exercise_text(s.lang, e); exercises.push((e, name, about)) }
+    let (title, line) = match p.told { .Some(told) => result_text(s, told, w), .None => question_text(p, w, t) }
+    v.section(key: "brief", class: "brief") { v =>
+        draw_switch(w.exercises_label, exercises, p.exercise, mut v) { e => .Practice(.SetExercise(e)) }
+        // It is always there, so that screen readers announce both the question and the result.
+        v.div(role: "status") { v =>
+            v.h2(class: "name brief__title", tab: .Skip) { v => v.text(title) }
+            v.p { v => v.text(line) }
+        }
+        let .Some(told) = p.told else { return }
+        if p.question is .Harmony { palette, .. } {
+            v.p { v => v.text("${lesson(s.lang, palette.rule).title}. ${lesson(s.lang, palette.rule).why}") }
+        } else { draw_miss(s, told, w, t, mut v) }
+        v.div(class: "brief__actions") { v =>
+            v.button("next", w.next, .Practice(.Next), class: "action action--main brief__next")
+            if !(p.question is .Match { .. }) { draw_action("open", t.see_on_wheel, w.tip_open, .Practice(.SeeOnWheel), mut v) }
+        }
+    }
+}
+
+priv fn draw_sliders(s: State, m: bloodhue.Model, only_hue: bool, t: Texts, mut v: web.View<Msg>) {
+    let g = s.practice.guess
+    let angle = m.angle_of(g.h)
+    draw_range(Range {
+        key: "hue", tip: t.tip_hue.clone(), label: t.hue.clone(), value: angle, max: 359, shown: "${std.f64.round(angle).to_u64() % 360}°",
+        track: track(12, { x => bloodhue.Hsl { h: m.hue_at(x * 359.0), s: 0.85, l: 0.55 } }),
+    }, mut v) { x => .Practice(.Guess(bloodhue.Hsl { h: m.hue_at(x), ..g })) }
+    if only_hue { return }
+    draw_range(Range {
+        key: "sat", tip: t.tip_saturation.clone(), label: t.saturation.clone(), value: g.s * 100.0, shown: percent(s.lang, g.s),
+        track: track(4, { x => bloodhue.Hsl { s: x, ..g } }),
+    }, mut v) { x => .Practice(.Guess(bloodhue.Hsl { s: x / 100.0, ..g })) }
+    draw_range(Range {
+        key: "lig", tip: t.tip_lightness.clone(), label: t.lightness.clone(), value: g.l * 100.0, shown: percent(s.lang, g.l),
+        track: track(6, { x => bloodhue.Hsl { l: x, ..g } }),
+    }, mut v) { x => .Practice(.Guess(bloodhue.Hsl { l: x / 100.0, ..g })) }
+}
+
+/// Where the answer is given.
+priv fn draw_answer(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
+    match s.practice.question {
+        .Harmony { options, .. } => v.div(class: "options", role: "group", label: t.harmony_label) { v =>
+            for h in options {
+                let name = lesson(s.lang, h).name
+                v.el("button", key: name, class: "options__one") { v =>
+                    v.attr("type", "button")
+                    v.on_click(.Practice(.Name(h)))
+                    draw_glyph(h, mut v)
+                    v.span { v => v.text(name) }
+                }
+            }
+        },
+        .Match { .. } => draw_sliders(s, .Light, false, t, mut v),
+        .Opposite { model, .. } => draw_sliders(s, model, true, t, mut v),
+    }
+    if !(s.practice.question is .Harmony { .. }) { v.button("check", w.check, .Practice(.Check), class: "action action--main") }
+}
+
+/// The wheel with the colors of the question, numbered as on their planes.
+priv fn draw_map(s: State, w: PracticeTexts, t: Texts, all: [Plane], mut v: web.View<Msg>) {
+    let (model, light): (bloodhue.Model, f64) = match s.practice.question {
+        .Match { target, .. } => (.Light, target.l),
+        .Opposite { model, base, .. } => (model, base.l),
+        .Harmony { palette, .. } => (palette.model, palette.base.l),
+    }
+    let caption = w.map_label.replace("{wheel}", wheel_name(model, t))
+    v.div(class: "map", role: "img", label: caption) { v =>
+        v.div(class: "wheel__disc") { v => v.attr("style", disc_style(model, light)) }
+        v.el("svg", class: "wheel__marks") { v =>
+            v.attr("viewBox", "-112 -112 224 224")
+            for p in all { draw_line(p.at, DISC, mut v) }
+            // The second one is the player's, and goes on top.
+            for i in 0u64..all.len() { if i != 1 { draw_number(all[i], i + 1, mut v) } }
+            draw_number(all[1], 2, mut v)
+        }
+    }
+    v.p(class: "quiet") { v => v.aria(.Other("hidden", "true")); v.text(caption) }
+}
+
+priv fn draw_number(p: Plane, n: u64, mut v: web.View<Msg>) {
+    draw_dot(p.at, DISC, 9.5, mut v, p.color.hex(), "mark")
+    let (x, y) = polar(p.at.deg, p.at.r * DISC)
+    v.el("text", class: "map__n") { v =>
+        v.class(ink(p.color))
+        v.attr("x", num(x)); v.attr("y", num(y))
+        v.text("$n")
+    }
+}
+
+priv fn draw_setting<T: Eq + Copy>(
+    label: str, note: str, options: [(T, str, str)], now: T, mut v: web.View<Msg>, send: T -> Msg
+) {
+    v.div(key: label, class: "setting") { v =>
+        v.p(class: "quiet") { v => v.text(label) }
+        draw_switch(label, options, now, mut v, send)
+        if !note.is_empty() { v.p(class: "quiet") { v => v.text(note) } }
+    }
+}
+
+/// Results of this exercise and the settings that change it.
+priv fn draw_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>) {
+    let p = s.practice
+    let r = p.progress.of(p.exercise)
+    v.section(key: "progress", class: "progress") { v =>
+        v.ul(class: "marks") { v =>
+            draw_row(w.streak, w.tip_streak, "${r.streak}", mut v)
+            draw_row(w.best, w.tip_best, "${r.best}", mut v)
+            draw_row(w.precision, w.tip_precision, match r.precision() { .Some(x) => percent(s.lang, x.to_f64() / 100.0), .None => "–" }, mut v)
+        }
+        if !(p.exercise is .Match) {
+            let models: [(bloodhue.Model, str, str); 2] = [(.Light, t.light.clone(), ""), (.Paint, t.paint.clone(), "")]
+            let note = match p.progress.model { .Light => t.light_note.clone(), .Paint => t.paint_note.clone() }
+            draw_setting(t.model_label, note, models, p.progress.model, mut v) { m => .Practice(.SetWheel(m)) }
+        }
+        if !(p.exercise is .Harmony) {
+            let sights: Vec<(Option<bloodhue.Vision>, str, str)> = [(.None, w.any_sight.clone(), "")]
+            for x in bloodhue.VISIONS { sights.push((.Some(x), sight_name(x), vision_tip(s.lang, x))) }
+            draw_setting(t.vision_title, if p.progress.sight is .None { "" } else { w.sight_note }, sights, p.progress.sight, mut v) { x => .Practice(.SetSight(x)) }
+        }
+    }
+}
+
+priv fn draw_practice(s: State, t: Texts, mut v: web.View<Msg>) {
+    let w = practice_texts(s.lang)
+    let all = planes(s.practice, w)
+    v.main(key: "practice", class: "practice") { v =>
+        draw_brief(s, w, t, mut v)
+        draw_planes(s, w, all, mut v)
+        v.section(key: "answer", class: "answer") { v =>
+            if s.practice.told is .Some(_) { draw_map(s, w, t, all, mut v) } else { draw_answer(s, w, t, mut v) }
+        }
+        draw_progress(s, w, t, mut v)
+        draw_copy_status(s, t, mut v)
+    }
+}
+
+/// What the help panel says about this screen.
+priv fn practice_help(l: Lang, mut out: Vec<(str, str)>) {
+    let w = practice_texts(l)
+    for e in bloodhue.EXERCISES { out.push(exercise_text(l, e)) }
+    out.push((w.streak.clone(), w.tip_streak.clone()))
+    out.push((w.precision.clone(), w.tip_precision.clone()))
+    out.push((w.delta.clone(), w.tip_delta.clone()))
+}

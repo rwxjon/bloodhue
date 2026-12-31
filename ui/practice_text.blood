@@ -1,0 +1,189 @@
+/// Texts of the Practice screen, in both languages.
+namespace bloodhue.ui
+
+pub struct PracticeTexts {
+    pub nav: str
+    pub tip_nav: str
+    pub exercises_label: str
+    pub match_title: str
+    pub match_ask: str
+    pub opposite_title: str
+    /// `{wheel}` is the short name of the wheel.
+    pub opposite_ask: str
+    pub harmony_title: str
+    pub harmony_ask: str
+    pub planes_label: str
+    pub shown: str
+    pub yours: str
+    pub right: str
+    pub check: str
+    pub next: str
+    /// `{n}` is the points.
+    pub score: str
+    pub same: str
+    pub close: str
+    pub halfway: str
+    pub far: str
+    pub hit: str
+    pub miss: str
+    pub delta: str
+    pub tip_delta: str
+    pub exact: str
+    pub no_hue: str
+    /// `{n}` is the degrees and `{color}` the color it leans towards.
+    pub leans: str
+    /// `{pct}` is the percentage.
+    pub too_much: str
+    pub too_little: str
+    pub fix_hue: str
+    pub fix_saturation: str
+    pub fix_lightness: str
+    pub nothing_to_fix: str
+    /// `{base}` and `{answer}` are colors and `{wheel}`, a wheel.
+    pub opposite_why: str
+    /// When the other wheel gives a color with another name, and with the same one.
+    pub opposite_other: str
+    pub opposite_alike: str
+    pub named_it: str
+    /// `{name}` is the harmony that was chosen.
+    pub not_it: str
+    pub tip_open: str
+    pub map_label: str
+    pub streak: str
+    pub tip_streak: str
+    pub best: str
+    pub tip_best: str
+    pub precision: str
+    pub tip_precision: str
+    pub any_sight: str
+    pub sight_note: str
+}
+
+pub fn practice_texts(l: Lang) -> PracticeTexts { match l { .Es => es_practice(), .En => en_practice() } }
+
+/// Name of an exercise and what it trains.
+pub fn exercise_text(l: Lang, e: bloodhue.Exercise) -> (str, str) {
+    match l {
+        .Es => match e {
+            .Match => ("Igualar", "Reproduce un color con matiz, saturación y luminosidad"),
+            .Opposite => ("Complementario", "Encuentra el color que está enfrente en la rueda"),
+            .Harmony => ("Armonía", "Reconoce qué regla sigue una paleta"),
+        },
+        .En => match e {
+            .Match => ("Match", "Reproduce a color with hue, saturation and lightness"),
+            .Opposite => ("Complement", "Find the color across the wheel"),
+            .Harmony => ("Harmony", "Recognize the rule a palette follows"),
+        },
+    }
+}
+
+/// The medical name alone, short and the same in both languages.
+pub fn sight_name(x: bloodhue.Vision) -> str {
+    match x { .Deutan => "Deuteranopia", .Protan => "Protanopia", .Tritan => "Tritanopia" }
+}
+
+priv fn es_practice() -> PracticeTexts {
+    PracticeTexts {
+        nav: "Práctica",
+        tip_nav: "Entrena el ojo con retos cortos",
+        exercises_label: "Retos",
+        match_title: "Iguala este color",
+        match_ask: "Mueve los controles hasta que no se vea la línea que separa los dos colores.",
+        opposite_title: "Busca su complementario",
+        opposite_ask: "Mueve el matiz hasta el color que está justo enfrente en la rueda de {wheel}.",
+        harmony_title: "¿Qué armonía es?",
+        harmony_ask: "Estos colores siguen una regla en la rueda de {wheel}. Fíjate en cuántos matices distintos hay y en lo lejos que están entre sí.",
+        planes_label: "Colores del reto",
+        shown: "El color",
+        yours: "El tuyo",
+        right: "El complementario",
+        check: "Comprobar",
+        next: "Siguiente",
+        score: "{n} de 100",
+        same: "A simple vista son iguales.",
+        close: "Muy cerca.",
+        halfway: "Vas por buen camino.",
+        far: "Todavía queda lejos.",
+        hit: "Suma a tu racha.",
+        miss: "Para la racha hacen falta 80.",
+        delta: "Diferencia visible",
+        tip_delta: "ΔE 2000, la medida con la que se calibran los monitores. Por debajo de 1 apenas se nota",
+        exact: "Exacto",
+        no_hue: "Un gris no tiene matiz",
+        leans: "{n}° hacia el {color}",
+        too_much: "{pct} de más",
+        too_little: "{pct} de menos",
+        fix_hue: "Lo que más lo aleja es el matiz. Acierta primero la familia del color y afina después.",
+        fix_saturation: "Lo que más lo aleja es la saturación. El más apagado es el que más se acerca al gris.",
+        fix_lightness: "Lo que más lo aleja es la luminosidad. Entorna los ojos y verás cuál es más claro.",
+        nothing_to_fix: "No hay nada que corregir.",
+        opposite_why: "En la rueda de {wheel}, enfrente del {base} está el {answer}.",
+        opposite_other: "En la de {wheel} estaría el {answer}.",
+        opposite_alike: "En la de {wheel} cae cerca, también en el {answer}.",
+        named_it: "Has acertado.",
+        not_it: "No era {name}.",
+        tip_open: "Cambia tu paleta por estos colores",
+        map_label: "Los colores del reto en la rueda de {wheel}",
+        streak: "Racha",
+        tip_streak: "Respuestas seguidas con 80 puntos o más",
+        best: "Mejor racha",
+        tip_best: "La más larga en este reto. Se guarda en este navegador",
+        precision: "Precisión",
+        tip_precision: "Media de tus diez últimas respuestas en este reto",
+        any_sight: "No",
+        sight_note: "Los puntos miden la diferencia tal como la verías tú. Es una aproximación.",
+    }
+}
+
+priv fn en_practice() -> PracticeTexts {
+    PracticeTexts {
+        nav: "Practice",
+        tip_nav: "Train your eye with short challenges",
+        exercises_label: "Challenges",
+        match_title: "Match this color",
+        match_ask: "Move the sliders until the line between the two colors disappears.",
+        opposite_title: "Find its complement",
+        opposite_ask: "Move the hue to the color that sits directly opposite on the {wheel} wheel.",
+        harmony_title: "Which harmony is it?",
+        harmony_ask: "These colors follow a rule on the {wheel} wheel. Notice how many different hues there are and how far apart they sit.",
+        planes_label: "Colors of the challenge",
+        shown: "The color",
+        yours: "Yours",
+        right: "The complement",
+        check: "Check",
+        next: "Next",
+        score: "{n} out of 100",
+        same: "They look the same.",
+        close: "Very close.",
+        halfway: "You are on the right track.",
+        far: "Still far off.",
+        hit: "It adds to your streak.",
+        miss: "A streak needs 80.",
+        delta: "Visible difference",
+        tip_delta: "ΔE 2000, the measure used to calibrate monitors. Below 1 it is barely visible",
+        exact: "Exact",
+        no_hue: "A gray has no hue",
+        leans: "{n}° towards {color}",
+        too_much: "{pct} too much",
+        too_little: "{pct} too little",
+        fix_hue: "Hue sets it apart the most. Get the color family right first, then fine-tune.",
+        fix_saturation: "Saturation sets it apart the most. The duller color is the one closer to gray.",
+        fix_lightness: "Lightness sets it apart the most. Squint and you will see which one is lighter.",
+        nothing_to_fix: "There is nothing to correct.",
+        opposite_why: "On the {wheel} wheel, {answer} sits opposite {base}.",
+        opposite_other: "On the {wheel} wheel it would be {answer}.",
+        opposite_alike: "On the {wheel} wheel it lands nearby, on {answer} too.",
+        named_it: "You got it.",
+        not_it: "It was not {name}.",
+        tip_open: "Replace your palette with these colors",
+        map_label: "The colors of the challenge on the {wheel} wheel",
+        streak: "Streak",
+        tip_streak: "Answers in a row with 80 points or more",
+        best: "Best streak",
+        tip_best: "The longest one in this challenge. It is kept in this browser",
+        precision: "Precision",
+        tip_precision: "Average of your last ten answers in this challenge",
+        any_sight: "No",
+        sight_note: "Points measure the difference as you would see it. It is an approximation.",
+    }
+}

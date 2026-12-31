@@ -82,7 +82,7 @@ test "la ayuda del móvil explica cada pantalla en los dos idiomas" {
     let t = open_app()?
     for lang in [Lang.Es, Lang.En] {
         t.send(.SetLang(lang))
-        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
             t.send(.Show(screen))
             let html = t.render_html()
             for x in help(t.state(), texts(lang)) { let (name, _) = x; assert !name.is_empty() && html.contains("<dt>$name</dt>") }
@@ -245,7 +245,7 @@ test "el contraste avisa y el arreglo lo hace legible sin tocar el fondo" {
 
 test "las ayudas llegan a los lectores de pantalla" {
     let t = open_app()?
-    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
         t.send(.Show(screen))
         let html = t.render_html()
         assert html.contains(" aria-description=\"") && !html.contains("aria-aria-")
@@ -322,11 +322,12 @@ test "en inglés no queda nada en español" {
         es.nav_wheel, es.export_title, es.saved_title, es.hue, es.light_note, es.guide, es.choose_other, es.spots_hint,
         es.gradient_title, es.normal_text, es.normal_vision, es.pass, "azul", "naranja", " %",
     ]
-    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
         t.send(.Show(screen))
         let html = t.render_html()
         for word in words { assert !html.contains(word) }
-        assert html.contains("blue")
+        // Practice has colors of its own.
+        assert screen is .Practice || html.contains("blue")
     }
 }
 
