@@ -117,7 +117,8 @@ pub fn sitemap() -> str {
 
 /// The page can be read long before the app has loaded, drawn on a light ground and in the language of
 /// the page. This keeps it from changing in front of the visitor: a dark ground is there from the start,
-/// and those who will see another language wait for the app. `wanted` is that language if none was chosen.
+/// and those who will see another language or a shared palette wait for the app. `wanted` is that
+/// language if none was chosen.
 priv fn first_paint(page: Page) -> str {
     let wanted = if page.lang is .None { "Intl.DateTimeFormat().resolvedOptions().locale" } else { "html.lang" }
     """
@@ -126,7 +127,8 @@ priv fn first_paint(page: Page) -> str {
       const kept = (key) => { try { return localStorage.getItem(key) } catch { return null } }
       if (kept("${bloodhue.ui.GROUND_KEY}") === "dark") html.dataset.ground = "dark"
       const lang = kept("${bloodhue.ui.LANG_KEY}") ?? $wanted
-      if (lang.startsWith("es") === (html.lang === "es")) return
+      const shared = location.hash.startsWith("#${bloodhue.LINK_MARK}")
+      if (!shared && lang.startsWith("es") === (html.lang === "es")) return
       const show = () => { html.style.visibility = "" }
       html.style.visibility = "hidden"
       new MutationObserver(show).observe(html, { attributeFilter: ["lang"] })

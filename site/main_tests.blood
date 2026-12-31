@@ -48,3 +48,10 @@ test "only the website links to other files" {
     assert render(sample_assets(), home("web/index.html"))?.contains(link)
     assert !render(sample_assets(), home(STANDALONE))?.contains("href=\"/")
 }
+
+test "a shared link never shows another palette while the app loads" {
+    for page in pages() {
+        assert render(sample_assets(), page)?.contains("if (!shared && lang.startsWith(\"es\")")
+        assert first_paint(page).contains("location.hash.startsWith(\"#palette\")")
+    }
+}

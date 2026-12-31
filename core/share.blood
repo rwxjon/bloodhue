@@ -7,7 +7,8 @@
 /// colors it shows, even if it was edited or a later version calculates harmonies in another way.
 namespace bloodhue
 
-priv const LINK_MARK: str = "palette"
+/// How every link starts.
+pub const LINK_MARK: str = "palette"
 /// The longest link this app writes has fewer than 150 characters.
 priv const MAX_LINK: u64 = 400
 
