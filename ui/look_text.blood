@@ -35,6 +35,8 @@ pub struct LookTexts {
     pub cast_none: str
     /// `{zone}` is the active zone.
     pub zone_missing: str
+    /// What the zone gets then, unless the other photo has no color.
+    pub whole_cast: str
     pub gray: str
     /// `{tints}` is one of the sentences about colors.
     pub gray_toned: str
@@ -198,7 +200,8 @@ priv fn es_look() -> LookTexts {
         cast: "En la otra foto tiran a {color}",
         cast_same: "En la otra foto tiran a {color}, que ya abunda en la tuya",
         cast_none: "En la otra foto apenas tienen color",
-        zone_missing: "La otra foto casi no tiene {zone}: aquí va el color que más manda en ella.",
+        zone_missing: "La otra foto casi no tiene {zone}",
+        whole_cast: ": aquí va el color que más manda en ella",
         gray: "Tu foto, en blanco y negro.",
         gray_toned: "Blanco y negro, con {tints}",
         vivid: "Los colores de tu foto, más vivos.",
@@ -274,7 +277,8 @@ priv fn en_look() -> LookTexts {
         cast: "In the other photo they lean towards {color}",
         cast_same: "In the other photo they lean towards {color}, which yours has plenty of",
         cast_none: "In the other photo they have almost no color",
-        zone_missing: "The other photo has almost no {zone}: this is the color that rules in it.",
+        zone_missing: "The other photo has almost no {zone}",
+        whole_cast: ": this is the color that rules in it",
         gray: "Your photo, in black and white.",
         gray_toned: "Black and white, with {tints}",
         vivid: "The colors of your photo, more vivid.",

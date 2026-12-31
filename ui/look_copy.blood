@@ -82,8 +82,10 @@ priv const FAINT_LIGHT: f64 = 0.05
 /// What the other photo has in the active zone, next to the same zone of the open one.
 pub fn style_about(k: Look, r: Reference, l: Lang, t: LookTexts, z: ZoneTexts) -> str {
     let at = zone_place(k.zone)
-    if r.style.shares[at] < FAINT_SHARE { return t.zone_missing.replace("{zone}", z.bare) }
     let cast = r.style.casts[at]
+    if r.style.shares[at] < FAINT_SHARE {
+        return "${t.zone_missing.replace("{zone}", z.bare)}${if cast.amount < FAINT_CAST { "" } else { t.whole_cast }}."
+    }
     let given = k.copied.tint(k.zone)
     let light = if given.light > FAINT_LIGHT { z.lighter.clone() } else if given.light < -FAINT_LIGHT { z.darker.clone() } else { "" }
     if cast.amount < FAINT_CAST { return "${t.cast_none}$light." }

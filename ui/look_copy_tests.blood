@@ -149,7 +149,12 @@ test "each zone says what the other photo has in it" {
     // A photo without highlights has nothing to give to them.
     t.send(.Look(.StyleChosen))
     t.send(style_file(two_tones([10u8, 20u8, 40u8], [12u8, 24u8, 48u8])?))
-    assert t.render_html().contains(words.zone_missing.replace("{zone}", "luces"))
+    let missing = words.zone_missing.replace("{zone}", "luces")
+    assert t.render_html().contains("$missing${words.whole_cast}.")
+    // Without color, there is none to say.
+    t.send(.Look(.StyleChosen))
+    t.send(style_file(two_tones([20u8, 20u8, 20u8], [40u8, 40u8, 40u8])?))
+    assert t.render_html().contains("$missing.")
 }
 
 test "a photo in black and white takes the color away, and the text says so" {
