@@ -5,6 +5,7 @@ priv fn sample_assets() -> Assets {
         wasm: [0u8, 97u8, 115u8, 109u8],
         css: "@font-face{src:url(\"jost.woff2\")}",
         canvas: "",
+        share: "/* share */",
         font: [1u8, 2u8, 3u8],
         icon: [60u8, 115u8, 118u8, 103u8, 62u8],
         licenses: "MIT License, SIL OPEN FONT LICENSE",
@@ -16,7 +17,7 @@ test "la página lleva todo dentro y no carga nada de fuera" {
     assert html.contains("\"data-bw-src\",\"data:application/wasm;base64,AGFzbQ==\"")
     assert html.contains("data:font/woff2;base64,AQID")
     assert html.contains("<link rel=\"icon\" href=\"data:image/svg+xml;base64,PHN2Zz4=\">")
-    assert html.contains("lang=\"es\"")
+    assert html.contains("lang=\"es\"") && html.contains("/* share */")
     assert !html.contains("import(\"./")
     assert html.contains("MIT License, SIL OPEN FONT LICENSE")
 }
@@ -46,4 +47,11 @@ test "only the website links to other files" {
     let link = "<link rel=\"icon\" href=\"/icon-96.png\" type=\"image/png\" sizes=\"96x96\">"
     assert render(sample_assets(), home("web/index.html"))?.contains(link)
     assert !render(sample_assets(), home(STANDALONE))?.contains("href=\"/")
+}
+
+test "a shared link never shows another palette while the app loads" {
+    for page in pages() {
+        assert render(sample_assets(), page)?.contains("if (!shared && lang.startsWith(\"es\")")
+        assert first_paint(page).contains("location.hash.startsWith(\"#palette\")")
+    }
 }

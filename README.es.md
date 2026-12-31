@@ -25,7 +25,7 @@ Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. 
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
-<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
+<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar, compartir y exportar.** Las paletas guardadas se quedan en el navegador. Se comparten con un enlace o con una imagen que lleva la foto y sus colores, y se exportan a CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG.
 
 <img src="docs/icons/install.svg" width="20" align="top" alt=""> **Se puede instalar.** El navegador puede instalar la web como aplicación, en el móvil o en el ordenador, y se abre sin conexión. Las versiones nuevas llegan solas.
 
@@ -63,14 +63,22 @@ Límites conocidos:
 - No aplica perfiles de color ICC: una foto en Display P3 o Adobe RGB se lee como si fuera sRGB.
 - Los JPG muy grandes se decodifican ya reducidos para gastar menos memoria, y esa primera reducción no se hace en luz lineal.
 
+## Cómo se comparte
+
+No hay servidor, así que el enlace lleva la paleta en la parte de la dirección que va detrás de `#`, que los navegadores no envían a la web. Contiene los cinco códigos de color y, detrás, la armonía, la rueda y el color base, para que se pueda seguir jugando con la paleta. Si esa segunda parte falta o no cuadra, mandan los cinco códigos. Abrir un enlace nunca toca las paletas guardadas. El formato está descrito en `core/share.blood`.
+
+La foto no va en el enlace. Solo va en la imagen, un PNG que se crea en el navegador y conserva los píxeles de la copia de 960 px.
+
+Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como Brave, o Firefox en ventanas privadas. En ellos, los colores de una imagen guardada pueden variar un paso.
+
 ## Código
 
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood` y `ui/share_text.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
-| `site/` | Generador de la página única, estilos, icono y fuente |
+| `site/` | Generador de la página única, estilos, icono, fuente y `share.js`, lo poco que blood-web aún no sabe hacer para compartir |
 
 ## Compilar y probar
 

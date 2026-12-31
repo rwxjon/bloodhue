@@ -25,7 +25,7 @@ There are three screens (Wheel, Photo and Legibility), and the palette always st
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
 
-<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save and export.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG. Saved palettes stay in your browser.
+<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save, share and export.** Saved palettes stay in your browser. Share one as a link or as an image with your photo and its colors, or export it as CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG.
 
 <img src="docs/icons/install.svg" width="20" align="top" alt=""> **Installable.** Your browser can install the website as an app, on a phone or a computer, and it opens without a connection. New versions arrive on their own.
 
@@ -57,16 +57,24 @@ Known limits:
 - It does not apply ICC color profiles: a Display P3 or Adobe RGB photo is read as if it were sRGB.
 - Very large JPGs are decoded at a reduced size to save memory, and that first reduction is not done in linear light.
 
+## How sharing works
+
+There is no server, so a link carries the palette in the part of the address after `#`, which browsers don't send to the site. It holds the five color codes and, after them, the harmony, the wheel and the base color, so the palette can still be played with. If that second part is missing or doesn't match, the five codes win. Opening a link never touches saved palettes. The format is described in `core/share.blood`.
+
+The photo is not in the link. It only goes in the image, a PNG made in the browser, where it keeps the pixels of the 960 px copy.
+
+Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox in private windows. There, the colors of a saved image can be a step off.
+
 ## Code
 
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood` and `ui/share_text.blood` |
 | `wasm/` | WebAssembly entry point |
-| `site/` | Generator of the single page, styles, icon and font |
+| `site/` | Generator of the single page, styles, icon, font and `share.js`, the little that blood-web can't do yet for sharing |
 
-Code comments are in Spanish.
+New code comments are in English. Older ones are in Spanish.
 
 ## Build and test
 

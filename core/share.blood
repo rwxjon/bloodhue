@@ -1,0 +1,120 @@
+/// Links that carry a palette. There is no server, so the palette travels in the address itself.
+///
+/// `palette-<five codes>-<harmony>-<wheel>-<hue>-<saturation>-<lightness>[-<spread>][-<n>-<s>-<l>]...`
+///
+/// The five codes are the palette. What follows is how it was made: base color, spread and the colors
+/// changed by hand. It is used only when it gives exactly those codes, so a link always opens the
+/// colors it shows, even if it was edited or a later version calculates harmonies in another way.
+namespace bloodhue
+
+/// How every link starts.
+pub const LINK_MARK: str = "palette"
+/// The longest link this app writes has fewer than 150 characters.
+priv const MAX_LINK: u64 = 400
+
+priv fn slug(h: Harmony) -> str {
+    match h {
+        .Analogous => "analogous",
+        .Mono => "mono",
+        .Shades => "shades",
+        .Complementary => "complementary",
+        .Split => "split",
+        .DoubleSplit => "doublesplit",
+        .Triad => "triad",
+        .Square => "square",
+        .Tetrad => "tetrad",
+        .Compound => "compound",
+        .Custom => "custom",
+    }
+}
+
+priv fn wheel_slug(m: Model) -> str { match m { .Light => "light", .Paint => "paint" } }
+
+/// How the palette was made, with `digits` decimals.
+priv fn recipe(p: Palette, digits: u64) -> str {
+    let out = "${slug(p.rule)}-${wheel_slug(p.model)}"
+    if p.rule is .Custom { return out }
+    let numbers: Vec<f64> = [p.base.h, p.base.s * 100.0, p.base.l * 100.0]
+    if p.rule.spread() is .Some(_) { numbers.push(p.spread) }
+    for x in numbers { out.push("-"); out.push(fixed(x, digits)) }
+    for i in 1u64..STOPS {
+        if p.retouches[i] is .Some(t) { out.push("-$i-${fixed(t.s * 100.0, digits)}-${fixed(t.l * 100.0, digits)}") }
+    }
+    out
+}
+
+/// The palette as text for the end of an address, after `#`.
+pub fn as_link(p: Palette) -> str {
+    let codes = LINK_MARK.clone()
+    for c in p.rgb() { codes.push("-"); codes.push(std.enc.hex_str([c.r, c.g, c.b])) }
+    // As few decimals as possible, as long as the same colors come back.
+    for digits in 1u64..10u64 {
+        let text = "$codes-${recipe(p, digits)}"
+        if read_link(text) is .Some(q) { if q.rule == p.rule { return text } }
+    }
+    codes
+}
+
+/// A number between 0 and `max`. Anything else, such as `nan`, is refused.
+priv fn number(word: str, max: f64) -> Option<f64> {
+    let x = std.num.parse_f64(word) catch { std.Malformed { .. } => return .None }
+    if x >= 0.0 && x <= max { .Some(x) } else { .None }
+}
+
+priv fn harmony_of(word: str) -> Option<Harmony> {
+    for h in HARMONIES { if slug(h) == word { return .Some(h) } }
+    .None
+}
+
+priv fn wheel_of(word: str) -> Option<Model> {
+    match word { "light" => .Some(.Light), "paint" => .Some(.Paint), _ => .None }
+}
+
+/// Makes the palette again from what `recipe` wrote.
+priv fn follow(words: [str], colors: [Rgb8]) -> Option<Palette> {
+    if words.len() < 2 { return .None }
+    let .Some(rule) = harmony_of(words[0]) else { return .None }
+    let .Some(model) = wheel_of(words[1]) else { return .None }
+    if rule is .Custom { return .Some(Palette.custom(colors, model)) }
+    if words.len() < 5 { return .None }
+    let .Some(h) = number(words[2], 360.0) else { return .None }
+    let .Some(s) = number(words[3], 100.0) else { return .None }
+    let .Some(l) = number(words[4], 100.0) else { return .None }
+    let p = Palette.new(Hsl { h: wrap(h), s: s / 100.0, l: l / 100.0 }, rule, model)
+    let at: u64 = 5
+    if rule.spread() is .Some(_) {
+        if at >= words.len() { return .None }
+        let .Some(deg) = number(words[at], 360.0) else { return .None }
+        p.set_spread(deg)
+        at += 1
+    }
+    while at + 2 < words.len() {
+        let n = std.num.parse_u64(words[at]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+        // The base color is never changed by hand: that changes the whole palette.
+        if n == 0 || n >= STOPS { return .None }
+        let .Some(s) = number(words[at + 1], 100.0) else { return .None }
+        let .Some(l) = number(words[at + 2], 100.0) else { return .None }
+        p.retouches[n] = .Some(Retouch { s: s / 100.0, l: l / 100.0 })
+        at += 3
+    }
+    .Some(p)
+}
+
+/// Whether the end of an address means to carry a palette, even if it is damaged.
+pub fn is_link(text: str) -> bool { text.starts_with(LINK_MARK) }
+
+/// Opens what `as_link` wrote. `None` if any of the five codes is missing or wrong.
+pub fn read_link(text: str) -> Option<Palette> {
+    if text.len() > MAX_LINK { return .None }
+    let words = text.split("-")
+    if words.len() <= STOPS || words[0] != LINK_MARK { return .None }
+    let colors: Vec<Rgb8> = []
+    for i in 1u64..(STOPS + 1) {
+        let word = words[i]
+        if word.len() != 6 || word.contains(" ") { return .None }
+        let .Some(c) = parse_hex(word) else { return .None }
+        colors.push(c)
+    }
+    if follow(words[(STOPS + 1)..words.len()], colors) is .Some(p) { if p.rgb() == colors { return .Some(p) } }
+    .Some(Palette.custom(colors, .Light))
+}
