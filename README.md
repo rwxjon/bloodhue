@@ -1,4 +1,9 @@
-# Bloodhue
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" width="260" alt="Bloodhue">
+  </picture>
+</h1>
 
 [Español](README.es.md)
 
@@ -12,12 +17,17 @@ Learn color theory with a color wheel and your own photos. Bloodhue is a test pr
 
 There are three screens (Wheel, Photo and Legibility), and the palette always stays at the bottom. What you change in one shows up in all of them.
 
-- **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
-- **Sliders and codes.** HSL, HSB and RGB controls. Copy as HEX, RGB, HSL, HSB or OKLCH.
-- **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights.
-- **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
-- **Save and export.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG. Saved palettes stay in your browser.
-- **English and Spanish.** It starts in your browser's language and remembers your choice.
+<img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
+
+<img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Sliders and codes.** HSL, HSB and RGB controls. Copy as HEX, RGB, HSL, HSB or OKLCH.
+
+<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colors from a photo.** Picks five colors by mood and marks the point each one comes from. Move the points and the palette follows. It also tells you which harmony the photo follows and builds a gradient from its shadows to its highlights.
+
+<img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
+
+<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save and export.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG. Saved palettes stay in your browser.
+
+<img src="docs/icons/language.svg" width="20" align="top" alt=""> **English and Spanish.** It starts in your browser's language and remembers your choice.
 
 ## Which wheel it uses
 

@@ -1,4 +1,9 @@
-# Bloodhue
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" width="260" alt="Bloodhue">
+  </picture>
+</h1>
 
 [English](README.md)
 
@@ -12,13 +17,17 @@ Un proyecto para probar WebAssembly con Blood. Aprende teoría del color con una
 
 Hay tres pantallas (Rueda, Foto y Legibilidad) y la paleta está siempre abajo. Lo que se cambia en una se ve en todas.
 
-- **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
-- **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
-- **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. La foto se procesa en el navegador y no se envía a ningún sitio.
-- **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
-- **Español e inglés.** Empieza en el idioma del navegador (en inglés si no es español) y recuerda el que se elija.
-- **Acerca de.** Qué es el proyecto y qué hace con los datos: las fotos no salen del navegador, y solo se guardan en él las paletas, el idioma y el fondo. En el móvil está dentro del botón «?».
-- **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
+<img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
+
+<img src="docs/icons/sliders.svg" width="20" align="top" alt=""> **Ajuste y códigos.** Controles HSL, HSB y RGB, y copia en HEX, RGB, HSL, HSB y OKLCH.
+
+<img src="docs/icons/photo.svg" width="20" align="top" alt=""> **Colores de una foto.** Saca cinco colores por ambiente y marca de qué punto sale cada uno. Los puntos se pueden mover y la paleta cambia con ellos. También dice qué armonía sigue la foto y saca un degradado de las sombras a las luces. La foto se procesa en el navegador y no se envía a ningún sitio.
+
+<img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
+
+<img src="docs/icons/export.svg" width="20" align="top" alt=""> **Guardar y exportar.** CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) y SVG. Las paletas guardadas se quedan en el navegador.
+
+<img src="docs/icons/language.svg" width="20" align="top" alt=""> **Español e inglés.** Empieza en el idioma del navegador (en inglés si no es español) y recuerda el que se elija.
 
 ## Diseño
 
