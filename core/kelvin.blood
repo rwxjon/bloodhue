@@ -1,0 +1,42 @@
+/// The color of light by its temperature: that of a black body as it heats up, from the orange of an ember
+/// to the blue of a clear sky.
+namespace bloodhue
+
+/// The coldest and the hottest light that the approximation covers, in kelvin.
+pub const KELVIN_MIN: f64 = 1667.0
+pub const KELVIN_MAX: f64 = 25000.0
+
+/// CIE 1931 chromaticity of a black body. Cubic approximation by Kim et al. (US patent 7024034), checked
+/// against the integral of Planck's law: it is less than 0.001 away.
+pub fn black_body(kelvin: f64) -> (f64, f64) {
+    let t = std.f64.max(KELVIN_MIN, std.f64.min(KELVIN_MAX, kelvin))
+    // Thousands of reciprocal kelvin.
+    let m = 1000.0 / t
+    let x = if t <= 4000.0 { ((-0.2661239 * m - 0.2343589) * m + 0.8776956) * m + 0.179910 }
+        else { ((-3.0258469 * m + 2.1070379) * m + 0.2226347) * m + 0.240390 }
+    let y = if t <= 2222.0 { ((-1.1063814 * x - 1.34811020) * x + 2.18555832) * x - 0.20219683 }
+        else if t <= 4000.0 { ((-0.9549476 * x - 1.37418593) * x + 2.09137015) * x - 0.16748867 }
+        else { ((3.0817580 * x - 5.87338670) * x + 3.75112997) * x - 0.37001483 }
+    (x, y)
+}
+
+/// The color of that light on an sRGB screen, whose white is that of 6500 K. The strongest channel is 1.
+pub fn lamp(kelvin: f64) -> Linear {
+    let (x, y) = black_body(kelvin)
+    let (u, w) = (x / y, (1.0 - x - y) / y)
+    // From CIE XYZ, with Y = 1, to linear sRGB. The oranges go a little beyond what a screen can show.
+    let r = std.f64.max(0.0, 3.2404542 * u - 1.5371385 - 0.4985314 * w)
+    let g = std.f64.max(0.0, -0.9692660 * u + 1.8760108 + 0.0415560 * w)
+    let b = std.f64.max(0.0, 0.0556434 * u - 0.2040259 + 1.0572252 * w)
+    let top = std.f64.max(r, std.f64.max(g, b))
+    Linear { r: r / top, g: g / top, b: b / top }
+}
+
+/// How a surface looks under a light: each channel reflects its part. `power` is how strong the light is.
+pub fn Rgb8.under(c: Rgb8, light: Linear, power: f64) -> Rgb8 {
+    let own = c.to_linear()
+    Rgb8 {
+        r: color.to_srgb_u8_f64(own.r * light.r * power), g: color.to_srgb_u8_f64(own.g * light.g * power),
+        b: color.to_srgb_u8_f64(own.b * light.b * power),
+    }
+}

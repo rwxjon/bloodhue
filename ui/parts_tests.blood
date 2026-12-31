@@ -6,7 +6,7 @@ priv fn each_screen(look: (Screen, str) -> ()) fails { std.NotFound, image.Error
     t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
     for lang in [Lang.Es, Lang.En] {
         t.send(.SetLang(lang))
-        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Learn, Screen.Practice] {
             t.send(.Show(screen))
             look(screen, t.render_html())
         }
@@ -15,7 +15,7 @@ priv fn each_screen(look: (Screen, str) -> ()) fails { std.NotFound, image.Error
 
 test "every column of every screen starts with the same kind of title" {
     each_screen { screen, html =>
-        let columns = match screen { .Photo | .Grade => 1u64, _ => 2 }
+        let columns = match screen { .Photo | .Grade | .Learn => 1u64, _ => 2 }
         assert std.text.count(html, "class=\"title\"") == columns
         assert std.text.count(html, "class=\"name\"") + std.text.count(html, "class=\"name name--long\"") == columns
         assert std.text.count(html, "class=\"screen ") == 1
@@ -49,7 +49,7 @@ test "a small window says that there are more controls until the page moves" {
     for lang in [Lang.Es, Lang.En] {
         t.send(.SetLang(lang))
         let down = texts(lang).down
-        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+        for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Learn] {
             t.send(.Show(screen))
             assert !t.render_html().contains(down)
             t.send(.Below(true))
@@ -69,7 +69,7 @@ test "what a small window hides is on the screen, and an empty one hides nothing
         assert last_control(t.state()) is .None
     }
     t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
-    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check] {
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Learn] {
         t.send(.Show(screen))
         let .Some(last) = last_control(t.state()) else { assert false; return }
         // The selector is a class, and it is on one element of the screen.

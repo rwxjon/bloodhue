@@ -15,7 +15,7 @@ Learn color theory with a color wheel and your own photos. Bloodhue is a test pr
 
 ## What it does
 
-There are five screens. Wheel, Photo, Grading and Legibility work on the same palette, which always stays at the bottom: what you change in one shows up in all of them. Practice has its own colors.
+There are six screens. Wheel, Photo, Grading and Legibility work on the same palette, which always stays at the bottom: what you change in one shows up in all of them. Learn and Practice have their own colors.
 
 <img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Color wheel.** Five-color palettes with eleven rules: analogous, monochromatic, shades, complementary, split complementary, double split, triad, square, tetrad, compound and custom. Drag any color and the others move with it. Each rule explains why it works and how to use it in a photo.
 
@@ -26,6 +26,8 @@ There are five screens. Wheel, Photo, Grading and Legibility work on the same pa
 <img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tints the shadows, midtones and highlights of a photo from a single wheel, starting from the harmony the photo already follows, and explains what each change does. A divider compares before and after, and the look downloads as a `.cube` LUT for Photoshop, Premiere, DaVinci Resolve or Affinity Photo, and as an `.xmp` profile for Lightroom and Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
+
+<img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Learn.** Six lessons of about a minute: contrast, light, saturation, temperature, proportion and culture. Each one starts with a question and a picture to change by hand, and the answer comes after you try.
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. Streaks and results stay in your browser.
 
@@ -80,6 +82,16 @@ Lightroom and Camera Raw do not open `.cube` files, so for them the app writes a
 - It does not apply the color profile of PNG, WebP and TIFF photos: they are read as if they were sRGB.
 - Very large JPGs are decoded at a reduced size to save memory, and that first reduction is not done in linear light.
 
+## What the lessons are based on
+
+The pictures are computed, not drawn by hand, so what you see is the effect itself:
+
+- **Contrast.** The two center squares have the same code. How much they seem to differ changes from person to person, and the text says so (`core/surround.blood`).
+- **Light.** At one point of the slider, the sun and the sky have the same luminance, as Margaret Livingstone measured in Monet's *Impression, Sunrise*. Without its color, that sun disappears (`core/luminance.blood`).
+- **Temperature.** Sunlight goes from 2000 to 5500 K along the color of a heated body, with the approximation by Kim and others, in linear RGB (`core/kelvin.blood`).
+- **Proportion.** 60/30/10 is a rule of thumb used by decorators and designers. We found no studies behind it, so it is shown as a starting point.
+- **Culture.** Each use names its place and its time. The sources, mostly museums, are noted next to the texts in `ui/learn_text.blood`.
+
 ## How it scores practice
 
 The difference between your color and the right one is measured with CIEDE2000 (ΔE), the formula used to calibrate monitors (`core/difference.blood`, checked against the published reference pairs). A ΔE of 1 or less is worth 100 points, and each extra unit takes 2.5 away. From 80 points on, an answer adds to the streak.
@@ -99,7 +111,7 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
 | `wasm/` | WebAssembly entry point |
 | `site/` | Generator of the single page, styles, icon, font, sample photos, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
 | `heic/` | HEIC decoder, in Rust. Its result is in the repository (`site/assets/vendor/heic.wasm`), so Rust is only needed to change it: `heic/build.sh` |
