@@ -1,0 +1,267 @@
+/// The Grading screen: its state, its messages and how it paints the photo.
+namespace bloodhue.ui
+
+/// What paints the graded photo.
+@derive(Copy, Eq, Show)
+pub enum Painter {
+    /// WebGL2, the fast one.
+    Gpu
+    /// Canvas 2D, for browsers without WebGL2.
+    Canvas
+}
+
+@derive(Eq, Show)
+pub struct Look {
+    pub grade: bloodhue.Grade
+    /// The zone that the wheel and the sliders adjust.
+    pub zone: bloodhue.Zone
+    /// Shows which parts of the photo belong to the zone instead of the result.
+    pub map: bool
+    /// Where the photo changes from before to after, in thousandths of its width.
+    pub split: u64
+    pub held: bool
+    /// Distance from the pointer to the center of the mark it grabbed.
+    pub grip: (f64, f64)
+    /// How much of the photo is in each zone, in the order of `ZONES`.
+    pub shares: [f64; 3]
+    pub painter: Painter
+    /// A repaint is already waiting for the next frame.
+    pub queued: bool
+}
+
+@derive(Copy)
+pub enum LookMsg {
+    SetRule(bloodhue.Harmony)
+    SetZone(bloodhue.Zone)
+    /// Angle of the wheel, not RGB hue.
+    SetAngle(f64)
+    SetAmount(f64)
+    SetLight(f64)
+    /// Takes the hue of a palette color.
+    UseColor(bloodhue.Rgb8)
+    Down(Touch)
+    Move(Touch)
+    Up
+    Split(f64)
+    Map(bool)
+    Reset
+    Download
+    /// The browser is about to draw a frame.
+    Frame
+    /// Whether the browser refused WebGL2.
+    NoGpu(bool)
+    GpuBack
+}
+
+pub const FRAME_KEY: str = "look"
+pub const GPU_KEY: str = "look-gpu"
+pub const SPLIT_MAX: u64 = 1000
+priv const LOOK_CANVAS: str = ".look__canvas"
+// Strength of a zone when it gets its first color.
+priv const FIRST_AMOUNT: f64 = 0.4
+// The hue of a low sun, for photos with no color of their own.
+priv const SUN_HUE: f64 = 35.0
+
+pub fn new_look() -> Look {
+    Look {
+        grade: bloodhue.Grade {},
+        zone: .Highlights,
+        map: false,
+        split: SPLIT_MAX / 2,
+        held: false,
+        grip: (0.0, 0.0),
+        shares: [0.0, 0.0, 0.0],
+        painter: .Gpu,
+        queued: false,
+    }
+}
+
+/// What is being done to the active zone.
+pub fn Look.tint(k: Look) -> bloodhue.Tint { k.grade.tint(k.zone) }
+
+/// How much of the photo is in the active zone.
+pub fn Look.share(k: Look) -> f64 {
+    match k.zone { .Shadows => k.shares[0], .Midtones => k.shares[1], .Highlights => k.shares[2] }
+}
+
+// Painting
+
+priv const PROGRAM: u32 = 1
+priv const PHOTO_TEXTURE: u32 = 1
+priv const LUT_TEXTURE: u32 = 2
+
+// Reads the table of `Lut.texels` and mixes its eight nearest points, like `Lut.apply`. All the color
+// math is in the table.
+priv const SHADER: str = """
+#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D photo;
+uniform sampler2D table;
+out vec4 color;
+vec3 point(int r, int g, int b) {
+  ivec2 at = ivec2(b * 33 + r, g);
+  vec3 high = texelFetch(table, at, 0).rgb;
+  vec3 low = texelFetch(table, at + ivec2(0, 33), 0).rgb;
+  return (high * 65280.0 + low * 255.0) / 65535.0;
+}
+void main() {
+  int tall = textureSize(photo, 0).y;
+  vec4 c = texelFetch(photo, ivec2(int(gl_FragCoord.x), tall - 1 - int(gl_FragCoord.y)), 0);
+  vec3 x = c.rgb * 32.0;
+  ivec3 p = min(ivec3(x), ivec3(31));
+  vec3 t = x - vec3(p);
+  vec3 near = mix(mix(point(p.r, p.g, p.b), point(p.r + 1, p.g, p.b), t.r),
+                  mix(point(p.r, p.g + 1, p.b), point(p.r + 1, p.g + 1, p.b), t.r), t.g);
+  vec3 far = mix(mix(point(p.r, p.g, p.b + 1), point(p.r + 1, p.g, p.b + 1), t.r),
+                 mix(point(p.r, p.g + 1, p.b + 1), point(p.r + 1, p.g + 1, p.b + 1), t.r), t.g);
+  color = vec4(mix(near, far, t.b) * c.a, c.a);
+}
+"""
+
+/// The table on screen: the result, or the map of the active zone.
+priv fn Look.table(k: Look) -> bloodhue.Lut { if k.map { k.zone.map() } else { k.grade.lut() } }
+
+priv fn paint_look(k: Look, p: bloodhue.Photo, mut c: web.Cmds<Msg>, fresh: bool) {
+    let table = k.table()
+    match k.painter {
+        .Gpu => {
+            let g = web.GpuBuffer.new()
+            if fresh {
+                g.resize(p.w.to_f32(), p.h.to_f32(), 1.0)
+                g.create_frag_program(PROGRAM, SHADER.trim())
+                g.create_texture_rgba(PHOTO_TEXTURE, p.w, p.h, p.rgba, linear: false)
+                g.create_texture_rgba(LUT_TEXTURE, bloodhue.LUT_WIDE, bloodhue.LUT_TALL, table.texels(), linear: false)
+                g.use_program(PROGRAM)
+                g.bind_texture(0, PHOTO_TEXTURE, "photo")
+                g.bind_texture(1, LUT_TEXTURE, "table")
+            } else {
+                g.update_texture_rgba(LUT_TEXTURE, bloodhue.LUT_WIDE, bloodhue.LUT_TALL, table.texels())
+            }
+            g.draw_fullscreen()
+            c.gpu(LOOK_CANVAS, g.to_vec())
+        },
+        .Canvas => {
+            let g = web.Canvas2d.new()
+            g.size(p.w.to_f32(), p.h.to_f32(), 1.0)
+            g.put_rgba(0, 0, p.w, p.h, table.apply(p.rgba))
+            c.canvas2d(LOOK_CANVAS, g.to_vec())
+        },
+    }
+}
+
+/// Paints both halves of the comparison. Needed when the canvases are new or the photo changes.
+priv fn open_look(mut s: State, mut c: web.Cmds<Msg>) {
+    let .Ready(shot) = s.shot else { return }
+    s.look.shares = shot.photo.zone_shares()
+    paint_photo(shot.photo, mut c)
+    paint_look(s.look, shot.photo, mut c, true)
+    // Without WebGL2, blood-web only leaves a mark in the canvas, so ask whether it is there.
+    if s.look.painter is .Gpu { c.measure(GPU_KEY, .Select("$LOOK_CANVAS[data-bw-gpu]")) }
+}
+
+/// Asks to repaint in the next frame. The pointer can move several times in one, and only the last counts.
+priv fn repaint(mut k: Look, mut c: web.Cmds<Msg>) {
+    if k.queued { return }
+    k.queued = true
+    c.request_frame(FRAME_KEY)
+}
+
+// Messages
+
+/// The hue that rules in the photo.
+priv fn photo_hue(s: State) -> f64 {
+    let .Ready(shot) = s.shot else { return SUN_HUE }
+    match lead_color(shot.reading, s.palette.model) { .Some((_, rgb)) => rgb.to_hsl().h, .None => SUN_HUE }
+}
+
+/// Where the mark of a zone is on the wheel, which has a radius of `DISC`.
+priv fn mark_at(k: Look, z: bloodhue.Zone, m: bloodhue.Model) -> (f64, f64) {
+    let t = k.grade.tint(z)
+    polar(m.angle_of(t.hue), t.amount * DISC)
+}
+
+/// The zone whose mark is under the pointer. The active one wins a tie, because it is drawn on top.
+priv fn grabbed_zone(k: Look, x: f64, y: f64, m: bloodhue.Model) -> Option<bloodhue.Zone> {
+    let best: Option<bloodhue.Zone> = .None
+    let top = GRAB_MARK * GRAB_MARK
+    for z in bloodhue.ZONES {
+        let (mx, my) = mark_at(k, z, m)
+        let d = (mx - x) * (mx - x) + (my - y) * (my - y)
+        if d < top || (d == top && z == k.zone) { top = d; best = .Some(z) }
+    }
+    best
+}
+
+/// Takes the active zone to a point of the wheel: the angle is the hue and the distance, the strength.
+priv fn move_tint(mut k: Look, x: f64, y: f64, m: bloodhue.Model) {
+    let r = std.f64.sqrt(x * x + y * y) / DISC
+    // Near the center the angle is unstable and there is hardly any color, so the hue stays.
+    if r > 0.03 { k.grade.turn_to(k.zone, bloodhue.wrap(std.f64.atan2(x, -y) * 57.29577951308232), m) }
+    k.grade.set(k.zone, bloodhue.Tint { amount: if r > 0.03 { r } else { 0.0 }, ..k.tint() })
+}
+
+priv fn start_tint(mut k: Look) { k.grade.set(k.zone, bloodhue.Tint { amount: FIRST_AMOUNT, ..k.tint() }) }
+
+priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
+    let m = s.palette.model
+    match msg {
+        .SetRule(rule) => { let hue = photo_hue(s); s.look.grade.follow(rule, hue, m) },
+        .SetZone(z) => { s.look.zone = z; if !s.look.map { return } },
+        .SetAngle(angle) => {
+            // Without strength no hue is visible, and the slider would seem broken.
+            if s.look.tint().amount == 0.0 { start_tint(mut s.look) }
+            s.look.grade.turn_to(s.look.zone, angle, m)
+        },
+        .SetAmount(x) => s.look.grade.set(s.look.zone, bloodhue.Tint { amount: x, ..s.look.tint() }),
+        .SetLight(x) => s.look.grade.set(s.look.zone, bloodhue.Tint { light: x, ..s.look.tint() }),
+        .UseColor(rgb) => {
+            if s.look.tint().amount == 0.0 { start_tint(mut s.look) }
+            s.look.grade.turn_to(s.look.zone, m.angle_of(rgb.to_hsl().h), m)
+        },
+        .Down(t) => {
+            s.look.held = true
+            c.set_pointer_capture(.Select(".wheel--look"), t.pointer)
+            let (x, y) = on_wheel(t)
+            match grabbed_zone(s.look, x, y, m) {
+                .Some(z) => {
+                    s.look.zone = z
+                    let (mx, my) = mark_at(s.look, z, m)
+                    s.look.grip = (mx - x, my - y)
+                    if !s.look.map { return }
+                },
+                .None => { s.look.grip = (0.0, 0.0); move_tint(mut s.look, x, y, m) },
+            }
+        },
+        .Move(t) => {
+            if !s.look.held { c.skip_draw(); return }
+            let (x, y) = on_wheel(t)
+            let (dx, dy) = s.look.grip
+            move_tint(mut s.look, x + dx, y + dy, m)
+        },
+        .Up => { s.look.held = false; return },
+        .Split(x) => { s.look.split = std.f64.round(bloodhue.unit(x) * SPLIT_MAX.to_f64()).to_u64(); return },
+        .Map(on) => { s.look.map = on },
+        .Reset => { s.look.grade = bloodhue.Grade {}; s.look.map = false },
+        .Download => { c.download("bloodhue.cube", s.look.grade.lut().cube()); c.skip_draw(); return },
+        .Frame => {
+            s.look.queued = false
+            c.skip_draw()
+            if s.screen is .Grade { if s.shot is .Ready(shot) { paint_look(s.look, shot.photo, mut c, false) } }
+            return
+        },
+        .NoGpu(refused) => {
+            c.skip_draw()
+            if !refused { return }
+            s.look.painter = .Canvas
+        },
+        .GpuBack => { c.skip_draw(); if s.screen is .Grade { open_look(mut s, mut c) }; return },
+    }
+    repaint(mut s.look, mut c)
+}
+
+priv fn listen_look(mut sub: web.Subs<Msg>) {
+    sub.frame(FRAME_KEY) { _ => .Look(.Frame) }
+    sub.measured(GPU_KEY) { found => .Look(.NoGpu(found is .Some(_))) }
+    sub.gpu_context { move ev => if ev.lost { .Look(.NoGpu(false)) } else { .Look(.GpuBack) } }
+}

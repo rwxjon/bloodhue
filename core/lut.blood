@@ -14,19 +14,35 @@ pub struct Lut {
     pub values: Vec<f64>
 }
 
-priv fn signal(linear: f64) -> f64 { unit(color.Transfer.Srgb.encode(linear)) }
+// Encoding every value one by one takes most of the time of a table, and the table is built again on every
+// frame of a drag. Reading the curve from these points is off by less than 0.00001.
+priv const CURVE_STEPS: u64 = 8192
+
+/// The sRGB gamma curve, from 0 to 1.
+priv fn curve() -> Vec<f64> {
+    let out = Vec.with_capacity<f64>(CURVE_STEPS + 1)
+    for i in 0u64..(CURVE_STEPS + 1) { out.push(color.Transfer.Srgb.encode(i.to_f64() / CURVE_STEPS.to_f64())) }
+    out
+}
+
+priv fn encode(curve: [f64], linear: f64) -> f64 {
+    let x = unit(linear) * CURVE_STEPS.to_f64()
+    let at = std.num.min(x.to_u64(), CURVE_STEPS - 1)
+    mix(curve[at], curve[at + 1], x - at.to_f64())
+}
 
 priv fn build(change: Linear -> Linear) -> Lut {
     let steps: Vec<f64> = []
     for i in 0u64..LUT_SIDE { steps.push(color.Transfer.Srgb.decode(i.to_f64() / (LUT_SIDE - 1).to_f64())) }
+    let gamma = curve()
     let values = Vec.with_capacity<f64>(LUT_SIDE * LUT_SIDE * LUT_SIDE * 3)
     for b in steps {
         for g in steps {
             for r in steps {
                 let c = change(Linear { r, g, b })
-                values.push(signal(c.r))
-                values.push(signal(c.g))
-                values.push(signal(c.b))
+                values.push(encode(gamma, c.r))
+                values.push(encode(gamma, c.g))
+                values.push(encode(gamma, c.b))
             }
         }
     }

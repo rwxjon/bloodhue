@@ -1,0 +1,218 @@
+/// The phrases of the Grading screen, in both languages.
+namespace bloodhue.ui
+
+pub struct LookTexts {
+    pub nav: str
+    pub tip_nav: str
+    pub title: str
+    pub start: str
+    /// `{name}` is the harmony of the photo.
+    pub start_own: str
+    pub start_gray: str
+    pub rules_label: str
+    /// `{shadows}` and `{highlights}` are color names.
+    pub both: str
+    /// `{color}` is a color name.
+    pub all_zones: str
+    pub only_shadows: str
+    pub only_midtones: str
+    pub only_highlights: str
+    pub only_light: str
+    pub far: str
+    pub close: str
+    pub between: str
+    pub single: str
+    pub guide: str
+    pub zones_label: str
+    /// `{share}` is a percentage.
+    pub zone_share: str
+    /// `{zone}` is the active zone.
+    pub zone_faint: str
+    pub wheel_label: str
+    pub tip_wheel: str
+    pub amount: str
+    pub tip_amount: str
+    pub tip_light: str
+    /// `{n}` is the place in the palette, `{color}` its name and `{zone}` the active zone.
+    pub use_color: str
+    pub from_palette: str
+    pub tip_from_palette: str
+    pub compare: str
+    pub before: str
+    pub after: str
+    pub canvas_label: str
+    pub map: str
+    pub tip_map: str
+    pub reset: str
+    pub tip_reset: str
+    pub download: str
+    pub tip_download: str
+    pub lut_title: str
+    pub lut_what: str
+    pub lut_open: str
+    pub lut_space: str
+}
+
+pub struct ZoneTexts {
+    /// The initial marks the zone on the wheel.
+    pub initial: str
+    pub name: str
+    /// For the middle of a sentence.
+    pub within: str
+    /// Without the article.
+    pub bare: str
+    pub about: str
+}
+
+pub fn look_texts(l: Lang) -> LookTexts { match l { .Es => es_look(), .En => en_look() } }
+
+pub fn zone_texts(l: Lang, z: bloodhue.Zone) -> ZoneTexts {
+    match l {
+        .Es => match z {
+            .Shadows => ZoneTexts {
+                initial: "S", name: "Sombras", within: "las sombras", bare: "sombras",
+                about: "Lo más oscuro. Un tono frío suele dar distancia y uno cálido, un aire antiguo.",
+            },
+            .Midtones => ZoneTexts {
+                initial: "M", name: "Medios", within: "los medios", bare: "medios",
+                about: "Casi todo el detalle, y a menudo la piel. Suele bastar con muy poco.",
+            },
+            .Highlights => ZoneTexts {
+                initial: "L", name: "Luces", within: "las luces", bare: "luces",
+                about: "El cielo, los brillos y lo que recibe la luz. Un tono cálido recuerda al sol bajo.",
+            },
+        },
+        .En => match z {
+            .Shadows => ZoneTexts {
+                initial: "S", name: "Shadows", within: "the shadows", bare: "shadows",
+                about: "The darkest parts. A cool hue tends to add distance, and a warm one an old-time feel.",
+            },
+            .Midtones => ZoneTexts {
+                initial: "M", name: "Midtones", within: "the midtones", bare: "midtones",
+                about: "Most of the detail, and often the skin. A little is usually enough.",
+            },
+            .Highlights => ZoneTexts {
+                initial: "H", name: "Highlights", within: "the highlights", bare: "highlights",
+                about: "The sky, the reflections and whatever the light hits. A warm hue recalls a low sun.",
+            },
+        },
+    }
+}
+
+/// What each harmony does to a photo when it is used for grading.
+pub fn rule_effect(l: Lang, h: bloodhue.Harmony) -> str {
+    match l {
+        .Es => match h {
+            .Mono => "Un solo tono en toda la foto. La une, como una copia virada.",
+            .Analogous => "Tonos vecinos, cada vez más fríos hacia las sombras. Es un cambio suave, como el de la luz al atardecer.",
+            .Complementary => "Son opuestos: lo claro se separa de lo oscuro y la foto gana profundidad. Es muy habitual en el cine.",
+            .Split => "Las sombras y los medios van a los lados del opuesto. Contrasta, pero con más matices.",
+            .Triad => "Un tono distinto para cada zona. Da mucho color, así que conviene poca intensidad.",
+            _ => "",
+        },
+        .En => match h {
+            .Mono => "One hue across the whole photo. It ties it together, like a toned print.",
+            .Analogous => "Neighboring hues, cooler towards the shadows. The change is gentle, like the light at sunset.",
+            .Complementary => "They are opposites: light parts separate from dark ones and the photo gains depth. It is very common in film.",
+            .Split => "Shadows and midtones sit on both sides of the opposite hue. It contrasts, with more nuance.",
+            .Triad => "A different hue for each zone. It adds a lot of color, so keep it weak.",
+            _ => "",
+        },
+    }
+}
+
+priv fn es_look() -> LookTexts {
+    LookTexts {
+        nav: "Grading",
+        tip_nav: "Cambia el ambiente de una foto con color",
+        title: "Color grading",
+        start: "Da un color a las sombras y otro a las luces, y la foto cambia de ambiente. Empieza por una armonía.",
+        start_own: "Da un color a las sombras y otro a las luces, y la foto cambia de ambiente. La tuya se acerca a la armonía {name}: refuérzala o prueba otra.",
+        start_gray: "Tu foto casi no tiene color, así que admite cualquiera. Empieza por una armonía.",
+        rules_label: "Armonía entre sombras, medios y luces",
+        both: "{shadows} en las sombras y {highlights} en las luces.",
+        all_zones: "{color} en las sombras y en las luces.",
+        only_shadows: "{color} solo en las sombras.",
+        only_midtones: "{color} solo en los medios.",
+        only_highlights: "{color} solo en las luces.",
+        only_light: "Cambia la luz y el color se queda como estaba.",
+        far: "Son casi opuestos: separan lo claro de lo oscuro.",
+        close: "Son vecinos: unen la foto en un mismo ambiente.",
+        between: "No son vecinos ni opuestos. Llama más la atención, así que compara a menudo con el original.",
+        single: "Prueba a dar su opuesto a la otra zona y compara.",
+        guide: "Es una guía, no una regla: manda la foto.",
+        zones_label: "Zona de la foto",
+        zone_share: "Ocupa el {share} de tu foto.",
+        zone_faint: "Tu foto casi no tiene {zone}, así que aquí apenas se notará el cambio.",
+        wheel_label: "Rueda de color con una marca para las sombras, otra para los medios y otra para las luces. Se puede hacer lo mismo con los controles de debajo.",
+        tip_wheel: "Arrastra una marca: al girarla cambia el tono y al alejarla del centro tiñe más",
+        amount: "Intensidad",
+        tip_amount: "Cuánto tiñe esta zona. Si es lo primero que se ve, suele sobrar",
+        tip_light: "Aclara u oscurece esta zona. El negro y el blanco puros no se mueven",
+        use_color: "Llevar a {zone} el color {n}, {color}",
+        from_palette: "De tu paleta",
+        tip_from_palette: "Lleva el tono de un color de la paleta a la zona elegida",
+        compare: "Comparar antes y después",
+        before: "Antes",
+        after: "Después",
+        canvas_label: "Tu foto, con el original a la izquierda y el resultado a la derecha",
+        map: "Ver esta zona en la foto",
+        tip_map: "En blanco, lo que cambia con esta zona. En negro, lo que no",
+        reset: "Empezar de cero",
+        tip_reset: "Quita todos los cambios",
+        download: "Descargar LUT",
+        tip_download: "Guarda este ambiente para usarlo en otros programas",
+        lut_title: "Usar la LUT en otro programa",
+        lut_what: "Una LUT es una tabla que dice en qué se convierte cada color. El archivo .cube guarda este ambiente, no tu foto, y sirve para cualquier otra.",
+        lut_open: "En Photoshop, añade una capa de ajuste Consulta de colores y carga el archivo como LUT 3D. También lo abren Premiere, DaVinci Resolve y Affinity Photo.",
+        lut_space: "Espera colores sRGB y devuelve sRGB. Revela antes los RAW y convierte los vídeos LOG, o el resultado no se parecerá a este.",
+    }
+}
+
+priv fn en_look() -> LookTexts {
+    LookTexts {
+        nav: "Grading",
+        tip_nav: "Change the mood of a photo with color",
+        title: "Color grading",
+        start: "Give the shadows one color and the highlights another, and the mood of the photo changes. Start with a harmony.",
+        start_own: "Give the shadows one color and the highlights another, and the mood of the photo changes. Yours is close to the {name} harmony: reinforce it or try another.",
+        start_gray: "Your photo has almost no color, so any will do. Start with a harmony.",
+        rules_label: "Harmony between shadows, midtones and highlights",
+        both: "{shadows} in the shadows and {highlights} in the highlights.",
+        all_zones: "{color} in the shadows and the highlights.",
+        only_shadows: "{color} in the shadows only.",
+        only_midtones: "{color} in the midtones only.",
+        only_highlights: "{color} in the highlights only.",
+        only_light: "The light changes and the color stays as it was.",
+        far: "They are almost opposites: they separate light parts from dark ones.",
+        close: "They are neighbors: they bring the photo into a single mood.",
+        between: "They are neither neighbors nor opposites. It stands out more, so compare it often with the original.",
+        single: "Try giving the other zone its opposite, and compare.",
+        guide: "It is a guide, not a rule: the photo decides.",
+        zones_label: "Part of the photo",
+        zone_share: "It covers {share} of your photo.",
+        zone_faint: "Your photo has almost no {zone}, so a change here will hardly show.",
+        wheel_label: "Color wheel with one mark for the shadows, one for the midtones and one for the highlights. The controls below do the same.",
+        tip_wheel: "Drag a mark: turning it changes the hue, and away from the center it tints more",
+        amount: "Strength",
+        tip_amount: "How much it tints this zone. If it is the first thing you see, it is often too much",
+        tip_light: "Lightens or darkens this zone. Pure black and pure white do not move",
+        use_color: "Use color {n}, {color}, for {zone}",
+        from_palette: "From palette",
+        tip_from_palette: "Takes the hue of a palette color to the chosen zone",
+        compare: "Compare before and after",
+        before: "Before",
+        after: "After",
+        canvas_label: "Your photo, with the original on the left and the result on the right",
+        map: "See this zone in the photo",
+        tip_map: "In white, what this zone changes. In black, what it does not",
+        reset: "Start over",
+        tip_reset: "Removes every change",
+        download: "Download LUT",
+        tip_download: "Saves this look for other programs",
+        lut_title: "Use the LUT in another program",
+        lut_what: "A LUT is a table that says what each color turns into. The .cube file holds this look, not your photo, and works on any other.",
+        lut_open: "In Photoshop, add a Color Lookup adjustment layer and load the file as a 3D LUT. Premiere, DaVinci Resolve and Affinity Photo open it too.",
+        lut_space: "It expects sRGB colors and returns sRGB. Develop RAW files and convert LOG footage first, or the result will not look like this one.",
+    }
+}

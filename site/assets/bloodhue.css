@@ -315,6 +315,66 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .vision .strip { height: 2.75rem; }
 .vision__row { display: grid; gap: .35rem; }
 
+/* Grading */
+.photo--look::before { content: none; }
+/* The photo stays in view while the controls scroll. */
+.compare {
+  position: sticky; top: .75rem; grid-area: 1 / 1 / span 2; align-self: start;
+  display: grid; place-items: center; height: var(--tall); background: var(--plane);
+}
+.compare__photo {
+  --thumb: 2.75rem; --x: calc(var(--at) * 100%);
+  position: relative; overflow: hidden;
+  width: min(100%, var(--tall) * var(--ratio), max(20rem, var(--own, 100%)));
+}
+.compare canvas { display: block; width: 100%; aspect-ratio: var(--ratio); }
+.look__canvas { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--x)); }
+/* The divider: a line with a round handle. The dark edge keeps it visible on a white sky. */
+.compare__photo::after {
+  content: ""; position: absolute; inset: 0 auto 0 var(--x); width: 2rem; translate: -50%; pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%231a1a1a' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23fff' stroke='%23000' stroke-opacity='.3' stroke-width='1'/%3E%3Cpath d='m12.5 11.5-4.5 4.5 4.5 4.5m7-9 4.5 4.5-4.5 4.5'/%3E%3C/svg%3E") center / 2rem no-repeat,
+    linear-gradient(90deg, transparent calc(50% - 1.75px), rgb(0 0 0 / .3) 0 calc(50% - 1px), #fff 0 calc(50% + 1px), rgb(0 0 0 / .3) 0 calc(50% + 1.75px), transparent 0);
+}
+/* What moves it is an invisible slider. It is wider than the photo by one thumb, so that the center of the
+   thumb reaches both edges. */
+.compare__range {
+  position: absolute; inset: 0 calc(var(--thumb) / -2); width: calc(100% + var(--thumb)); height: 100%;
+  margin: 0; appearance: none; opacity: 0; cursor: ew-resize; touch-action: pan-y;
+}
+.compare__photo:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.compare__range::-webkit-slider-runnable-track { height: 100%; }
+.compare__range::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 100%; }
+.compare__range::-moz-range-thumb { width: var(--thumb); height: 100%; border: 0; }
+.compare__side { position: absolute; inset: 0; display: flex; align-items: end; padding: .75rem; pointer-events: none; color: #fff; font-size: .9375rem; }
+.compare__side span { padding: .1rem .6rem; border-radius: 99px; background: rgb(0 0 0 / .6); }
+.compare__side--before { clip-path: inset(0 calc(100% - var(--x)) 0 0); }
+.compare__side--after { justify-content: end; clip-path: inset(0 0 0 var(--x)); }
+.look { align-content: start; }
+.look__why { min-height: 5lh; text-wrap: pretty; }
+.look__colors::first-letter { text-transform: uppercase; }
+.look .look__wheel { justify-items: center; }
+.look .switch { display: flex; gap: .25rem 1.25rem; }
+.wheel--look { width: min(100%, 17rem); }
+.mark__name { font-size: 12px; font-weight: 500; text-anchor: middle; dominant-baseline: central; }
+.mark__name.on-light { fill: #000; }
+.mark__name.on-dark { fill: #fff; }
+.look__about { min-height: 4lh; text-wrap: pretty; }
+.look .ranges { margin: 0; }
+.look .choice { margin: .25rem 0; }
+/* Downwards, so that the text above can be compared with the help. */
+.look .glyphs__option::after { position-area: bottom span-right; }
+.look__file { display: flex; flex-wrap: wrap; gap: .75rem; }
+.action[aria-pressed="true"], .action--main:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.action--main:not(:disabled):hover { background: var(--soft); border-color: var(--soft); }
+.action:disabled { border-color: var(--line); background: none; color: var(--soft); cursor: default; }
+.more { border-top: 1px solid var(--line); padding-top: 1rem; }
+.more summary { display: flex; justify-content: space-between; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::after { content: "+" / ""; font-size: 1.375rem; line-height: 1; color: var(--soft); }
+.more[open] summary::after { content: "−" / ""; }
+.more p { margin-top: .5rem; }
+
 /* En ventanas medianas, «Texto» y «Fondo» van sobre sus colores para dejar sitio al resultado. */
 @media (min-width: 1081px) and (max-width: 1300px) {
   .contrast { grid-template-columns: auto 1fr; column-gap: 1.5rem; }
@@ -336,6 +396,19 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .check { grid-template-columns: 1fr; }
 }
 
+/* On small screens the photo stays at the top while the controls scroll under it. */
+@media (max-width: 1080px) {
+  .photo--look { --tall: 38dvh; }
+  .compare { grid-area: auto; top: 0; z-index: 1; height: auto; padding-bottom: .75rem; background: var(--paper); }
+  .look__why, .look__about { min-height: 0; }
+}
+/* Tablets have room for two columns: the wheel next to the rules, and the file next to the sliders. */
+@media (min-width: 641px) and (max-width: 1080px) {
+  .look { grid-template-columns: 1fr 1fr; gap: 1.5rem clamp(2rem, 6vw, 4rem); align-items: start; }
+  .look > :nth-child(2) { grid-area: 1 / 2 / span 2; }
+  .look > :nth-child(3) { grid-area: 2 / 1 / span 2; }
+}
+
 /* La cabecera pasa a dos filas, y «Acerca de», al botón «?». */
 @media (max-width: 1080px) {
   :root { --head: 6.75rem; }
@@ -352,6 +425,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Móvil: una columna y la paleta como una tira de muestras. */
 @media (max-width: 640px) {
   :root { --band: 4.75rem; }
+  /* The names of the screens slide if they do not fit, without going under the "?" button. */
+  .head__nav { gap: 1.25rem; margin-right: 2rem; overflow-x: auto; scrollbar-width: none; }
   .name { font-size: 2.35rem; }
   .name--long { font-size: 1.95rem; }
   .harmony { order: -1; }
@@ -366,7 +441,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Móviles muy estrechos: la cabecera tiene que caber en 320 px. */
 @media (max-width: 380px) {
   .head__name { font-size: 1.2rem; }
-  .head__nav { gap: 1.25rem; }
+  .head__nav { gap: .9rem; }
+  .head__screen { font-size: 1rem; }
   .head__tools { gap: .6rem; font-size: .9375rem; }
   .choice { grid-template-columns: 4rem 1fr; }
   .plane__hex { font-size: .8125rem; }

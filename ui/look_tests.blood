@@ -1,0 +1,220 @@
+namespace bloodhue.ui
+
+/// The app on the Grading screen, with a photo in blue and orange.
+priv fn open_grading() -> web.TestApp<State, Msg> fails { std.NotFound, image.Error } {
+    let t = open_app()?
+    t.send(.Show(.Grade))
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    t
+}
+
+priv fn text_only(html: str) -> bool { !html.contains("{") && !html.contains("NaN") }
+
+test "the grading screen asks for a photo and then says where to start" {
+    let t = open_app()?
+    t.send(.Show(.Grade))
+    let words = look_texts(.Es)
+    assert t.render_html().contains(words.tip_nav) && !t.render_html().contains("look__canvas")
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    let html = t.render_html()
+    assert html.contains("look__canvas") && html.contains("shot__canvas")
+    // Blue and orange are complementary, and the screen says so.
+    assert html.contains(words.start_own.replace("{name}", "complementaria"))
+    assert t.state().look.grade.is_neutral()
+}
+
+test "a file that is not a photo is also explained on the grading screen" {
+    let t = open_grading()?
+    t.send(.PhotoRead(.Ok([file([1, 2, 3])])))
+    assert t.render_html().contains(texts(.Es).err_unsupported) && !t.render_html().contains("look__canvas")
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    assert t.render_html().contains("look__canvas")
+}
+
+test "each rule grades the photo with its own colors and explains what it does" {
+    let t = open_grading()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        for m in [bloodhue.Model.Light, bloodhue.Model.Paint] {
+            t.send(.SetModel(m))
+            for h in bloodhue.GRADE_RULES {
+                t.send(.Look(.Reset))
+                t.send(.Look(.SetRule(h)))
+                let html = t.render_html()
+                assert t.state().look.grade.rule == h && t.state().look.grade.has_color() == !(h is .Custom)
+                assert html.contains(lesson(lang, h).name)
+                assert html.contains(rule_effect(lang, h))
+                assert text_only(html)
+                assert !look_summary(t.state().look, lang, look_texts(lang)).contains("{")
+            }
+        }
+    }
+}
+
+test "the first rule puts the cold color of the photo in the shadows" {
+    let t = open_grading()?
+    t.send(.Look(.SetRule(.Complementary)))
+    let g = t.state().look.grade
+    assert std.f64.abs(g.shadows.hue - 210.0) < 5.0 && std.f64.abs(g.highlights.hue - 30.0) < 5.0
+    assert look_summary(t.state().look, .Es, look_texts(.Es)) == "azul en las sombras y naranja en las luces."
+    assert look_summary(t.state().look, .En, look_texts(.En)) == "blue in the shadows and orange in the highlights."
+}
+
+test "dragging a mark tints its zone, and the partners follow the rule" {
+    let t = open_grading()?
+    t.send(.Look(.SetRule(.Complementary)))
+    // The mark is caught by its edge without moving, and becomes the active one.
+    let was = t.state().look.grade
+    let s = was.shadows
+    t.send(.Look(.Down(at(s.hue, s.amount + 0.05))))
+    assert t.state().look.zone == .Shadows && t.state().look.grade == was
+    t.send(.Look(.Move(at(180.0, 0.85))))
+    let g = t.state().look.grade
+    assert std.f64.abs(g.shadows.hue - 180.0) < 3.0 && std.f64.abs(g.shadows.amount - 0.8) < 0.01
+    assert std.f64.abs(bloodhue.hue_gap(g.highlights.hue, g.shadows.hue) - 180.0) < 1.0e-6
+    t.send(.Look(.Up))
+    t.send(.Look(.Move(at(90.0, 0.4))))
+    assert t.state().look.grade == g
+}
+
+test "dragging far from the marks takes the active zone there, never past the edge" {
+    let t = open_grading()?
+    t.send(.Look(.SetZone(.Midtones)))
+    t.send(.Look(.Down(at(120.0, 0.6))))
+    let k = t.state().look.tint()
+    assert std.f64.abs(k.hue - 120.0) < 1.0e-6 && std.f64.abs(k.amount - 0.6) < 1.0e-6
+    t.send(.Look(.Move(at(100.0, 3.0))))
+    assert t.state().look.tint().amount == 1.0
+    // At the center there is no color, and the hue is not forgotten.
+    t.send(.Look(.Move(at(0.0, 0.0))))
+    assert t.state().look.tint().amount == 0.0 && std.f64.abs(t.state().look.tint().hue - 100.0) < 1.0e-6
+}
+
+test "the sliders do the same as the wheel, on both wheels" {
+    let t = open_grading()?
+    for m in [bloodhue.Model.Light, bloodhue.Model.Paint] {
+        t.send(.SetModel(m))
+        t.send(.Look(.Reset))
+        for z in bloodhue.ZONES {
+            t.send(.Look(.SetZone(z)))
+            t.send(.Look(.SetAngle(140.0)))
+            t.send(.Look(.SetAmount(0.7)))
+            t.send(.Look(.SetLight(-0.25)))
+            let k = t.state().look.tint()
+            assert std.f64.abs(m.angle_of(k.hue) - 140.0) < 1.0e-6 && k.amount == 0.7 && k.light == -0.25
+            assert text_only(t.render_html())
+        }
+    }
+    let html = t.render_html()
+    assert html.contains("70 %") && html.contains("−25 %") && html.contains("140°")
+}
+
+test "a hue slider always shows its color, and then respects the strength" {
+    let t = open_grading()?
+    for z in bloodhue.ZONES {
+        t.send(.Look(.SetZone(z)))
+        t.send(.Look(.SetAngle(200.0)))
+        assert t.state().look.tint().amount > 0.0
+        t.send(.Look(.SetAmount(0.1)))
+        t.send(.Look(.SetAngle(100.0)))
+        assert t.state().look.tint().amount == 0.1
+    }
+}
+
+test "a palette color takes its hue to the active zone" {
+    let t = open_grading()?
+    t.send(.Look(.SetZone(.Shadows)))
+    t.send(.Look(.UseColor(bloodhue.Rgb8 { r: 30, g: 100, b: 170 })))
+    let k = t.state().look.tint()
+    assert std.f64.abs(k.hue - 210.0) < 0.01 && k.amount > 0.0
+    assert t.state().look.grade.highlights.amount == 0.0
+    t.send(.Look(.SetAmount(0.9)))
+    t.send(.Look(.UseColor(bloodhue.Rgb8 { r: 230, g: 130, b: 30 })))
+    assert std.f64.abs(t.state().look.tint().hue - 30.0) < 0.01 && t.state().look.tint().amount == 0.9
+}
+
+test "the divider stays inside the photo" {
+    let t = open_grading()?
+    for x in [(0.25f64, 250u64), (-1.0f64, 0u64), (7.0f64, SPLIT_MAX)] {
+        let (to, split) = x
+        t.send(.Look(.Split(to)))
+        assert t.state().look.split == split
+    }
+}
+
+test "there is nothing to download or undo until something changes" {
+    let t = open_grading()?
+    let words = look_texts(.Es)
+    assert t.render_html().contains("disabled") && !t.render_html().contains(words.tip_reset)
+    t.send(.Look(.SetLight(0.3)))
+    assert !t.render_html().contains("disabled") && t.render_html().contains(words.only_light)
+    t.send(.Look(.Reset))
+    assert t.state().look.grade.is_neutral() && t.render_html().contains("disabled")
+}
+
+test "the grade survives other screens and other photos" {
+    let t = open_grading()?
+    t.send(.Look(.SetRule(.Triad)))
+    let g = t.state().look.grade
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Check, Screen.Grade] { t.send(.Show(screen)) }
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    assert t.state().look.grade == g
+}
+
+test "changing the wheel on another screen keeps the highlights and moves their partners" {
+    let t = open_grading()?
+    t.send(.Look(.SetRule(.Complementary)))
+    let was = t.state().look.grade
+    t.send(.Show(.Wheel))
+    t.send(.SetModel(.Paint))
+    let g = t.state().look.grade
+    assert g.highlights == was.highlights && g.shadows.hue != was.shadows.hue
+}
+
+test "without WebGL2 it paints with the canvas, and many changes ask for a single frame" {
+    let t = open_grading()?
+    t.send(.Look(.NoGpu(false)))
+    assert t.state().look.painter == .Gpu
+    t.send(.Look(.NoGpu(true)))
+    assert t.state().look.painter == .Canvas && t.state().look.queued
+    t.send(.Look(.SetAmount(0.5)))
+    assert t.state().look.queued
+    t.send(.Look(.Frame))
+    assert !t.state().look.queued
+    t.send(.Look(.SetAmount(0.6)))
+    assert t.state().look.queued
+    // The frame may arrive after leaving the screen.
+    t.send(.Show(.Wheel))
+    t.send(.Look(.Frame))
+    assert !t.state().look.queued
+}
+
+test "a zone that hardly appears in the photo is announced" {
+    let t = open_grading()?
+    let words = look_texts(.Es)
+    // Neither the blue nor the orange of the photo is dark enough to be only shadow.
+    t.send(.Look(.SetZone(.Midtones)))
+    assert t.render_html().contains(words.zone_share.replace("{share}", percent(.Es, t.state().look.share())))
+    let dark: Vec<u8> = []
+    for _ in 0u64..100u64 { for x in [4u8, 5u8, 6u8, 255u8] { dark.push(x) } }
+    t.send(.PhotoRead(.Ok([file(image.png_encode(image.Image { w: 10, h: 10, pixels: move dark })?)])))
+    assert t.render_html().contains(words.zone_faint.replace("{zone}", "medios"))
+    t.send(.Look(.SetZone(.Shadows)))
+    assert t.render_html().contains(words.zone_share.replace("{share}", "100 %"))
+}
+
+test "without a rule, the text compares the two hues" {
+    let t = open_grading()?
+    let words = look_texts(.En)
+    t.send(.Look(.SetRule(.Custom)))
+    for x in [(190.0f64, words.far.clone()), (30.0f64, words.close.clone()), (100.0f64, words.between.clone())] {
+        let (gap, phrase) = x
+        t.send(.Look(.SetZone(.Highlights)))
+        t.send(.Look(.SetAngle(40.0)))
+        t.send(.Look(.SetZone(.Shadows)))
+        t.send(.Look(.SetAngle(40.0 + gap)))
+        assert look_reason(t.state().look, .En, words, .Light) == phrase
+    }
+    t.send(.Look(.SetAmount(0.0)))
+    assert look_reason(t.state().look, .En, words, .Light) == words.single
+}

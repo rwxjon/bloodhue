@@ -5,6 +5,7 @@ test "la página lleva todo dentro y no carga nada de fuera" {
         wasm: [0u8, 97u8, 115u8, 109u8],
         css: "@font-face{src:url(\"jost.woff2\")}",
         canvas: "",
+        gpu: "window.webgl2_painter=1",
         font: [1u8, 2u8, 3u8],
         icon: [60u8, 115u8, 118u8, 103u8, 62u8],
         licenses: "MIT License, SIL OPEN FONT LICENSE",
@@ -13,6 +14,7 @@ test "la página lleva todo dentro y no carga nada de fuera" {
     assert html.contains("data:font/woff2;base64,AQID")
     assert html.contains("<link rel=\"icon\" href=\"data:image/svg+xml;base64,PHN2Zz4=\">")
     assert html.contains("lang=\"es\"")
+    assert html.contains("webgl2_painter")
     assert !html.contains("import(\"./")
     assert html.contains("MIT License, SIL OPEN FONT LICENSE")
 }

@@ -132,12 +132,18 @@ priv fn ramp(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// How much of each zone a tone has. `tone` is the cube root of the luminance, which is the Oklab
-/// lightness of a gray: 0 is black, 0.6 the gray 128 of sRGB and 1 white. The three always add up to 1.
-pub fn Zone.weight(z: Zone, tone: f64) -> f64 {
+/// How much of each zone a tone has, in the order of `ZONES`. `tone` is the cube root of the luminance,
+/// which is the Oklab lightness of a gray: 0 is black, 0.6 the gray 128 of sRGB and 1 white. The three
+/// always add up to 1.
+priv fn weights(tone: f64) -> [f64; 3] {
     let shadows = 1.0 - ramp(0.15, 0.6, tone)
     let highlights = ramp(0.6, 1.0, tone)
-    match z { .Shadows => shadows, .Midtones => 1.0 - shadows - highlights, .Highlights => highlights }
+    [shadows, 1.0 - shadows - highlights, highlights]
+}
+
+pub fn Zone.weight(z: Zone, tone: f64) -> f64 {
+    let w = weights(tone)
+    match z { .Shadows => w[0], .Midtones => w[1], .Highlights => w[2] }
 }
 
 // Oklab chroma of the strongest tint, measured at lightness 0.7. The cyans of sRGB end just above it, so
@@ -179,8 +185,9 @@ pub fn Filter.apply(f: Filter, c: Linear) -> Linear {
     let green = 0.0
     let blue = 0.0
     let shift = 0.0
+    let all = weights(tone)
     for i in 0u64..3u64 {
-        let w = ZONES[i].weight(tone)
+        let w = all[i]
         red += w * f.gains[i].r
         green += w * f.gains[i].g
         blue += w * f.gains[i].b
@@ -202,4 +209,28 @@ pub fn Filter.apply(f: Filter, c: Linear) -> Linear {
     }
     let even = out.scale(lit.luminance() / out.luminance())
     even.scale(1.0 / std.f64.max(1.0, even.max()))
+}
+
+// Enough points to know the zones of a photo to within about one percent.
+priv const SHARE_POINTS: u64 = 20_000
+
+/// Which part of the photo belongs to each zone, in the order of `ZONES`. The three add up to 1, or to 0 if
+/// there is nothing to see.
+pub fn Photo.zone_shares(p: Photo) -> [f64; 3] {
+    let count = p.rgba.len() / 4
+    let step = count / SHARE_POINTS + 1
+    let sums: [f64; 3] = [0.0, 0.0, 0.0]
+    let total = 0.0f64
+    let i = 0u64
+    while i < count {
+        let at = i * 4
+        i += step
+        if p.rgba[at + 3] == 0 { continue }
+        let c = Rgb8 { r: p.rgba[at], g: p.rgba[at + 1], b: p.rgba[at + 2] }.to_linear()
+        let w = weights(std.f64.cbrt(c.luminance()))
+        for k in 0u64..3u64 { sums[k] += w[k] }
+        total += 1.0
+    }
+    if total > 0.0 { for k in 0u64..3u64 { sums[k] = sums[k] / total } }
+    sums
 }

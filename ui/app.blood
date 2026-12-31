@@ -44,7 +44,7 @@ pub enum Mode { Hsl, Hsb, Rgb }
 
 /// Las tres formas de trabajar con la paleta, que está siempre a la vista.
 @derive(Copy, Eq, Show)
-pub enum Screen { Wheel, Photo, Check }
+pub enum Screen { Wheel, Photo, Grade, Check }
 
 /// Qué se está arrastrando.
 @derive(Copy, Eq, Show)
@@ -83,6 +83,7 @@ pub struct State {
     pub sample: Sample
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
+    pub look: Look
 }
 
 /// `blood-web` guarda el estado solo para recargar en caliente durante el desarrollo. Se conservan
@@ -168,6 +169,7 @@ pub enum Msg {
     DragEnd
     UseTheme
     SeeOnWheel
+    Look(LookMsg)
 }
 
 /// Archivos que se pueden descargar.
@@ -207,6 +209,7 @@ pub fn init(move _p: Props) -> State {
         sample: Sample { mood: .Colorful, spots: [], steps: 5, gradient: [] },
         saved: [],
         edit: .None,
+        look: new_look(),
     }
 }
 
@@ -343,6 +346,15 @@ priv fn paint_photo(p: bloodhue.Photo, mut c: web.Cmds<Msg>) {
     c.canvas2d(".shot__canvas", g.to_vec())
 }
 
+/// Paints the photo on the screens that show it.
+priv fn show_shot(mut s: State, mut c: web.Cmds<Msg>) {
+    match s.screen {
+        .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } },
+        .Grade => open_look(mut s, mut c),
+        .Wheel | .Check => {},
+    }
+}
+
 /// Empieza a trabajar con otra paleta.
 priv fn edit_saved(mut s: State, move e: SavedEdit, mut c: web.Cmds<Msg>) {
     s.edit = move e
@@ -408,7 +420,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Show(screen) => {
             s.screen = screen
             // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
-            if screen is .Photo { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } }
+            show_shot(mut s, mut c)
         },
         .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
         .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
@@ -426,6 +438,8 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             // Al cambiar de rueda se mueven las parejas, no el color que se está ajustando.
             s.palette.set(at, keep)
             refresh(mut s)
+            s.look.grade.relink(m)
+            if s.screen is .Grade { repaint(mut s.look, mut c) }
         },
         .SetHarmony(h) => { s.palette.set_rule(h); refresh(mut s) },
         .SetSpread(x) => { s.palette.set_spread(x); refresh(mut s) },
@@ -491,7 +505,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             s.shot = open_shot(files)
             take_theme(mut s)
             take_gradient(mut s)
-            if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) }
+            show_shot(mut s, mut c)
         },
         .PhotoRead(.Err(e)) => {
             s.shot = .Failed(match e { .TooLarge { .. } => .TooLarge, _ => .Unreadable })
@@ -536,6 +550,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             if !s.from_photo() { s.active = 0; use_spots(mut s) }
             s.screen = .Wheel
         },
+        .Look(x) => on_look(mut s, x, mut c),
     }
 }
 
@@ -567,6 +582,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.storage(GROUND_KEY) { move text => .Ground(move text) }
     sub.storage(LANG_KEY) { move text => .StoredLang(move text) }
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
+    listen_look(mut sub)
 }
 
 priv fn mount(mut _s: State, _env: web.Env, mut c: web.Cmds<Msg>) {

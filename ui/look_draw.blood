@@ -1,0 +1,274 @@
+/// View of the Grading screen: the photo before and after, and the controls that explain each change.
+namespace bloodhue.ui
+
+// Below this part of the photo a zone hardly shows.
+priv const FAINT_SHARE: f64 = 0.05
+
+/// Everyday name of a hue, without light or dark variants.
+priv fn hue_name(l: Lang, hue: f64) -> str { color_name(l, bloodhue.Hsl { h: hue, s: 0.9, l: 0.5 }.to_rgb()) }
+
+/// Which colors the grade adds and where, in one sentence.
+pub fn look_summary(k: Look, l: Lang, t: LookTexts) -> str {
+    let g = k.grade
+    let shadows = hue_name(l, g.shadows.hue)
+    let highlights = hue_name(l, g.highlights.hue)
+    match (g.shadows.amount > 0.0, g.highlights.amount > 0.0) {
+        (true, true) => if shadows == highlights { t.all_zones.replace("{color}", shadows) }
+            else { t.both.replace("{shadows}", shadows).replace("{highlights}", highlights) },
+        (true, false) => t.only_shadows.replace("{color}", shadows),
+        (false, true) => t.only_highlights.replace("{color}", highlights),
+        (false, false) => if g.midtones.amount > 0.0 { t.only_midtones.replace("{color}", hue_name(l, g.midtones.hue)) }
+            else { t.only_light.clone() },
+    }
+}
+
+/// Why it works. With a rule, what the rule does; without one, how far apart the two main hues are.
+pub fn look_reason(k: Look, l: Lang, t: LookTexts, m: bloodhue.Model) -> str {
+    let g = k.grade
+    let shadows = g.shadows.amount > 0.0
+    let highlights = g.highlights.amount > 0.0
+    if !shadows && !highlights { return "" }
+    if !shadows || !highlights { return t.single.clone() }
+    if !(g.rule is .Custom) { return rule_effect(l, g.rule) }
+    let gap = bloodhue.hue_gap(m.angle_of(g.shadows.hue), m.angle_of(g.highlights.hue))
+    if gap >= 140.0 { t.far.clone() } else if gap <= 50.0 { t.close.clone() } else { t.between.clone() }
+}
+
+/// How much of the photo the active zone covers, with a warning when changing it will hardly show.
+pub fn zone_share(k: Look, l: Lang, t: LookTexts, z: ZoneTexts) -> str {
+    let share = k.share()
+    if share < FAINT_SHARE { t.zone_faint.replace("{zone}", z.bare) } else { t.zone_share.replace("{share}", percent(l, share)) }
+}
+
+/// What to do first, taking into account the harmony found in the photo.
+priv fn look_start(s: State, r: bloodhue.Reading, t: LookTexts) -> str {
+    match r.verdict(s.palette.model) {
+        .Neutral => t.start_gray.clone(),
+        .Follows(m) | .Loose(m) => {
+            let known = bloodhue.GRADE_RULES.any({ h => h == m.harmony })
+            if known { t.start_own.replace("{name}", std.text.ascii_lower_str(lesson(s.lang, m.harmony).name)) } else { t.start.clone() }
+        },
+    }
+}
+
+/// A change of light, from -100 to 100, with its sign.
+priv fn signed(l: Lang, x: f64) -> str {
+    let n = std.f64.round(x * 100.0).to_i64()
+    if n < 0 { "−${percent(l, -x)}" } else if n > 0 { "+${percent(l, x)}" } else { percent(l, 0.0) }
+}
+
+// The photo
+
+/// Two copies of the photo, one on top of the other. The one on top shows only what is to the right of
+/// the divider, which is a slider as wide as the photo.
+priv fn draw_compare(s: State, t: LookTexts, mut v: web.View<Msg>) {
+    let zone = zone_texts(s.lang, s.look.zone)
+    v.div(key: "compare", class: "compare") { v => v.div(key: "both", class: "compare__photo") { v =>
+        v.attr("style", "--at:${s.look.split.to_f64() / SPLIT_MAX.to_f64()}")
+        v.el("canvas", key: "canvas", class: "shot__canvas", role: "img", label: t.canvas_label) { _ => }
+        v.el("canvas", key: "look", class: "look__canvas") { v => v.aria(.Other("hidden", "true")) }
+        // Each name is cut together with its side of the photo.
+        v.div(key: "before", class: "compare__side compare__side--before") { v => v.span { v => v.text(t.before) } }
+        v.div(key: "after", class: "compare__side compare__side--after") { v => v.span { v => v.text(if s.look.map { zone.name } else { t.after }) } }
+        v.el("input", key: "split", class: "compare__range", label: t.compare) { v =>
+            v.attr("type", "range"); v.attr("min", "0"); v.attr("max", "$SPLIT_MAX"); v.attr("step", "1")
+            v.value("${s.look.split}")
+            v.aria(.Other("valuetext", percent(s.lang, s.look.split.to_f64() / SPLIT_MAX.to_f64())))
+            v.on(web.INPUT) { ev =>
+                let x = std.num.parse_f64(ev.value) catch { std.Malformed { .. } => return .None }
+                .Some(.Look(.Split(x / SPLIT_MAX.to_f64())))
+            }
+        }
+    } }
+}
+
+// The controls
+
+priv fn draw_look_rules(s: State, t: LookTexts, mut v: web.View<Msg>) {
+    let g = s.look.grade
+    v.div(class: "glyphs", role: "group", label: t.rules_label) { v =>
+        for h in bloodhue.GRADE_RULES {
+            let l = lesson(s.lang, h)
+            let on = g.rule == h
+            v.el("button", key: l.name, class: "glyphs__option", label: l.name) { v =>
+                v.attr("type", "button")
+                if !on { tip("${l.name}. ${if h is .Custom { l.title } else { rule_effect(s.lang, h) }}", mut v) }
+                v.aria(.Pressed(on))
+                v.on_click(.Look(.SetRule(h)))
+                draw_glyph(h, mut v)
+            }
+        }
+    }
+}
+
+priv fn draw_zone_mark(s: State, z: bloodhue.Zone, mut v: web.View<Msg>) {
+    let on = z == s.look.zone
+    let k = s.look.grade.tint(z)
+    let rgb = bloodhue.Hsl { h: k.hue, s: k.amount, l: 0.55 }.to_rgb()
+    let (x, y) = mark_at(s.look, z, s.palette.model)
+    v.el("circle", class: if on { "mark mark--on" } else { "mark" }) { v =>
+        v.attr("cx", num(x)); v.attr("cy", num(y)); v.attr("r", if on { "13" } else { "10" }); v.attr("fill", rgb.hex())
+    }
+    v.el("text", class: "mark__name") { v =>
+        v.class(ink(rgb))
+        v.attr("x", num(x)); v.attr("y", num(y))
+        v.text(zone_texts(s.lang, z).initial)
+    }
+}
+
+/// The same wheel as in the first screen, with the three zones in place of the five colors.
+priv fn draw_look_wheel(s: State, t: LookTexts, mut v: web.View<Msg>) {
+    let m = s.palette.model
+    v.div(class: "wheel wheel--look", role: "img", label: t.wheel_label) { v =>
+        v.on(web.POINTER_DOWN, prevent: true) { ev => .Some(.Look(.Down(touch(ev)))) }
+        v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.Look(.Move(touch(ev)))) } }
+        v.on(web.POINTER_UP) { _ => .Some(.Look(.Up)) }
+        v.on(web.POINTER_CANCEL) { _ => .Some(.Look(.Up)) }
+        if !s.look.grade.has_color() { tip(t.tip_wheel, mut v) }
+        v.div(class: "wheel__disc") { v => v.attr("style", disc_style(m, 0.55)) }
+        v.el("svg", class: "wheel__marks") { v =>
+            v.attr("viewBox", "-112 -112 224 224")
+            for z in bloodhue.ZONES { let k = s.look.grade.tint(z); draw_line(Mark { deg: m.angle_of(k.hue), r: k.amount }, DISC, mut v) }
+            // The active mark goes last, on top of the others.
+            for z in bloodhue.ZONES { if z != s.look.zone { draw_zone_mark(s, z, mut v) } }
+            draw_zone_mark(s, s.look.zone, mut v)
+        }
+    }
+}
+
+priv fn draw_look_ranges(s: State, t: Texts, u: LookTexts, mut v: web.View<Msg>) {
+    let m = s.palette.model
+    let k = s.look.tint()
+    let angle = m.angle_of(k.hue)
+    draw_range(Range {
+        key: "look-hue", tip: t.tip_hue.clone(), label: t.hue.clone(), value: angle, max: 359, shown: "${std.f64.round(angle).to_u64() % 360}°",
+        track: track(12, { x => bloodhue.Hsl { h: m.hue_at(x * 359.0), s: 0.85, l: 0.55 } }),
+    }, mut v) { x => .Look(.SetAngle(x)) }
+    draw_range(Range {
+        key: "look-amount", tip: u.tip_amount.clone(), label: u.amount.clone(), value: k.amount * 100.0, shown: percent(s.lang, k.amount),
+        track: track(4, { x => bloodhue.Hsl { h: k.hue, s: x, l: 0.55 } }),
+    }, mut v) { x => .Look(.SetAmount(x / 100.0)) }
+    // The slider only takes positive numbers, so its center is 100.
+    draw_range(Range {
+        key: "look-light", tip: u.tip_light.clone(), label: t.brightness.clone(), value: (k.light + 1.0) * 100.0, max: 200, shown: signed(s.lang, k.light),
+        track: "#444,#ccc",
+    }, mut v) { x => .Look(.SetLight(x / 100.0 - 1.0)) }
+}
+
+/// The colors of the palette that have a hue to give.
+priv fn draw_look_palette(s: State, t: LookTexts, mut v: web.View<Msg>) {
+    let colors = s.palette.rgb()
+    let zone = zone_texts(s.lang, s.look.zone)
+    if !colors.any({ c => c.to_lab().chroma() >= bloodhue.NEUTRAL_CHROMA }) { return }
+    v.div(key: "from", class: "choice") { v =>
+        v.span(class: "choice__name") { v => v.attr("data-tip", t.tip_from_palette); v.text(t.from_palette) }
+        v.div(class: "choice__row", role: "group", label: t.from_palette) { v =>
+            for i in 0u64..colors.len() {
+                let c = colors[i]
+                if c.to_lab().chroma() < bloodhue.NEUTRAL_CHROMA { continue }
+                let hex = c.hex()
+                let key = "u$i"
+                let name = t.use_color.replace("{zone}", zone.within).replace("{n}", "${i + 1}").replace("{color}", color_name(s.lang, c))
+                v.el("button", key: key, class: "choice__option", label: name) { v =>
+                    v.class(ink(c))
+                    v.attr("type", "button")
+                    v.attr("style", "background:$hex")
+                    v.on_click(.Look(.UseColor(c)))
+                    v.text("${i + 1}")
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_look_file(s: State, t: LookTexts, mut v: web.View<Msg>) {
+    let idle = s.look.grade.is_neutral()
+    v.div(class: "look__file") { v =>
+        v.el("button", key: "download", class: "action action--main") { v =>
+            v.attr("type", "button")
+            // It would be a file that changes nothing.
+            if idle { v.attr("disabled", "") } else { tip(t.tip_download, mut v) }
+            v.on_click(.Look(.Download))
+            v.text(t.download)
+        }
+        if !idle { draw_action("reset", t.reset, t.tip_reset, .Look(.Reset), mut v) }
+    }
+    v.details(class: "more") { v =>
+        v.summary { v => v.text(t.lut_title) }
+        for x in [t.lut_what.clone(), t.lut_open.clone(), t.lut_space.clone()] { v.p(class: "quiet") { v => v.text(x) } }
+    }
+}
+
+priv fn draw_look_panel(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View<Msg>) {
+    let u = look_texts(s.lang)
+    let k = s.look
+    let m = s.palette.model
+    let name = if k.grade.has_color() { lesson(s.lang, k.grade.rule).name } else { u.title.clone() }
+    v.div(key: "look", class: "photo__read look") { v =>
+        v.div { v =>
+            v.h2(class: if name.len() > 16 { "name name--long" } else { "name" }) { v => v.text(name) }
+            v.div(class: "look__why", role: "status") { v =>
+                if k.grade.is_neutral() { v.p { v => v.text(look_start(s, r, u)) } }
+                else {
+                    v.p(class: "look__colors") { v => v.text(look_summary(k, s.lang, u)) }
+                    v.p(class: "quiet") { v => v.text(look_reason(k, s.lang, u, m)) }
+                    if k.grade.has_color() && !(k.grade.rule is .Custom) { v.p(class: "quiet") { v => v.text(u.guide) } }
+                }
+            }
+            draw_look_rules(s, u, mut v)
+        }
+        v.div(class: "look__wheel") { v =>
+            draw_look_wheel(s, u, mut v)
+            let models: [(bloodhue.Model, str, str); 2] = [
+                (.Light, t.light.clone(), t.light_note.clone()), (.Paint, t.paint.clone(), t.paint_note.clone()),
+            ]
+            draw_switch(t.model_label, models, m, mut v) { x => .SetModel(x) }
+        }
+        v.div { v =>
+            let zones: Vec<(bloodhue.Zone, str, str)> = []
+            for z in bloodhue.ZONES { zones.push((z, zone_texts(s.lang, z).name.clone(), "")) }
+            draw_switch(u.zones_label, zones, k.zone, mut v) { z => .Look(.SetZone(z)) }
+            let zone = zone_texts(s.lang, k.zone)
+            v.p(class: "quiet look__about") { v => v.text(zone.about); v.text(" "); v.text(zone_share(k, s.lang, u, zone)) }
+            v.div(class: "ranges") { v => draw_look_ranges(s, t, u, mut v) }
+            draw_look_palette(s, u, mut v)
+            v.el("button", key: "map", class: "action") { v =>
+                v.attr("type", "button")
+                tip(u.tip_map, mut v)
+                v.aria(.Pressed(k.map))
+                v.on_click(.Look(.Map(!k.map)))
+                v.text(u.map)
+            }
+        }
+        v.div { v => draw_look_file(s, u, mut v) }
+    }
+}
+
+priv fn draw_look(s: State, t: Texts, mut v: web.View<Msg>) {
+    let ready = s.shot is .Ready(_)
+    v.main(key: "grade", class: if ready { "photo photo--ready photo--look" } else { "photo" }) { v =>
+        if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
+        draw_picker(s, t, mut v)
+        match s.shot {
+            .Ready(shot) => {
+                draw_compare(s, look_texts(s.lang), mut v)
+                draw_look_panel(s, shot.reading, t, mut v)
+            },
+            .Failed(e) => draw_photo_fault(e, t, mut v),
+            .Reading | .Empty => {},
+        }
+    }
+}
+
+/// What the help button explains on this screen.
+priv fn look_help(s: State, t: Texts) -> Vec<(str, str)> {
+    let u = look_texts(s.lang)
+    let out: Vec<(str, str)> = [(u.nav.clone(), u.tip_wheel.clone())]
+    for h in bloodhue.GRADE_RULES { if !(h is .Custom) { out.push((lesson(s.lang, h).name.clone(), rule_effect(s.lang, h))) } }
+    out.push((t.hue.clone(), t.tip_hue.clone()))
+    out.push((u.amount.clone(), u.tip_amount.clone()))
+    out.push((t.brightness.clone(), u.tip_light.clone()))
+    out.push((u.from_palette.clone(), u.tip_from_palette.clone()))
+    out.push((u.map.clone(), u.tip_map.clone()))
+    out
+}
