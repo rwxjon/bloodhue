@@ -68,7 +68,13 @@ pub enum Drag { None, Wheel, Spot }
 /// Cambio pendiente en las paletas guardadas. Se aplica sobre lo que haya guardado en ese momento,
 /// para no pisar lo que se guarde en otra pestaña.
 @derive(Eq, Show)
-pub enum SavedEdit { None, Add(Vec<bloodhue.Rgb8>), Remove(Vec<bloodhue.Rgb8>) }
+pub enum SavedEdit {
+    None
+    Add(Vec<bloodhue.Rgb8>)
+    Remove(Vec<bloodhue.Rgb8>)
+    /// Puts one that was deleted back in its place.
+    Restore(u64, Vec<bloodhue.Rgb8>)
+}
 
 @derive(Eq, Show)
 pub struct State {
@@ -97,6 +103,8 @@ pub struct State {
     pub text_at: u64
     pub back_at: u64
     pub shot: PhotoState
+    /// How many photos have been opened. Tells which one the points of a step belong to.
+    pub photos: u64
     /// Files of the sample photos and which one is open.
     pub examples: Vec<Vec<u8>>
     pub example: Option<u64>
@@ -119,6 +127,7 @@ pub struct State {
     pub scrolled: bool
     pub share: Share
     pub arrival: Arrival
+    pub history: History
 }
 
 /// `blood-web` guarda el estado solo para recargar en caliente durante el desarrollo. Se conservan
@@ -205,7 +214,8 @@ pub enum Msg {
     SpotTap(Touch)
     SelectSpot(u64)
     SpotKey(u64, str, bool)
-    Hush(bool)
+    /// A key or the pointer was pressed, anywhere on the page.
+    Pressed(Press)
     DragEnd
     UseTheme
     SeeOnWheel
@@ -222,6 +232,12 @@ pub enum Msg {
     CloseShare
     KeepArrival
     DismissArrival
+    Undo
+    Redo
+    /// The keyboard has been still for a moment.
+    Paused
+    /// The field with the code undoes and redoes what is typed in it by itself.
+    LeaveToField
 }
 
 /// Archivos que se pueden descargar.
@@ -264,6 +280,7 @@ pub fn init(move p: Props) -> State {
         text_at: 4,
         back_at: 2,
         shot: .Empty,
+        photos: 0,
         examples: move files,
         example: .None,
         styles: move styles,
@@ -280,6 +297,7 @@ pub fn init(move p: Props) -> State {
         scrolled: false,
         share: .Closed,
         arrival: .None,
+        history: History {},
     }
 }
 
@@ -458,6 +476,7 @@ priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
 /// Shows a photo that was just opened, with its palette and its gradient.
 priv fn show_shot(mut s: State, move opened: PhotoState, mut c: web.Cmds<Msg>) {
     s.shot = move opened
+    s.photos += 1
     take_theme(mut s)
     take_gradient(mut s)
     paint_shot(mut s, mut c)
@@ -469,19 +488,20 @@ priv fn edit_saved(mut s: State, move e: SavedEdit, mut c: web.Cmds<Msg>) {
     c.storage_get(SAVED_KEY)
 }
 
+priv fn put_saved(mut all: Vec<Vec<bloodhue.Rgb8>>, at: u64, p: Vec<bloodhue.Rgb8>) {
+    all.retain { q => q != p }
+    all.insert(std.num.min(at, all.len()), p.clone()) catch { std.NotFound => return }
+    all.truncate(MAX_SAVED)
+}
+
 priv fn apply_saved(mut s: State, text: Option<str>, mut c: web.Cmds<Msg>) {
     let all = match text { .Some(t) => bloodhue.read_saved(t), .None => [] }
     let changed = !(s.edit is .None)
     match s.edit {
         .None => {},
         // La última guardada va primero, y guardar dos veces la misma no la repite.
-        .Add(p) => {
-            all.retain { q => q != p }
-            let rest = move all
-            all = [p.clone()]
-            for q in rest { all.push(q.clone()) }
-            all.truncate(MAX_SAVED)
-        },
+        .Add(p) => put_saved(mut all, 0, p),
+        .Restore(at, p) => put_saved(mut all, at, p),
         .Remove(p) => { all.retain { q => q != p } },
     }
     if changed { c.storage_set(SAVED_KEY, bloodhue.write_saved(all)) }
@@ -533,20 +553,27 @@ priv fn open_screen(mut s: State, screen: Screen, mut c: web.Cmds<Msg>) {
     c.scroll_to(0.0, 0.0)
 }
 
+/// Shows a screen and paints what it needs.
+priv fn show(mut s: State, screen: Screen, mut c: web.Cmds<Msg>) {
+    if screen is .InUse && !(s.screen is .InUse) { s.used.back = s.screen; open_place(mut s, mut c) }
+    open_screen(mut s, screen, mut c)
+    if screen is .Practice { return_to_daily(mut s.practice) }
+    // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
+    paint_shot(mut s, mut c)
+}
+
 pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
+    let silent = is_silent(msg)
+    let partial = is_partial(msg)
+    let was = moment(s)
     react(mut s, move msg, mut c)
+    if !silent { note_step(mut s, move was, partial) }
     repaint_use(mut s, mut c)
 }
 
 priv fn react(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
     match move msg {
-        .Show(screen) => {
-            if screen is .InUse && !(s.screen is .InUse) { s.used.back = s.screen; open_place(mut s, mut c) }
-            open_screen(mut s, screen, mut c)
-            if screen is .Practice { return_to_daily(mut s.practice) }
-            // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
-            paint_shot(mut s, mut c)
-        },
+        .Show(screen) => show(mut s, screen, mut c),
         .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
         .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
         // Manda lo que se eligió a mano; si no hay nada, se pregunta al navegador.
@@ -570,7 +597,13 @@ priv fn react(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .SetHarmony(h) => { s.palette.set_rule(h); refresh(mut s) },
         .SetSpread(x) => { s.palette.set_spread(x); refresh(mut s) },
         .SetMode(m) => { s.mode = m },
-        .Hush(on) => { s.hushed = on },
+        .Pressed(x) => {
+            on_press(mut s, x)
+            // All that can change on screen is the help, which goes away or comes back.
+            let hush = x is .Escape
+            if s.hushed == hush { c.skip_draw() }
+            s.hushed = hush
+        },
         .Select(i) => { s.active = i; s.used_band = true; refresh(mut s) },
         .WheelDown(t) => {
             s.drag = .Wheel
@@ -622,6 +655,7 @@ priv fn react(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .DropSaved(i) => {
             if i >= s.saved.len() { c.skip_draw(); return }
             let p = s.saved[i].clone()
+            add_step(mut s, .Saved(i, p.clone(), true))
             edit_saved(mut s, .Remove(move p), mut c)
         },
         .PhotoChosen => {
@@ -705,6 +739,10 @@ priv fn react(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .CloseShare => c.close_dialog(web.Id.root().child(SHARE_KEY)),
         .KeepArrival => { let p = s.palette.rgb(); edit_saved(mut s, .Add(move p), mut c); s.arrival = .Kept },
         .DismissArrival => { s.arrival = .None },
+        .Undo => undo(mut s, mut c),
+        .Redo => redo(mut s, mut c),
+        .Paused => { s.history.open = false; c.skip_draw() },
+        .LeaveToField => { c.stop_propagation(); c.skip_draw() },
     }
 }
 
@@ -728,8 +766,6 @@ pub fn lead_color(r: bloodhue.Reading, model: bloodhue.Model) -> Option<(bloodhu
 }
 
 pub fn listen(s: State, mut sub: web.Subs<Msg>) {
-    sub.window_key("help") { move ev => .Hush(ev.key.key == "Escape") }
-    if s.hushed { sub.window_pointer_down() { _ => .Hush(false) } }
     sub.files(FILE_KEY) { move r => .PhotoRead(move r) }
     sub.files(STYLE_KEY) { move r => .StyleRead(move r) }
     sub.clipboard(COPY_KEY) { ok => .Copied(ok) }
@@ -743,6 +779,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     listen_learn(s, mut sub)
     listen_use(s, mut sub)
     listen_down(s, mut sub)
+    listen_history(s, mut sub)
 }
 
 priv fn mount(mut s: State, env: web.Env, mut c: web.Cmds<Msg>) {

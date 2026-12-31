@@ -149,11 +149,11 @@ test "the divider stays inside the photo" {
 test "there is nothing to download or undo until something changes" {
     let t = open_grading()?
     let words = look_texts(.Es)
-    assert t.render_html().contains("disabled") && !t.render_html().contains(words.tip_reset)
+    assert t.render_html().contains(" disabled") && !t.render_html().contains(words.tip_reset)
     t.send(.Look(.SetLight(0.3)))
-    assert !t.render_html().contains("disabled") && t.render_html().contains(words.only_light)
+    assert !t.render_html().contains(" disabled") && t.render_html().contains(words.only_light)
     t.send(.Look(.Reset))
-    assert t.state().look.grade.is_neutral() && t.render_html().contains("disabled")
+    assert t.state().look.grade.is_neutral() && t.render_html().contains(" disabled")
 }
 
 test "the grade survives other screens and other photos" {

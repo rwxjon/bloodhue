@@ -248,7 +248,7 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
         .SetStrength(x) => { s.look.grade.strength = x },
         // The photo to copy from has a new canvas every time it shows up again.
         .SetStart(x) => { s.look.start = x; paint_source(s, mut c); return },
-        .StyleChosen => { s.look.source = .Reading; read_file(STYLE_KEY, STYLE_FIELD, mut c); return },
+        .StyleChosen => { set_source(mut s, .Reading); read_file(STYLE_KEY, STYLE_FIELD, mut c); return },
         .OpenStyle(i) => {
             if i >= s.styles.len() { c.skip_draw(); return }
             let .Ok(photo) = open_file(s.styles[i]) else { return }
@@ -290,7 +290,7 @@ priv fn on_look(mut s: State, msg: LookMsg, mut c: web.Cmds<Msg>) {
         .Cancel => { s.look.held = false; s.look.tap = .None; return },
         .Split(x) => { s.look.split = std.f64.round(bloodhue.unit(x) * SPLIT_MAX.to_f64()).to_u64(); return },
         .Map(on) => { s.look.map = on },
-        .Reset => { s.look.grade = bloodhue.Grade {}; s.look.source = .Empty; s.look.map = false },
+        .Reset => { s.look.grade = bloodhue.Grade {}; set_source(mut s, .Empty); s.look.map = false },
         .Download => { c.download("bloodhue.cube", s.look.grade.lut().cube()); c.skip_draw(); return },
         .Profile => {
             let p = s.look.grade.profile()

@@ -93,9 +93,9 @@ test "the copy is adjusted like any other grade, and can be made again" {
 test "with no style at all there is nothing to download" {
     let t = open_copying()?
     t.send(.Look(.OpenStyle(0)))
-    assert !t.render_html().contains("disabled")
+    assert !t.render_html().contains(" disabled")
     t.send(.Look(.SetStrength(0.0)))
-    assert t.render_html().contains("disabled")
+    assert t.render_html().contains(" disabled")
 }
 
 test "another photo gets its own copy, unless the grade was adjusted by hand" {

@@ -1,0 +1,311 @@
+/// Undo and redo.
+///
+/// There is a single line of steps for the whole app. A step keeps the work as it was before a change: the palette,
+/// the grade and the way the places are painted. No control has to say that it can be undone: `note_step` compares the
+/// work before and after every message.
+///
+/// What only changes what is on screen is not work: the screen, the language, the ground, the tabs. The open photo is not
+/// either, because each one takes megabytes. The rounds of Practice are scored, so they are never undone. The steps live
+/// in memory, like the palette: both start again with the page.
+namespace bloodhue.ui
+
+/// What a step brings back.
+@derive(Eq, Show)
+pub struct Moment {
+    pub palette: bloodhue.Palette
+    /// The color that was being adjusted.
+    pub active: u64
+    /// Which photo the points belong to. See `State.photos`.
+    pub photo: u64
+    pub mood: bloodhue.Mood
+    pub spots: Vec<bloodhue.Spot>
+    pub grade: bloodhue.Grade
+    pub copied: bloodhue.Grade
+    pub zone: bloodhue.Zone
+    pub start: Start
+    pub setting: Setting
+    /// The leading color and the chosen ones of each place, in the order of `SETTINGS`.
+    pub plans: Vec<(u64, Option<Vec<u64>>)>
+}
+
+@derive(Eq, Show)
+pub enum Step {
+    /// The moment to go to and, if it had another one, the photo its style came from.
+    Change(Moment, Option<Source>)
+    /// A saved palette, its place in the list and whether it was there.
+    Saved(u64, Vec<bloodhue.Rgb8>, bool)
+}
+
+/// What was pressed. Tab goes to another control, and Escape puts the help aside.
+@derive(Copy, Eq, Show)
+pub enum Press { Pointer, Key, Tab, Escape }
+
+@derive(Copy, Eq, Show)
+pub enum Said { Nothing, Undone, Redone }
+
+@derive(Eq, Show)
+pub struct History {
+    /// The last one is the next to be undone, or redone.
+    pub past: Vec<Step> = []
+    pub future: Vec<Step> = []
+    /// The last step is still being made, and what a slider, the wheel or the keyboard sends joins it.
+    pub open: bool = false
+    /// The keyboard was used last. A key has no end as a drag has, so its step ends with a pause.
+    pub by_key: bool = false
+    /// Changes each time the open step grows, to start counting the pause again.
+    pub beat: u64 = 0
+    /// The photo whose style has just been replaced, until the step is noted.
+    pub left: Option<Source> = .None
+    pub said: Said = .Nothing
+}
+
+pub const MAX_STEPS: u64 = 100
+/// Steps that keep the photo of a style. The older ones only keep the grade it gave.
+pub const MAX_STYLES: u64 = 8
+priv const PAUSE_SECONDS: i64 = 1
+pub const SAVED_POP: str = "saved"
+
+// Noting
+
+priv fn moment(s: State) -> Moment {
+    let plans: Vec<(u64, Option<Vec<u64>>)> = []
+    for x in s.used.places { plans.push((x.lead, x.chosen.clone())) }
+    Moment {
+        palette: s.palette.clone(), active: s.active, photo: s.photos, mood: s.sample.mood, spots: s.sample.spots.clone(),
+        grade: s.look.grade.clone(), copied: s.look.copied.clone(), zone: s.look.zone, start: s.look.start,
+        setting: s.used.setting, plans: move plans,
+    }
+}
+
+/// Whether two palettes look the same. The hue of a gray, for example, is not worth a step.
+priv fn same_palette(a: bloodhue.Palette, b: bloodhue.Palette) -> bool { a.rule == b.rule && a.model == b.model && a.rgb() == b.rgb() }
+
+priv fn Moment.same(a: Moment, b: Moment) -> bool {
+    same_palette(a.palette, b.palette) && a.grade == b.grade && a.plans == b.plans && !moved_spots(a, b)
+}
+
+/// Whether the points are in other places of the same photo. A point can move without finding another color.
+priv fn moved_spots(a: Moment, b: Moment) -> bool { a.photo == b.photo && a.spots != b.spots }
+
+/// Whether it is part of something longer, like a drag or a code that is being typed.
+priv fn is_partial(m: Msg) -> bool {
+    match m {
+        .WheelDown(_) | .WheelMove(_) | .SpotDown(_) | .SpotMove(_) | .SpotKey(_, _, _) => true,
+        .SetAngle(_) | .SetColor(_) | .SetRgb(_) | .SetSpread(_) | .TypeHex(_) => true,
+        .Look(x) => x is .SetAngle(_) | .SetAmount(_) | .SetLight(_) | .SetSaturation(_) | .SetStrength(_) | .Move(_),
+        _ => false,
+    }
+}
+
+/// Whether its changes are left out. When Grading opens, a copied style fits itself to the open photo.
+priv fn is_silent(m: Msg) -> bool { m is .Undo | .Redo | .Show(_) }
+
+priv fn add_step(mut s: State, move x: Step) {
+    s.history.past.push(move x)
+    s.history.future.clear()
+    s.history.said = .Nothing
+    s.history.open = false
+    trim(mut s.history.past)
+}
+
+/// Drops what is too old.
+priv fn trim(mut past: Vec<Step>) {
+    if past.len() > MAX_STEPS { let _ = past.remove(0) catch { std.NotFound => return } }
+    let photos: u64 = 0
+    for k in 0u64..past.len() {
+        let i = past.len() - 1 - k
+        if !(past[i] is .Change(_, .Some(.Ready(_)))) { continue }
+        photos += 1
+        if photos > MAX_STYLES { past[i] = without_photo(past.replace(i, .Saved(0, [], false)) catch { std.NotFound => return }) }
+    }
+}
+
+priv fn without_photo(move x: Step) -> Step { match move x { .Change(moment, _) => .Change(move moment, .Some(.Empty)), other => move other } }
+
+/// Notes what a message has changed since `was`, if it changed any of the work.
+priv fn note_step(mut s: State, move was: Moment, partial: bool) {
+    let now = moment(s)
+    let copied = s.history.left is .Some(_) && s.look.source is .Ready(_)
+    if was.same(now) && !copied { return }
+    s.history.beat += 1
+    if s.history.open && partial {
+        let back = match s.history.past[s.history.past.len() - 1] { .Change(first, .None) => first.same(now), _ => false }
+        // A drag that comes back to where it started has changed nothing.
+        if back { let _ = s.history.past.pop() catch { std.NotFound => return }; s.history.open = false }
+        return
+    }
+    // While another photo is being read, the one before it is still to be noted.
+    let source: Option<Source> = if was.grade == now.grade && !copied || s.look.source is .Reading { .None } else { std.mem.take(mut s.history.left) }
+    add_step(mut s, .Change(move was, move source))
+    s.history.open = partial
+}
+
+/// Changes the photo to copy a style from. The one there was goes with the step that is about to be noted.
+priv fn set_source(mut s: State, move x: Source) {
+    let was = std.mem.replace(mut s.look.source, move x)
+    if s.history.left is .None && was is .Ready(_) | .Empty { s.history.left = .Some(move was) }
+}
+
+/// Every press starts a step, except for keys in a row.
+priv fn on_press(mut s: State, x: Press) {
+    let by_key = !(x is .Pointer)
+    if !by_key || !s.history.by_key || x is .Tab { s.history.open = false }
+    s.history.by_key = by_key
+}
+
+// Going back and forward
+
+/// A deleted palette can come back on any screen. The rest needs the palette in sight, so that Learn and Practice, where
+/// the change would not be seen, are not left by surprise.
+priv fn State.can_bring(s: State, steps: [Step]) -> bool {
+    !steps.is_empty() && (s.screen.has_palette() || steps[steps.len() - 1] is .Saved(_, _, _))
+}
+
+pub fn State.can_undo(s: State) -> bool { s.can_bring(s.history.past) }
+pub fn State.can_redo(s: State) -> bool { s.can_bring(s.history.future) }
+
+/// Whether the last thing done was to delete a saved palette.
+pub fn State.has_dropped(s: State) -> bool {
+    let past = s.history.past
+    !past.is_empty() && past[past.len() - 1] is .Saved(_, _, _)
+}
+
+priv fn undo(mut s: State, mut c: web.Cmds<Msg>) {
+    // The share window shows a picture of the palette, and covers the rest.
+    if !s.can_undo() || !(s.share is .Closed) { c.skip_draw(); return }
+    let step = s.history.past.pop() catch { std.NotFound => return }
+    let other = bring(mut s, move step, mut c)
+    s.history.future.push(move other)
+    s.history.said = .Undone
+}
+
+priv fn redo(mut s: State, mut c: web.Cmds<Msg>) {
+    if !s.can_redo() || !(s.share is .Closed) { c.skip_draw(); return }
+    let step = s.history.future.pop() catch { std.NotFound => return }
+    let other = bring(mut s, move step, mut c)
+    s.history.past.push(move other)
+    s.history.said = .Redone
+}
+
+/// Puts back what a step keeps, and returns the step that leads here again.
+priv fn bring(mut s: State, move x: Step, mut c: web.Cmds<Msg>) -> Step {
+    s.history.open = false
+    match move x {
+        .Change(moment, source) => bring_moment(mut s, move moment, move source, mut c),
+        .Saved(at, colors, there) => {
+            edit_saved(mut s, if there { .Restore(at, colors.clone()) } else { .Remove(colors.clone()) }, mut c)
+            c.show_popover(web.Id.root().child(SAVED_POP))
+            .Saved(at, move colors, !there)
+        },
+    }
+}
+
+priv fn bring_moment(mut s: State, move to: Moment, move source: Option<Source>, mut c: web.Cmds<Msg>) -> Step {
+    let was = moment(s)
+    let recolored = !same_palette(was.palette, to.palette)
+    let repainted = was.plans != to.plans
+    let moved = moved_spots(was, to)
+    if to.photo == s.photos { s.sample.mood = to.mood; s.sample.spots = to.spots.clone() }
+    s.palette = to.palette.clone()
+    if recolored { s.active = to.active; refresh(mut s) }
+    let left = bring_grade(mut s, to, move source)
+    let regraded = was.grade != s.look.grade
+    if regraded { s.look.zone = to.zone; s.look.start = to.start }
+    if repainted { bring_plans(mut s, to, mut c) }
+    // The palette is in sight on all these screens. The rest is seen only on its own.
+    let seen: Screen = if recolored { s.screen } else if regraded { .Grade } else if repainted { .InUse } else if moved { .Photo } else { s.screen }
+    if seen != s.screen { show(mut s, seen, mut c) }
+    else if s.screen is .Grade && (regraded || left is .Some(_)) { paint_source(s, mut c); repaint(mut s.look, mut c) }
+    .Change(move was, move left)
+}
+
+/// Returns the photo that gave the style until now, if the step has another one.
+priv fn bring_grade(mut s: State, to: Moment, move source: Option<Source>) -> Option<Source> {
+    s.look.grade = to.grade.clone()
+    s.look.copied = to.copied.clone()
+    s.history.left = .None
+    let left: Option<Source> = .None
+    if move source is .Some(x) {
+        set_source(mut s, move x)
+        left = .Some(std.mem.take(mut s.history.left) ?? .Empty)
+    }
+    // Another photo may have been opened since then.
+    if s.look.own is .Some(own) { let open = own.clone(); adapt_copy(mut s.look, move open) }
+    left
+}
+
+priv fn bring_plans(mut s: State, to: Moment, mut c: web.Cmds<Msg>) {
+    for i in 0u64..to.plans.len() {
+        let (lead, chosen) = to.plans[i]
+        s.used.places[i].lead = lead
+        s.used.places[i].chosen = chosen.clone()
+    }
+    s.used.bare = false
+    s.used.under = .None
+    s.used.setting = to.setting
+    if s.screen is .InUse { open_place(mut s, mut c) }
+}
+
+priv fn listen_history(s: State, mut sub: web.Subs<Msg>) {
+    sub.window_pointer_down() { _ => .Pressed(.Pointer) }
+    sub.window_key("press") { move ev => .Pressed(match ev.key.key { "Escape" => .Escape, "Tab" => .Tab, _ => .Key }) }
+    // blood-web counts sliders as fields to type in, and they keep the focus after a drag. The only field with text
+    // stops these keys itself (`draw_color`).
+    let ctrl = web.ShortcutOptions { ctrl: true, repeat: true, ignore_inputs: false }
+    let cmd = web.ShortcutOptions { ctrl: false, meta: true, ..ctrl }
+    for o in [ctrl, cmd] {
+        sub.shortcut("z", .Undo, o)
+        sub.shortcut("z", .Redo, web.ShortcutOptions { shift: true, ..o })
+    }
+    sub.shortcut("y", .Redo, ctrl)
+    if s.history.open && s.history.by_key { sub.after("pause${s.history.beat}", std.time.seconds(PAUSE_SECONDS), .Paused) }
+}
+
+// The view
+
+priv fn draw_arrow(s: State, w: HistoryTexts, back: bool, mut v: web.View<Msg>) {
+    let ready = if back { s.can_undo() } else { s.can_redo() }
+    v.el("button", key: if back { "undo" } else { "redo" }, class: "history__go", label: if back { w.undo } else { w.redo }) { v =>
+        if !back { v.class("history__go--redo") }
+        v.attr("type", "button")
+        v.attr("data-tip", if back { w.tip_undo } else { w.tip_redo })
+        v.aria(.Other("keyshortcuts", if back { "Control+Z Meta+Z" } else { "Control+Y Control+Shift+Z Meta+Shift+Z" }))
+        // Not `disabled`: whoever gets to the end with the keyboard would lose their place.
+        if !ready { v.aria(.Other("disabled", "true")) }
+        v.on_click(if back { .Undo } else { .Redo })
+        v.el("svg", class: "history__arrow") { v =>
+            v.attr("viewBox", "0 0 24 24")
+            v.aria(.Other("hidden", "true"))
+            v.el("path") { v => v.attr("d", "M8.5 5 4 9.5 8.5 14M4 9.5h10.5a5.25 5.25 0 0 1 0 10.5H11") }
+        }
+    }
+}
+
+/// The two arrows, where there is a palette. In small windows they appear with the first change, over the palette.
+priv fn draw_history(s: State, mut v: web.View<Msg>) {
+    if !s.screen.has_palette() { return }
+    let w = history_texts(s.lang)
+    let empty = s.history.past.is_empty() && s.history.future.is_empty()
+    v.div(key: "history", class: if empty { "history history--empty" } else { "history" }, role: "group", label: w.title) { v =>
+        draw_arrow(s, w, true, mut v)
+        draw_arrow(s, w, false, mut v)
+        v.p(key: "said", class: "visually-hidden", role: "status") { v =>
+            v.text(match s.history.said {
+                .Nothing => "",
+                .Undone => w.undone.replace("{n}", "${s.history.past.len()}"),
+                .Redone => w.redone.replace("{n}", "${s.history.future.len()}"),
+            })
+        }
+    }
+}
+
+/// At the end of the saved palettes, so that the rest do not move while several are being deleted.
+priv fn draw_dropped(s: State, mut v: web.View<Msg>) {
+    v.div(key: "dropped", role: "status") { v =>
+        if !s.has_dropped() { return }
+        let w = history_texts(s.lang)
+        v.class("dropped")
+        v.p(class: "quiet") { v => v.text(w.dropped) }
+        v.button("undo", w.undo, .Undo, class: "action")
+    }
+}
