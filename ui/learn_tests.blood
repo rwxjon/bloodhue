@@ -1,0 +1,143 @@
+namespace bloodhue.ui
+
+/// Opens Learn with this contrast on screen.
+priv fn learning(axis: bloodhue.Axis) -> web.TestApp<State, Msg> fails { std.NotFound } {
+    let t = open_app()?
+    t.send(.Show(.Learn))
+    t.send(.Learn(.SetAxis(axis)))
+    t
+}
+
+/// The pointer on a picture of 800 by 600, where each square can go 112 pixels.
+priv fn on_scene(x: f64) -> Touch { Touch { x, y: 300.0, w: 800.0, h: 600.0, pointer: 1 } }
+
+test "the lessons take the place of the palette, and only the ready one opens" {
+    for lang in [Lang.Es, Lang.En] {
+        let t = learning(.Lightness)?
+        t.send(.SetLang(lang))
+        let html = t.render_html()
+        assert html.contains("class=\"topics\"") && !html.contains("class=\"band\"")
+        for x in TOPICS { assert html.contains(topic_name(lang, x)) }
+        assert std.text.count(html, "class=\"topic\"") == TOPICS.len()
+        assert std.text.count(html, ">${learn_texts(lang).soon}<") == TOPICS.len() - 1
+        t.send(.Show(.Wheel))
+        assert t.render_html().contains("class=\"band\"") && !t.render_html().contains("class=\"topics\"")
+    }
+}
+
+test "the answer and the code of the squares wait until they touch" {
+    for lang in [Lang.Es, Lang.En] {
+        for axis in CONTRASTS {
+            let t = learning(axis)?
+            t.send(.SetLang(lang))
+            let words = contrast_text(lang, axis)
+            let code = ">${t.state().learn.pair().patch.hex()}<"
+            let asked = t.render_html()
+            assert asked.contains(words.ask) && asked.contains(words.hint)
+            assert !asked.contains(words.answer) && !asked.contains(words.why) && !asked.contains(words.use_it) && !asked.contains(code)
+            t.send(.Learn(.Join(true)))
+            let told = t.render_html()
+            assert told.contains(words.answer) && told.contains(words.why) && told.contains(words.use_it) && !told.contains(words.ask)
+            assert std.text.count(told, code) == 2
+            // Knowing the answer does not undo the effect, so the squares can go back to compare.
+            t.send(.Learn(.Join(false)))
+            assert t.state().learn.apart == 1.0 && t.render_html().contains(words.answer)
+        }
+    }
+}
+
+test "the backgrounds are named, so the lesson does not depend on color alone" {
+    for axis in CONTRASTS {
+        let t = learning(axis)?
+        let p = t.state().learn.pair()
+        for c in [p.left, p.right] { assert t.render_html().contains(">${color_name(.Es, c)}<") }
+        assert color_name(.Es, p.left) != color_name(.Es, p.right)
+    }
+}
+
+test "either square can be dragged to the other, and both move" {
+    // From each side, half of the way and then the rest.
+    for x in [(200.0f64, 256.0f64, 312.0f64), (600.0, 544.0, 488.0)] {
+        let (from, half, end) = x
+        let t = learning(.Lightness)?
+        t.send(.Learn(.PullSquares(on_scene(half))))
+        assert t.state().learn.apart == 1.0
+        t.send(.Learn(.GrabSquares(on_scene(from))))
+        assert t.state().learn.apart == 1.0
+        t.send(.Learn(.PullSquares(on_scene(half))))
+        assert std.f64.abs(t.state().learn.apart - 0.5) < 1.0e-9 && !t.state().learn.seen
+        t.send(.Learn(.PullSquares(on_scene(end))))
+        assert t.state().learn.apart == 0.0 && t.state().learn.seen
+        // Pulling back sets them apart again, never further than their places.
+        t.send(.Learn(.PullSquares(on_scene(from + (from - end) * 3.0))))
+        assert t.state().learn.apart == 1.0 && t.state().learn.seen
+        t.send(.Learn(.LetGo))
+        t.send(.Learn(.PullSquares(on_scene(end))))
+        assert t.state().learn.apart == 1.0
+    }
+}
+
+test "squares let go almost together end up touching, and the rest stay where they are" {
+    let t = learning(.Hue)?
+    t.send(.Learn(.GrabSquares(on_scene(200.0))))
+    t.send(.Learn(.PullSquares(on_scene(256.0))))
+    t.send(.Learn(.LetGo))
+    assert std.f64.abs(t.state().learn.apart - 0.5) < 1.0e-9 && !t.state().learn.seen
+    t.send(.Learn(.GrabSquares(on_scene(256.0))))
+    t.send(.Learn(.PullSquares(on_scene(304.0))))
+    t.send(.Learn(.LetGo))
+    assert t.state().learn.apart == 0.0 && t.state().learn.seen
+}
+
+test "next goes through the three contrasts, and each one starts by asking" {
+    let t = learning(CONTRASTS[0])?
+    for i in 0u64..CONTRASTS.len() {
+        let k = t.state().learn
+        assert k.axis == CONTRASTS[i] && !k.seen && k.apart == 1.0
+        assert !t.render_html().contains(">${learn_texts(.Es).next}<")
+        t.send(.Learn(.Join(true)))
+        assert t.render_html().contains(">${learn_texts(.Es).next}<") == (i + 1 < CONTRASTS.len())
+        t.send(.Learn(.Next))
+    }
+    // After the last one there is nowhere to go.
+    assert t.state().learn.axis == CONTRASTS[CONTRASTS.len() - 1] && t.state().learn.seen
+}
+
+test "the wheel turns both backgrounds from wherever it is held" {
+    let t = learning(.Hue)?
+    let was = t.state().learn.hue
+    t.send(.Learn(.TurnDial(at(90.0, 0.8))))
+    assert t.state().learn.hue == was
+    t.send(.Learn(.GrabDial(at(300.0, 0.8))))
+    assert std.f64.abs(t.state().learn.hue - was) < 1.0e-9
+    t.send(.Learn(.TurnDial(at(40.0, 0.5))))
+    assert bloodhue.hue_gap(t.state().learn.hue, was + 100.0) < 1.0e-6
+    // The center has no angle.
+    t.send(.Learn(.TurnDial(at(0.0, 0.0))))
+    assert bloodhue.hue_gap(t.state().learn.hue, was + 100.0) < 1.0e-6
+    t.send(.Learn(.LetGo))
+    t.send(.Learn(.TurnDial(at(90.0, 0.8))))
+    assert bloodhue.hue_gap(t.state().learn.hue, was + 100.0) < 1.0e-6
+    assert t.render_html().contains("luz (RGB)")
+}
+
+test "the sliders change the backgrounds and never the squares" {
+    for axis in CONTRASTS {
+        let t = learning(axis)?
+        let was = t.state().learn.pair()
+        t.send(.Learn(if axis is .Hue { .SetHue(200.0) } else { .SetForce(0.2) }))
+        let now = t.state().learn.pair()
+        assert now.patch == was.patch && now.left != was.left
+    }
+}
+
+test "learning does not touch the palette, and opening a saved one leaves the screen" {
+    let t = learning(.Hue)?
+    let was = t.state().palette.clone()
+    for msg in [LearnMsg.Join(true), LearnMsg.SetHue(120.0), LearnMsg.Next, LearnMsg.SetForce(0.5)] { t.send(.Learn(msg)) }
+    assert t.state().palette == was
+    t.send(.Save)
+    t.send(.Saved(.None))
+    t.send(.OpenSaved(0))
+    assert t.state().screen is .Wheel
+}

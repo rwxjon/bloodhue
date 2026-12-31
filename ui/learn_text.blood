@@ -1,0 +1,145 @@
+/// Texts of the Learn screen, in both languages.
+namespace bloodhue.ui
+
+pub struct LearnTexts {
+    pub nav: str
+    pub tip_nav: str
+    pub topics_label: str
+    /// A lesson that is not ready yet.
+    pub soon: str
+    pub scene_label: str
+    pub join: str
+    pub split: str
+    pub next: str
+    pub force: str
+    pub tip_force: str
+    pub vivid: str
+    pub tip_vivid: str
+    pub dial_label: str
+    /// `{wheel}` is the short name of the wheel.
+    pub dial_note: str
+}
+
+/// What simultaneous contrast does to one of the three axes of color.
+pub struct ContrastTexts {
+    pub ask: str
+    pub hint: str
+    pub answer: str
+    pub why: str
+    /// What it is good for in a photo or in the app.
+    pub use_it: str
+}
+
+pub fn learn_texts(l: Lang) -> LearnTexts { match l { .Es => es_learn(), .En => en_learn() } }
+
+pub fn topic_name(l: Lang, x: Topic) -> str {
+    match l {
+        .Es => match x {
+            .Around => "Contraste",
+            .Light => "Luz",
+            .Saturation => "Saturación",
+            .Temperature => "Temperatura",
+            .Proportion => "Proporción",
+            .Culture => "Cultura",
+        },
+        .En => match x {
+            .Around => "Contrast",
+            .Light => "Light",
+            .Saturation => "Saturation",
+            .Temperature => "Temperature",
+            .Proportion => "Proportion",
+            .Culture => "Culture",
+        },
+    }
+}
+
+/// The effect is described for the grounds of `core/surround.blood`: dark and light, opposite hues, vivid
+/// and gray. Its direction is only roughly the opposite hue, and not everyone sees it as strongly.
+pub fn contrast_text(l: Lang, x: bloodhue.Axis) -> ContrastTexts {
+    match l {
+        .Es => match x {
+            .Lightness => ContrastTexts {
+                ask: "¿Qué gris es más claro?",
+                hint: "Elige uno y compruébalo: arrastra los cuadrados hasta que se toquen.",
+                answer: "Es el mismo gris",
+                why: "El ojo no mide la luz, la compara. Sobre un fondo oscuro, el mismo gris parece más claro.",
+                use_it: "En una foto, una cara también parece más luminosa si oscureces lo que la rodea.",
+            },
+            .Hue => ContrastTexts {
+                ask: "¿Son del mismo color?",
+                hint: "Mira bien los dos cuadrados y arrástralos hasta que se toquen.",
+                answer: "Los dos son grises",
+                why: "Cada fondo tiñe el gris, más o menos, del color de enfrente en la rueda. Gírala y mira cómo cambia.",
+                use_it: "Por eso Bloodhue es gris: un fondo de color cambiaría cómo ves tu paleta.",
+            },
+            .Saturation => ContrastTexts {
+                ask: "¿Cuál es más vivo?",
+                hint: "Elige uno y compruébalo: arrastra los cuadrados hasta que se toquen.",
+                answer: "Son igual de vivos",
+                why: "Al lado de un color intenso, el mismo rosa parece más apagado que al lado de un gris.",
+                use_it: "En una foto, para destacar un color prueba antes a apagar los que tiene al lado.",
+            },
+        },
+        .En => match x {
+            .Lightness => ContrastTexts {
+                ask: "Which gray is lighter?",
+                hint: "Pick one and check: drag the squares until they touch.",
+                answer: "It is the same gray",
+                why: "The eye does not measure light, it compares it. On a dark background, the same gray looks lighter.",
+                use_it: "In a photo, a face also looks brighter if you darken what surrounds it.",
+            },
+            .Hue => ContrastTexts {
+                ask: "Are they the same color?",
+                hint: "Look closely at both squares and drag them until they touch.",
+                answer: "Both are gray",
+                why: "Each background tints the gray, roughly, with the color across the wheel. Turn it and watch the change.",
+                use_it: "That is why Bloodhue is gray: a colored background would change how you see your palette.",
+            },
+            .Saturation => ContrastTexts {
+                ask: "Which one is more vivid?",
+                hint: "Pick one and check: drag the squares until they touch.",
+                answer: "They are equally vivid",
+                why: "Next to an intense color, the same pink looks duller than next to a gray.",
+                use_it: "In a photo, to make a color stand out, try muting the ones next to it first.",
+            },
+        },
+    }
+}
+
+priv fn es_learn() -> LearnTexts {
+    LearnTexts {
+        nav: "Aprende",
+        tip_nav: "Lecciones de un minuto para ver cómo funciona el color",
+        topics_label: "Lecciones",
+        soon: "Pronto",
+        scene_label: "Dos cuadrados sobre dos fondos distintos",
+        join: "Juntar",
+        split: "Separar",
+        next: "Siguiente",
+        force: "Diferencia entre los fondos",
+        tip_force: "Acerca o aleja los dos fondos y mira si los cuadrados cambian",
+        vivid: "Saturación del fondo",
+        tip_vivid: "Cambia lo vivo que es el fondo y mira si el rosa cambia",
+        dial_label: "Los dos fondos en la rueda, con el gris en el centro. Se gira arrastrando",
+        dial_note: "Fondos enfrentados en la rueda de {wheel}.",
+    }
+}
+
+priv fn en_learn() -> LearnTexts {
+    LearnTexts {
+        nav: "Learn",
+        tip_nav: "One-minute lessons to see how color works",
+        topics_label: "Lessons",
+        soon: "Soon",
+        scene_label: "Two squares on two different backgrounds",
+        join: "Join",
+        split: "Separate",
+        next: "Next",
+        force: "Difference between the backgrounds",
+        tip_force: "Bring the backgrounds closer or further apart and see if the squares change",
+        vivid: "Background saturation",
+        tip_vivid: "Change how vivid the background is and see if the pink changes",
+        dial_label: "Both backgrounds on the wheel, with the gray at the center. Drag to turn it",
+        dial_note: "Backgrounds opposite each other on the {wheel} wheel.",
+    }
+}

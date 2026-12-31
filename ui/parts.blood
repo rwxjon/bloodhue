@@ -57,6 +57,8 @@ pub fn last_control(s: State) -> Option<str> {
         .Photo if ready => .Some(".photo__do"),
         .Grade if ready => .Some(".look__file"),
         .Check => .Some(".vision__note"),
+        // On phones the wheel goes after the buttons, and the explanation asks to turn it.
+        .Learn => .Some(if s.learn.seen && s.learn.axis is .Hue { ".wheel--dial" } else { ".lesson__do" }),
         _ => .None,
     }
 }
@@ -68,6 +70,7 @@ priv fn next_part(s: State) -> str {
         .Photo => ".photo__moods",
         .Grade => ".look__file",
         .Check => ".vision .title",
+        .Learn => ".lesson .range",
         .Practice => ".progress .title",
     }
 }
@@ -75,7 +78,8 @@ priv fn next_part(s: State) -> str {
 /// In a small window, says that there are more controls and goes to them.
 priv fn draw_down(s: State, t: Texts, mut v: web.View<Msg>) {
     // The notice of a shared link uses the same place.
-    if !s.below || s.scrolled || last_control(s) is .None || !(s.arrival is .None) { return }
+    let noticed = s.screen.has_palette() && !(s.arrival is .None)
+    if !s.below || s.scrolled || last_control(s) is .None || noticed { return }
     v.div(key: "down", class: "down") { v =>
         v.el("button", key: "go", class: "action") { v =>
             v.attr("type", "button")

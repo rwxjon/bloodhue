@@ -48,9 +48,12 @@ pub enum CopyState { Idle, Done(str), Failed }
 pub enum Mode { Hsl, Hsb, Rgb }
 
 /// Las tres formas de trabajar con la paleta, que está siempre a la vista.
-/// Practice shows the colors of its own questions instead.
+/// Learn and Practice show colors of their own instead.
 @derive(Copy, Eq, Show)
-pub enum Screen { Wheel, Photo, Grade, Check, Practice }
+pub enum Screen { Wheel, Photo, Grade, Check, Learn, Practice }
+
+/// Whether the palette is at the bottom of this screen.
+pub fn Screen.has_palette(x: Screen) -> bool { !(x is .Learn | .Practice) }
 
 /// Qué se está arrastrando.
 @derive(Copy, Eq, Show)
@@ -97,6 +100,7 @@ pub struct State {
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
     pub look: Look
+    pub learn: Learn
     pub practice: Practice
     /// The last control of the screen is under the palette.
     pub below: bool
@@ -191,6 +195,7 @@ pub enum Msg {
     UseTheme
     SeeOnWheel
     Look(LookMsg)
+    Learn(LearnMsg)
     Practice(PracticeMsg)
     Below(bool)
     Scrolled(bool)
@@ -246,6 +251,7 @@ pub fn init(move p: Props) -> State {
         saved: [],
         edit: .None,
         look: new_look(),
+        learn: Learn.new(CONTRASTS[0]),
         practice: Practice.new(0),
         below: false,
         scrolled: false,
@@ -392,7 +398,7 @@ priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
     match s.screen {
         .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } },
         .Grade => open_look(mut s, mut c),
-        .Wheel | .Check | .Practice => {},
+        .Wheel | .Check | .Learn | .Practice => {},
     }
 }
 
@@ -547,8 +553,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Saved(text) => apply_saved(mut s, text, mut c),
         .OpenSaved(i) => {
             if i >= s.saved.len() { c.skip_draw(); return }
-            // Practice does not show the palette.
-            if s.screen is .Practice { open_screen(mut s, .Wheel, mut c) }
+            if !s.screen.has_palette() { open_screen(mut s, .Wheel, mut c) }
             let p = bloodhue.Palette.custom(s.saved[i], s.palette.model)
             s.palette = move p
             s.active = 0
@@ -620,6 +625,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             open_screen(mut s, .Wheel, mut c)
         },
         .Look(x) => on_look(mut s, x, mut c),
+        .Learn(x) => on_learn(mut s, x, mut c),
         .Practice(x) => on_practice(mut s, move x, mut c),
         .Below(x) => { s.below = x },
         .Scrolled(x) => { if x == s.scrolled { c.skip_draw() }; s.scrolled = x },

@@ -482,7 +482,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 }
 /* The tabs stay in place when they change the question. */
 .brief--asked .title__line { min-height: 3lh; }
-.brief .name { outline: 0; }
+.brief .name, .lesson .name { outline: 0; }
 .brief .marks + p { margin-top: calc(1rem - var(--group)); }
 /* A double click on "Check" must not skip the result. */
 .brief__next { animation: arm .4s step-end; }
@@ -507,6 +507,52 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 @keyframes unfold { from { flex-grow: 0; padding-inline: 0; } }
 .plane__label, .plane__code { line-height: 1.2; }
 .plane__code { font-size: 1.25rem; }
+
+/* Learn: the picture of the lesson, its panel, and the lessons in the place of the palette. */
+.learn { grid-template-columns: minmax(0, 1fr) minmax(18rem, var(--col)); column-gap: var(--gutter); }
+.scene {
+  /* The size of the squares is also in ui/learn.blood, which works out how far they can go. */
+  --size: min(22cqw, 40cqh);
+  position: relative; display: flex; overflow: hidden; container-type: size;
+  height: var(--tall);
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+}
+.scene--held { cursor: grabbing; }
+.backdrop { flex: 1; display: flex; align-items: end; min-width: 0; padding: 1rem 1.25rem; pointer-events: none; }
+.backdrop__name { line-height: 1.2; }
+.backdrop__name::first-letter { text-transform: uppercase; }
+/* Without a border: a thin line around them is enough to spoil the effect. */
+.square {
+  --go: calc((1 - var(--apart)) * (25cqw - var(--size) / 2));
+  position: absolute; top: calc(50% - var(--size) / 2); left: calc(25cqw - var(--size) / 2);
+  width: var(--size); height: var(--size);
+  display: flex; align-items: end; padding: .5rem .6rem;
+  translate: var(--go); transition: translate .6s cubic-bezier(.3, .7, .2, 1); pointer-events: none;
+}
+.square--right { left: calc(75cqw - var(--size) / 2); translate: calc(-1 * var(--go)); }
+/* When they meet, this one goes on under the other, so that no line shows between them. */
+.square--left { width: calc(var(--size) + (1 - var(--apart)) * 4px); }
+.scene--held .square { transition: none; }
+.square__code { font-size: clamp(.8125rem, 2.2cqw, 1.125rem); line-height: 1.2; animation: fade .4s .3s both; }
+/* The buttons stay in place when the explanation takes the place of the question. */
+.lesson .title__line { min-height: 3lh; }
+.dial { display: grid; justify-items: center; gap: .5rem; text-align: center; }
+.wheel--dial { width: clamp(8rem, var(--tall) - 24rem, 15rem); }
+.topics {
+  position: sticky; bottom: 0; z-index: 1;
+  /* Where the six do not fit, the row slides sideways and the cut-off one shows that there are more. */
+  display: grid; grid-template-columns: repeat(6, minmax(8.75rem, 1fr)); gap: 1.25rem; overflow: auto hidden; scrollbar-width: none;
+  height: var(--band); padding: .5rem var(--side) .75rem; background: var(--paper);
+}
+.topic { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .35rem; min-width: 0; text-align: left; line-height: 1.3; }
+.topic:disabled { color: var(--soft); cursor: default; }
+.topic:disabled .topic__picture { opacity: .4; }
+.topic__picture { display: flex; }
+.topic[aria-current] .topic__picture { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
+.topic__tile { flex: 1 1 0; display: grid; place-items: center; }
+.topic__square { height: 42%; aspect-ratio: 1; }
+.topic__name { display: flex; justify-content: space-between; gap: .5rem; white-space: nowrap; }
+.topic__soon { font-size: .9375rem; }
 
 /* En ventanas medianas, «Texto» y «Fondo» van sobre sus colores, porque la columna es más estrecha. */
 @media (min-width: 1081px) and (max-width: 1300px) {
@@ -555,11 +601,10 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .harmony .range__input { grid-column: auto; }
 }
 
-/* With five screens, the header needs a little less air before it splits in two rows. */
-@media (min-width: 1241px) and (max-width: 1360px) {
-  .head__nav { gap: 1.5rem; }
-  .head__tools { gap: 1.25rem; }
-}
+/* With six screens, the header needs a little less air before it splits in two rows. */
+@media (min-width: 1241px) and (max-width: 1500px) { .head__nav { gap: 1.5rem; } }
+@media (min-width: 1241px) and (max-width: 1439px) { .head__tools { gap: 1.25rem; } }
+@media (min-width: 1241px) and (max-width: 1340px) { .head { grid-template-columns: auto auto auto; justify-content: space-between; } }
 
 /* Tablets: two columns, with what is being looked at above or next to its controls. */
 @media (max-width: 1080px) {
@@ -594,6 +639,25 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .progress > :is(.title, .marks) { grid-column: 1; }
   .progress > .setting { grid-column: 2; }
   .progress > .marks { grid-row: 2 / span 2; }
+}
+
+/* A lesson next to its picture: in short windows, the note of the wheel goes to its side. */
+@media (min-width: 761px) and (max-height: 960px) {
+  .dial { grid-template-columns: auto 1fr; align-items: center; gap: 1.25rem; text-align: left; }
+  .wheel--dial { width: clamp(6.5rem, var(--tall) - 24rem, 12rem); }
+}
+/* A lesson under its picture, which stays in sight while the controls move. The buttons go first, and what
+   changes the grounds after them. */
+@media (max-width: 760px), (max-width: 1080px) and (orientation: portrait) {
+  .learn { grid-template-columns: minmax(0, 1fr); row-gap: 1.5rem; }
+  .scene { position: sticky; top: 0; z-index: 1; height: 42dvh; min-height: 11rem; }
+  .lesson .title__line { min-height: 0; }
+  .lesson > :is(.range, .dial, .lesson__use) { order: 1; }
+  .lesson > .range { scroll-margin-top: calc(42dvh + 1rem); }
+  .dial .wheel--dial { width: 13rem; }
+  /* The other lessons come after this one, and leave it their space. */
+  .topics { position: static; height: 7.5rem; }
+  .topics ~ .down { bottom: 0; }
 }
 
 /* Grading has twice as many controls as the rest, so its panel has two columns: next to the photo or, on
@@ -717,6 +781,9 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .check > .sample { flex-wrap: nowrap; gap: 1.25rem; padding: 1.25rem; min-height: 12rem; }
   .check > .contrast, .check > .vision { grid-area: auto; }
   .planes { height: 25dvh; }
+  .scene { height: 33dvh; margin-inline: calc(-1 * var(--side)); }
+  .backdrop { padding: .75rem var(--side); }
+  .topics { gap: .9rem; }
   .planes .plane { align-items: start; padding: .6rem .5rem; }
   .planes .plane__n { position: absolute; top: .4rem; text-align: left; }
   .planes .plane__name { display: block; }
@@ -728,17 +795,18 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .progress > * { grid-area: auto !important; }
 }
 
-/* Phones: the names of the five screens take the whole row. */
+/* Phones: the names of the six screens take the whole row. */
+@media (max-width: 600px) { .head__nav { gap: 0; justify-content: space-between; } }
 @media (max-width: 480px) {
+  .head__screen { font-size: .9375rem; }
   .head__name { font-size: 1.2rem; }
-  .head__nav { gap: 0; justify-content: space-between; }
   .head__tools { gap: .6rem; font-size: .9375rem; }
   .head__tools [lang] { width: 1.5rem; text-align: center; }
 }
 
 /* Móviles muy estrechos: la cabecera tiene que caber en 320 px. */
 @media (max-width: 380px) {
-  .head__screen { font-size: 1rem; }
+  .head__screen { font-size: .875rem; }
   .head__tools { gap: .5rem; font-size: .875rem; }
   .choice { grid-template-columns: 4rem 1fr; }
   .plane__hex { font-size: .8125rem; }
@@ -748,7 +816,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .planes:has(:nth-child(5)) .plane { padding-inline: .25rem; }
   .name--long { font-size: 1.75rem; }
   .head__name { font-size: 1.1rem; }
-  .head__screen { font-size: .9375rem; }
+  .head__screen { font-size: .8125rem; }
   .head__tools { gap: 0; font-size: .8125rem; }
   .head__tools > :nth-child(-n + 2) { margin-right: .4rem; }
 }

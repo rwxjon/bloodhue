@@ -1,0 +1,314 @@
+/// The Learn screen: one-minute lessons, each led by a picture to touch.
+///
+/// The first one is simultaneous contrast. Two equal squares on different grounds look different until they
+/// are dragged together. The explanation waits until then.
+namespace bloodhue.ui
+
+/// A lesson.
+@derive(Copy, Eq, Show)
+pub enum Topic { Around, Light, Saturation, Temperature, Proportion, Culture }
+
+pub const TOPICS: [Topic; 6] = [.Around, .Light, .Saturation, .Temperature, .Proportion, .Culture]
+
+/// The lesson that can be opened. The others only show their name and their picture.
+priv const READY: Topic = .Around
+
+/// The order in which contrast is shown, from the plainest to the one that needs a trained eye.
+pub const CONTRASTS: [bloodhue.Axis; 3] = [.Lightness, .Hue, .Saturation]
+
+/// What the pointer is dragging.
+@derive(Copy, Eq, Show)
+pub enum Held {
+    None
+    /// Where the pointer was and how far apart the squares were. `side` is 1 on the left and -1 on the right.
+    Squares { x: f64, apart: f64, side: f64 }
+    /// Degrees from the pointer to the hue of the left ground.
+    Dial { ahead: f64 }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Learn {
+    pub axis: bloodhue.Axis
+    /// How different the grounds are, from 0 to 1.
+    pub force: f64
+    /// Hue of the left ground on the RGB wheel. The other one is across.
+    pub hue: f64
+    /// How far apart the squares are: 1 in their places and 0 when they touch.
+    pub apart: f64
+    /// The squares have touched, so the explanation is on screen.
+    pub seen: bool
+    pub held: Held
+}
+
+@derive(Copy)
+pub enum LearnMsg {
+    SetAxis(bloodhue.Axis)
+    SetForce(f64)
+    SetHue(f64)
+    Join(bool)
+    Next
+    GrabSquares(Touch)
+    PullSquares(Touch)
+    GrabDial(Touch)
+    TurnDial(Touch)
+    LetGo
+}
+
+// The size of a square, as a part of the width and of the height of the picture. The same as in the CSS.
+priv const SQUARE_WIDE: f64 = 0.22
+priv const SQUARE_TALL: f64 = 0.4
+// Squares let go this close go on until they touch.
+priv const SNAP: f64 = 0.15
+// Near the center of the wheel the angle is not steady.
+priv const DIAL_CORE: f64 = 12.0
+
+pub fn Learn.new(axis: bloodhue.Axis) -> Learn { Learn { axis, force: 1.0, hue: 25.0, apart: 1.0, seen: false, held: .None } }
+
+/// The colors of the picture.
+pub fn Learn.pair(k: Learn) -> bloodhue.Pair {
+    match k.axis {
+        .Lightness => bloodhue.lightness_pair(k.force),
+        .Hue => bloodhue.hue_pair(k.hue),
+        .Saturation => bloodhue.saturation_pair(k.force),
+    }
+}
+
+/// The contrast that goes after this one.
+pub fn Learn.next(k: Learn) -> Option<bloodhue.Axis> {
+    for i in 1u64..CONTRASTS.len() { if CONTRASTS[i - 1] == k.axis { return .Some(CONTRASTS[i]) } }
+    .None
+}
+
+priv fn Learn.move_to(mut k: Learn, apart: f64) {
+    k.apart = bloodhue.unit(apart)
+    if k.apart == 0.0 { k.seen = true }
+}
+
+/// How far each square can go, in pixels.
+priv fn square_reach(t: Touch) -> f64 {
+    std.f64.max(1.0, t.w / 4.0 - std.f64.min(t.w * SQUARE_WIDE, t.h * SQUARE_TALL) / 2.0)
+}
+
+/// The angle of the pointer on the wheel, if it is far enough from its center.
+priv fn dial_angle(t: Touch) -> Option<f64> {
+    let (x, y) = on_wheel(t)
+    if x * x + y * y < DIAL_CORE * DIAL_CORE { .None } else { .Some(bloodhue.wrap(std.f64.atan2(x, -y) * 57.29577951308232)) }
+}
+
+priv fn on_learn(mut s: State, msg: LearnMsg, mut c: web.Cmds<Msg>) {
+    match msg {
+        .SetAxis(axis) => {
+            if axis == s.learn.axis { c.skip_draw(); return }
+            s.learn = Learn.new(axis)
+        },
+        .Next => {
+            let .Some(axis) = s.learn.next() else { c.skip_draw(); return }
+            s.learn = Learn.new(axis)
+            c.scroll_to(0.0, 0.0)
+            // The button is gone, so the focus goes to the new question.
+            c.focus_target(.Select(".lesson .name"), prevent_scroll: true)
+        },
+        .SetForce(x) => { s.learn.force = bloodhue.unit(x) },
+        .SetHue(x) => { s.learn.hue = bloodhue.wrap(x) },
+        .Join(on) => s.learn.move_to(if on { 0.0 } else { 1.0 }),
+        .GrabSquares(t) => {
+            s.learn.held = .Squares { x: t.x, apart: s.learn.apart, side: if t.x < t.w / 2.0 { 1.0 } else { -1.0 } }
+            c.set_pointer_capture(.Select(".scene"), t.pointer)
+        },
+        .PullSquares(t) => {
+            let .Squares { x, apart, side } = s.learn.held else { c.skip_draw(); return }
+            s.learn.move_to(apart - side * (t.x - x) / square_reach(t))
+        },
+        .GrabDial(t) => {
+            let .Some(angle) = dial_angle(t) else { c.skip_draw(); return }
+            s.learn.held = .Dial { ahead: s.learn.hue - angle }
+            c.set_pointer_capture(.Select(".wheel--dial"), t.pointer)
+        },
+        .TurnDial(t) => {
+            let .Dial { ahead } = s.learn.held else { c.skip_draw(); return }
+            let .Some(angle) = dial_angle(t) else { c.skip_draw(); return }
+            s.learn.hue = bloodhue.wrap(angle + ahead)
+        },
+        .LetGo => {
+            if s.learn.held is .Squares { .. } && s.learn.apart < SNAP { s.learn.move_to(0.0) }
+            s.learn.held = .None
+        },
+    }
+}
+
+// The picture
+
+priv fn draw_ground(l: Lang, key: str, color: bloodhue.Rgb8, mut v: web.View<Msg>) {
+    v.div(key: key, class: "backdrop") { v =>
+        v.class(ink(color))
+        v.attr("style", "background:${color.hex()}")
+        v.span(class: "backdrop__name") { v => v.text(color_name(l, color)) }
+    }
+}
+
+/// One of the two equal squares. Its code would give the answer away.
+priv fn draw_square(key: str, color: bloodhue.Rgb8, seen: bool, mut v: web.View<Msg>) {
+    v.div(key: key, class: "square") { v =>
+        v.class("square--$key")
+        v.class(ink(color))
+        v.attr("style", "background:${color.hex()}")
+        if seen { v.span(class: "square__code") { v => v.text(color.hex()) } }
+    }
+}
+
+priv fn draw_scene(s: State, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn
+    let p = k.pair()
+    // Another contrast is another picture: its squares are in their places from the start.
+    let key = match k.axis { .Lightness => "scene-l", .Hue => "scene-h", .Saturation => "scene-s" }
+    v.div(key: key, class: "scene", role: "group", label: w.scene_label) { v =>
+        if k.held is .Squares { .. } { v.class("scene--held") }
+        v.attr("style", "--apart:${k.apart}")
+        v.on(web.POINTER_DOWN) { ev => .Some(.Learn(.GrabSquares(touch(ev)))) }
+        v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.Learn(.PullSquares(touch(ev)))) } }
+        v.on(web.POINTER_UP) { _ => .Some(.Learn(.LetGo)) }
+        v.on(web.POINTER_CANCEL) { _ => .Some(.Learn(.LetGo)) }
+        draw_ground(s.lang, "ground-left", p.left, mut v)
+        draw_ground(s.lang, "ground-right", p.right, mut v)
+        draw_square("left", p.patch, k.seen, mut v)
+        draw_square("right", p.patch, k.seen, mut v)
+    }
+}
+
+// The panel
+
+/// The wheel with both grounds, which turn together, and the gray in the center.
+priv fn draw_dial(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    let p = s.learn.pair()
+    v.div(key: "dial", class: "dial") { v =>
+        v.div(class: "wheel wheel--dial", role: "img", label: w.dial_label) { v =>
+            v.on(web.POINTER_DOWN, prevent: true) { ev => .Some(.Learn(.GrabDial(touch(ev)))) }
+            v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.Learn(.TurnDial(touch(ev)))) } }
+            v.on(web.POINTER_UP) { _ => .Some(.Learn(.LetGo)) }
+            v.on(web.POINTER_CANCEL) { _ => .Some(.Learn(.LetGo)) }
+            v.div(class: "wheel__disc") { v => v.attr("style", disc_style(.Light, 0.55)) }
+            v.el("svg", class: "wheel__marks") { v =>
+                v.attr("viewBox", "-112 -112 224 224")
+                let left = Mark { deg: s.learn.hue, r: p.left.to_hsl().s }
+                let right = Mark { deg: s.learn.hue + 180.0, r: p.right.to_hsl().s }
+                for m in [left, right] { draw_line(m, DISC, mut v) }
+                draw_dot(Mark { deg: 0.0, r: 0.0 }, DISC, 9.0, mut v, p.patch.hex(), "mark")
+                draw_dot(left, DISC, 13.0, mut v, p.left.hex(), "mark mark--on")
+                draw_dot(right, DISC, 13.0, mut v, p.right.hex(), "mark mark--on")
+            }
+        }
+        v.p(class: "quiet") { v => v.text(w.dial_note.replace("{wheel}", t.light_short)) }
+    }
+}
+
+priv fn draw_force(s: State, name: str, about: str, mut v: web.View<Msg>) {
+    let force = s.learn.force
+    draw_range(Range { key: "force", label: name.clone(), tip: about.clone(), value: force * 100.0, shown: percent(s.lang, force) }, mut v) { x => .Learn(.SetForce(x / 100.0)) }
+}
+
+/// The control that changes the grounds.
+priv fn draw_grounds(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    match s.learn.axis {
+        .Lightness => draw_force(s, w.force, w.tip_force, mut v),
+        .Saturation => draw_force(s, w.vivid, w.tip_vivid, mut v),
+        .Hue => {
+            let hue = s.learn.hue
+            draw_range(Range {
+                key: "learn-hue", tip: t.tip_hue.clone(), label: t.hue.clone(), value: hue, max: 359, shown: "${std.f64.round(hue).to_u64() % 360}°",
+                track: track(12, { x => bloodhue.Hsl { h: x * 359.0, s: 0.85, l: 0.55 } }),
+            }, mut v) { x => .Learn(.SetHue(x)) }
+            draw_dial(s, t, w, mut v)
+        },
+    }
+}
+
+priv fn draw_learn_panel(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn
+    let x = contrast_text(s.lang, k.axis)
+    v.section(key: "lesson", class: "panel lesson") { v =>
+        draw_title(Title {
+            text: if k.seen { x.answer.clone() } else { x.ask.clone() }, line: if k.seen { x.why.clone() } else { x.hint.clone() },
+            live: true, tab: .Skip,
+        }, mut v)
+        let names: [(bloodhue.Axis, str, str); 3] = [
+            (.Lightness, t.lightness.clone(), ""), (.Hue, t.hue.clone(), ""), (.Saturation, t.saturation.clone(), ""),
+        ]
+        draw_switch(topic_name(s.lang, READY), names, k.axis, mut v) { a => .Learn(.SetAxis(a)) }
+        draw_grounds(s, t, w, mut v)
+        v.div(class: "actions lesson__do") { v =>
+            let together = k.apart == 0.0
+            // The same button all the time, so that it keeps the focus and a double click does not go on.
+            v.button("join", if together { w.split } else { w.join }, .Learn(.Join(!together)), class: if k.seen { "action" } else { "action action--main" })
+            if k.seen && k.next() is .Some(_) { v.button("next", w.next, .Learn(.Next), class: "action action--main") }
+        }
+        if k.seen { v.p(key: "use", class: "quiet lesson__use") { v => v.text(x.use_it) } }
+    }
+}
+
+priv fn draw_learn(s: State, t: Texts, mut v: web.View<Msg>) {
+    let w = learn_texts(s.lang)
+    v.main(key: "learn", class: "screen learn") { v =>
+        draw_scene(s, w, mut v)
+        draw_learn_panel(s, t, w, mut v)
+    }
+}
+
+// The lessons, in the place of the palette
+
+/// A plane of the small picture of a lesson: its color, how wide it is and the color of its square.
+@derive(Copy)
+priv struct Tile { color: bloodhue.Rgb8, wide: u64 = 1, inner: Option<bloodhue.Rgb8> = .None }
+
+priv fn tile(h: f64, s: f64, l: f64, wide: u64 = 1) -> Tile { Tile { color: bloodhue.Hsl { h, s, l }.to_rgb(), wide } }
+
+priv fn topic_picture(x: Topic) -> Vec<Tile> {
+    match x {
+        .Around => {
+            let p = bloodhue.hue_pair(25.0)
+            [Tile { color: p.left, inner: .Some(p.patch) }, Tile { color: p.right, inner: .Some(p.patch) }]
+        },
+        .Light => [tile(215.0, 0.45, light) for light in [0.16f64, 0.32, 0.5, 0.68, 0.86]],
+        .Saturation => [tile(330.0, sat, 0.52) for sat in [0.0f64, 0.2, 0.42, 0.66, 0.9]],
+        .Temperature => [tile(12.0, 0.75, 0.52), tile(38.0, 0.8, 0.58), tile(185.0, 0.4, 0.52), tile(222.0, 0.5, 0.45)],
+        .Proportion => [tile(40.0, 0.3, 0.84, 60), tile(165.0, 0.25, 0.3, 30), tile(24.0, 0.8, 0.55, 10)],
+        .Culture => [tile(45.0, 0.3, 0.94), tile(4.0, 0.7, 0.46), tile(44.0, 0.8, 0.56), tile(275.0, 0.35, 0.32)],
+    }
+}
+
+priv fn draw_topics(s: State, mut v: web.View<Msg>) {
+    let w = learn_texts(s.lang)
+    v.footer(key: "topics", class: "topics", label: w.topics_label) { v =>
+        for x in TOPICS {
+            let name = topic_name(s.lang, x)
+            let ready = x == READY
+            v.el("button", key: name, class: "topic") { v =>
+                v.attr("type", "button")
+                if ready { v.aria(.Current("true")) } else { v.attr("disabled", "") }
+                v.span(class: "topic__picture") { v =>
+                    v.aria(.Other("hidden", "true"))
+                    for p in topic_picture(x) {
+                        v.span(class: "topic__tile") { v =>
+                            v.attr("style", "flex-grow:${p.wide};background:${p.color.hex()}")
+                            if p.inner is .Some(c) { v.span(class: "topic__square") { v => v.attr("style", "background:${c.hex()}") } }
+                        }
+                    }
+                }
+                v.span(class: "topic__name") { v =>
+                    v.span { v => v.text(name) }
+                    if !ready { v.span(class: "topic__soon") { v => v.text(w.soon) } }
+                }
+            }
+        }
+    }
+}
+
+/// What the help panel says about this screen.
+priv fn learn_help(s: State, t: Texts, mut out: Vec<(str, str)>) {
+    let w = learn_texts(s.lang)
+    for x in CONTRASTS {
+        let name = match x { .Lightness => t.lightness.clone(), .Hue => t.hue.clone(), .Saturation => t.saturation.clone() }
+        out.push((name, contrast_text(s.lang, x).hint.clone()))
+    }
+    out.push((w.force.clone(), w.tip_force.clone()))
+    out.push((w.vivid.clone(), w.tip_vivid.clone()))
+}
