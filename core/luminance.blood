@@ -1,0 +1,13 @@
+/// The light a color gives, which is all that is left of it in black and white.
+namespace bloodhue
+
+/// The gray that gives as much light as this color.
+pub fn Rgb8.drained(c: Rgb8) -> Rgb8 {
+    let y = color.to_srgb_u8_f64(c.to_linear().luminance())
+    Rgb8 { r: y, g: y, b: y }
+}
+
+/// The color with this RGB hue and HSL saturation that gives this much light, from 0 to 1.
+pub fn shining(hue: f64, s: f64, light: f64) -> Rgb8 {
+    Hsl { h: hue, s, l: reach(light, { l => Hsl { h: hue, s, l }.to_rgb().to_linear().luminance() }) }.to_rgb()
+}

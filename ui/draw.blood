@@ -129,6 +129,7 @@ priv fn draw_head(s: State, t: Texts, mut v: web.View<Msg>) {
                 (Screen.Wheel, t.nav_wheel.clone(), t.tip_nav_wheel.clone()), (Screen.Photo, t.nav_photo.clone(), t.drop.clone()),
                 (Screen.Grade, look_texts(s.lang).nav, look_texts(s.lang).tip_nav),
                 (Screen.Check, t.nav_check.clone(), t.tip_nav_check.clone()),
+                (Screen.Learn, learn_texts(s.lang).nav, learn_texts(s.lang).tip_nav),
                 (Screen.Practice, practice_texts(s.lang).nav, practice_texts(s.lang).tip_nav),
             ] {
                 let (screen, name, about) = x
@@ -248,6 +249,7 @@ priv fn help(s: State, t: Texts) -> Vec<(str, str)> {
             out.push((t.vision_title.clone(), t.tip_vision.clone()))
             for x in bloodhue.VISIONS { out.push((vision_name(s.lang, x), vision_tip(s.lang, x))) }
         },
+        .Learn => learn_help(s, t, mut out),
         .Practice => practice_help(s.lang, mut out),
     }
     out
@@ -847,14 +849,14 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
                 draw_contrast(s, t, mut v)
                 draw_vision(s, t, mut v)
             },
+            .Learn => draw_learn(s, t, mut v),
             .Practice => draw_practice(s, t, mut v),
         }
-        // Practice does not show the palette, so what talks about it waits.
-        if !(s.screen is .Practice) {
-            draw_band(s, t, mut v)
-            draw_down(s, t, mut v)
-            draw_arrival(s, mut v)
-        }
+        if s.screen is .Learn { draw_topics(s, mut v) }
+        if s.screen.has_palette() { draw_band(s, t, mut v) }
+        draw_down(s, t, mut v)
+        // It talks about the palette, so without it, it waits.
+        if s.screen.has_palette() { draw_arrival(s, mut v) }
         draw_share(s, t, mut v)
         draw_decoded(mut v)
     }

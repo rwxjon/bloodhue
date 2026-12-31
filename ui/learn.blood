@@ -1,0 +1,544 @@
+/// The Learn screen: one-minute lessons, each led by a picture to touch.
+///
+/// A lesson asks something, the person tries it on the picture, and only then comes the explanation. The
+/// pictures are in `ui/learn_scene.blood` and what they say in `ui/learn_text.blood`.
+namespace bloodhue.ui
+
+/// A lesson.
+@derive(Copy, Eq, Show)
+pub enum Topic { Around, Light, Saturation, Temperature, Proportion, Culture }
+
+pub const TOPICS: [Topic; 6] = [.Around, .Light, .Saturation, .Temperature, .Proportion, .Culture]
+
+/// The order in which contrast is shown, from the plainest to the one that needs a trained eye.
+pub const CONTRASTS: [bloodhue.Axis; 3] = [.Lightness, .Hue, .Saturation]
+
+/// Two equal squares on different grounds, which look different until they are dragged together.
+@derive(Copy, Eq, Show)
+pub struct Around {
+    pub axis: bloodhue.Axis
+    /// How different the grounds are, from 0 to 1.
+    pub force: f64
+    /// Hue of the left ground on the RGB wheel. The other one is across.
+    pub hue: f64
+    /// How far apart the squares are: 1 in their places and 0 when they touch.
+    pub apart: f64
+}
+
+/// A sun that gives the same light as the sky, and gets lost when a gray copy covers the picture.
+@derive(Copy, Eq, Show)
+pub struct Seascape {
+    /// Part of the picture that is covered, from the left.
+    pub cover: f64
+    /// The light of the sun: its square root, so that equal steps look alike.
+    pub sun: f64
+}
+
+/// Twelve vivid colors, of which one can keep its saturation.
+@derive(Copy, Eq, Show)
+pub struct Crowd {
+    pub lead: u64
+    /// What the others keep of their saturation, from 0 to 1.
+    pub rest: f64
+}
+
+/// Three colors and the part of the picture that two of them cover. The one that leads has the rest.
+@derive(Copy, Eq, Show)
+pub struct Shares {
+    pub ruler: u64
+    pub second: f64
+    pub accent: f64
+}
+
+@derive(Copy, Eq, Show)
+pub enum Rite { Mourning, Wedding }
+
+/// Four colors that have been worn in the same rite.
+@derive(Copy, Eq, Show)
+pub struct Custom {
+    pub rite: Rite
+    pub chosen: Option<u64>
+    /// Where each color is worn is on screen.
+    pub told: bool
+}
+
+/// What the pointer is dragging, with what it needs to follow it without a jump.
+@derive(Copy, Eq, Show)
+pub enum Held {
+    None
+    /// Where the pointer was and how far apart the squares were. `side` is 1 on the left and -1 on the right.
+    Squares { x: f64, apart: f64, side: f64 }
+    /// Degrees from the pointer to the hue of the left ground.
+    Dial { ahead: f64 }
+    Sun { y: f64, height: f64 }
+    /// The edge of the strip at the bottom.
+    Strip { y: f64, second: f64 }
+    /// The corner of the square. `side` is how long it was, as a part of the picture.
+    Corner { x: f64, y: f64, side: f64 }
+}
+
+@derive(Eq, Show)
+pub struct Learn {
+    pub topic: Topic
+    /// The person has tried it, so the explanation is on screen.
+    pub seen: bool
+    pub held: Held
+    /// The last change came from the pointer or a slider, so the picture follows it at once.
+    pub at_once: bool
+    pub around: Around
+    pub light: Seascape
+    pub crowd: Crowd
+    /// How high the sun is, from 0 on the horizon to 1 at midday.
+    pub height: f64
+    pub shares: Shares
+    pub custom: Custom
+}
+
+@derive(Copy)
+pub enum LearnMsg {
+    Open(Topic)
+    Next
+    /// Does what the lesson asks with a button, or undoes it.
+    Do(bool)
+    /// The pointer on the picture.
+    Grab(Touch)
+    Pull(Touch)
+    GrabDial(Touch)
+    TurnDial(Touch)
+    LetGo
+    SetAxis(bloodhue.Axis)
+    SetForce(f64)
+    SetHue(f64)
+    SetCover(f64)
+    SetSun(f64)
+    /// A tile of the picture.
+    Pick(u64)
+    SetLead(u64)
+    SetRest(f64)
+    SetHeight(f64)
+    SetRuler(u64)
+    SetSecond(f64)
+    SetAccent(f64)
+    SetRite(Rite)
+    Choose(u64)
+}
+
+// The size of a square, as a part of the width and of the height of the picture. The same as in the CSS.
+priv const SQUARE_WIDE: f64 = 0.22
+priv const SQUARE_TALL: f64 = 0.4
+// Squares let go this close go on until they touch.
+priv const SNAP: f64 = 0.15
+// Near the center of the wheel the angle is not steady.
+priv const DIAL_CORE: f64 = 12.0
+// The cover at the start, so that there is a line to drag, and where it has passed the sun.
+priv const COVER_START: f64 = 0.1
+priv const COVER_DONE: f64 = 0.76
+// Below this contrast with the sky, the sun cannot be seen without its color.
+priv const LOST: f64 = 1.15
+// How much the others are muted, and from where one color no longer stands out.
+priv const MUTED: f64 = 0.12
+priv const CROWDED: f64 = 0.5
+// The sun counts as down a little above the horizon.
+priv const DOWN: f64 = 0.06
+// The parts of the picture that the strip and the square can cover.
+pub const SECOND_MIN: f64 = 0.05
+pub const SECOND_MAX: f64 = 0.6
+pub const ACCENT_MIN: f64 = 0.04
+pub const ACCENT_MAX: f64 = 0.36
+// How close to an edge the pointer grabs it, in pixels.
+priv const EDGE: f64 = 22.0
+
+priv fn Around.new(axis: bloodhue.Axis) -> Around { Around { axis, force: 1.0, hue: 25.0, apart: 1.0 } }
+
+priv fn Custom.new(rite: Rite) -> Custom { Custom { rite, chosen: .None, told: false } }
+
+pub fn Learn.new(topic: Topic) -> Learn {
+    Learn {
+        topic, seen: false, held: .None, at_once: false,
+        around: Around.new(CONTRASTS[0]),
+        light: Seascape { cover: COVER_START, sun: SUN_LOST },
+        crowd: Crowd { lead: 5, rest: 1.0 },
+        height: 1.0,
+        shares: Shares { ruler: 0, second: 0.33, accent: 0.33 },
+        custom: Custom.new(.Mourning),
+    }
+}
+
+/// The colors of the picture.
+pub fn Around.pair(k: Around) -> bloodhue.Pair {
+    match k.axis {
+        .Lightness => bloodhue.lightness_pair(k.force),
+        .Hue => bloodhue.hue_pair(k.hue),
+        .Saturation => bloodhue.saturation_pair(k.force),
+    }
+}
+
+pub fn Seascape.contrast(k: Seascape) -> f64 { bloodhue.contrast(sun_color(k), SKY) }
+
+pub fn Seascape.is_lost(k: Seascape) -> bool { k.contrast() < LOST }
+
+pub fn Crowd.is_alone(k: Crowd) -> bool { k.rest <= CROWDED }
+
+/// Part of the picture for the color that leads.
+pub fn Shares.base(k: Shares) -> f64 { 1.0 - k.second - k.accent }
+
+pub fn Shares.is_led(k: Shares) -> bool { k.base() >= 0.5 && k.second > k.accent && k.accent <= 0.2 }
+
+/// The square stands on the strip, so it has to fit above it.
+pub fn Shares.set(mut k: Shares, second: f64, accent: f64) {
+    k.second = std.f64.max(SECOND_MIN, std.f64.min(SECOND_MAX, second))
+    let room = (1.0 - k.second) * 0.96
+    k.accent = std.f64.max(ACCENT_MIN, std.f64.min(std.f64.min(ACCENT_MAX, room * room), accent))
+}
+
+/// The temperature of sunlight, in kelvin, from the horizon to midday. Equal steps change its color alike.
+pub fn sunlight(height: f64) -> f64 { 2000.0 * std.f64.pow(2.75, bloodhue.unit(height)) }
+
+/// What comes after this: the next step of the same lesson or, after the last one, the next lesson.
+pub fn Learn.next(k: Learn) -> Option<Learn> {
+    if k.topic is .Around {
+        for i in 1u64..CONTRASTS.len() {
+            if CONTRASTS[i - 1] == k.around.axis { return .Some(Learn { around: Around.new(CONTRASTS[i]), ..Learn.new(.Around) }) }
+        }
+    }
+    if k.topic is .Culture && k.custom.rite is .Mourning { return .Some(Learn { custom: Custom.new(.Wedding), ..Learn.new(.Culture) }) }
+    for i in 1u64..TOPICS.len() { if TOPICS[i - 1] == k.topic { return .Some(Learn.new(TOPICS[i])) } }
+    .None
+}
+
+/// Whether the picture is as the lesson asks to leave it.
+pub fn Learn.is_done(k: Learn) -> bool {
+    match k.topic {
+        .Around => k.around.apart == 0.0,
+        .Light => k.light.cover >= COVER_DONE,
+        .Saturation => k.crowd.is_alone(),
+        .Temperature => k.height <= DOWN,
+        .Proportion => k.shares.is_led(),
+        .Culture => k.custom.told,
+    }
+}
+
+priv fn Learn.put(mut k: Learn, on: bool) {
+    match k.topic {
+        .Around => { k.around.apart = if on { 0.0 } else { 1.0 } },
+        .Light => { k.light.cover = if on { 1.0 } else { COVER_START } },
+        .Saturation => { k.crowd.rest = if on { MUTED } else { 1.0 } },
+        .Temperature => { k.height = if on { 0.0 } else { 1.0 } },
+        .Proportion => if on { k.shares.set(0.3, 0.1) } else { k.shares.set(0.33, 0.33) },
+        .Culture => { k.custom.told = on; k.custom.chosen = .None },
+    }
+}
+
+/// How far each square can go, in pixels.
+priv fn square_reach(t: Touch) -> f64 {
+    std.f64.max(1.0, t.w / 4.0 - std.f64.min(t.w * SQUARE_WIDE, t.h * SQUARE_TALL) / 2.0)
+}
+
+/// The angle of the pointer on the wheel, if it is far enough from its center.
+priv fn dial_angle(t: Touch) -> Option<f64> {
+    let (x, y) = on_wheel(t)
+    if x * x + y * y < DIAL_CORE * DIAL_CORE { .None } else { .Some(bloodhue.wrap(std.f64.atan2(x, -y) * 57.29577951308232)) }
+}
+
+/// The edge of the composition under the pointer.
+priv fn grabbed_edge(k: Shares, t: Touch) -> Held {
+    let side = std.f64.sqrt(k.accent)
+    let floor = (1.0 - k.second) * t.h
+    let left = (SQUARE_RIGHT - side) * t.w
+    let on_square = t.x > left - EDGE && t.x < SQUARE_RIGHT * t.w + EDGE && t.y > floor - side * t.h - EDGE && t.y < floor - EDGE / 2.0
+    if on_square { .Corner { x: t.x, y: t.y, side } }
+    else if t.y > floor - EDGE { .Strip { y: t.y, second: k.second } }
+    else { .None }
+}
+
+/// What the pointer takes when it goes down on the picture.
+priv fn Learn.grab(k: Learn, t: Touch) -> Held {
+    match k.topic {
+        .Around => .Squares { x: t.x, apart: k.around.apart, side: if t.x < t.w / 2.0 { 1.0 } else { -1.0 } },
+        .Temperature => .Sun { y: t.y, height: k.height },
+        .Proportion => grabbed_edge(k.shares, t),
+        _ => .None,
+    }
+}
+
+/// Moves what is held to where the pointer is.
+priv fn Learn.pull(mut k: Learn, t: Touch) {
+    let h = std.f64.max(1.0, t.h)
+    match k.held {
+        .Squares { x, apart, side } => { k.around.apart = bloodhue.unit(apart - side * (t.x - x) / square_reach(t)) },
+        .Sun { y, height } => { k.height = bloodhue.unit(height - (t.y - y) / (h * SUN_PATH)) },
+        .Strip { y, second } => k.shares.set(second - (t.y - y) / h, k.shares.accent),
+        .Corner { x, y, side } => {
+            // The corner goes up and to the left: whichever way it moves most.
+            let across = (x - t.x) / std.f64.max(1.0, t.w)
+            let up = (y - t.y) / h
+            let long = std.f64.max(0.0, side + if std.f64.abs(across) > std.f64.abs(up) { across } else { up })
+            k.shares.set(k.shares.second, long * long)
+        },
+        .Dial { .. } | .None => {},
+    }
+}
+
+/// Opens another lesson or another step of this one.
+priv fn go_to(mut s: State, move next: Learn, mut c: web.Cmds<Msg>) {
+    s.learn = next
+    c.scroll_to(0.0, 0.0)
+}
+
+priv fn on_learn(mut s: State, msg: LearnMsg, mut c: web.Cmds<Msg>) {
+    match msg {
+        .Open(topic) => {
+            if topic == s.learn.topic { c.skip_draw(); return }
+            go_to(mut s, move Learn.new(topic), mut c)
+        },
+        .Next => {
+            let .Some(next) = s.learn.next() else { c.skip_draw(); return }
+            // On a phone the row of lessons slides sideways, and the new one may be out of sight.
+            c.scroll_into_view(.Select(".topic[aria-current]"))
+            go_to(mut s, move next, mut c)
+            // The button is gone, so the focus goes to the new question.
+            c.focus_target(.Select(".lesson .name"), prevent_scroll: true)
+        },
+        .SetAxis(axis) => {
+            if axis == s.learn.around.axis { c.skip_draw(); return }
+            s.learn = Learn { around: Around.new(axis), ..Learn.new(.Around) }
+        },
+        .SetRite(rite) => {
+            if rite == s.learn.custom.rite { c.skip_draw(); return }
+            s.learn = Learn { custom: Custom.new(rite), ..Learn.new(.Culture) }
+        },
+        .Do(on) => { s.learn.put(on); s.learn.at_once = false },
+        .Grab(t) => {
+            s.learn.held = s.learn.grab(t)
+            if s.learn.held is .None { c.skip_draw(); return }
+            c.set_pointer_capture(.Select(".scene"), t.pointer)
+        },
+        .Pull(t) => {
+            if s.learn.held is .None { c.skip_draw(); return }
+            s.learn.pull(t)
+            s.learn.at_once = true
+        },
+        .GrabDial(t) => {
+            let .Some(angle) = dial_angle(t) else { c.skip_draw(); return }
+            s.learn.held = .Dial { ahead: s.learn.around.hue - angle }
+            c.set_pointer_capture(.Select(".wheel--dial"), t.pointer)
+        },
+        .TurnDial(t) => {
+            let .Dial { ahead } = s.learn.held else { c.skip_draw(); return }
+            let .Some(angle) = dial_angle(t) else { c.skip_draw(); return }
+            s.learn.around.hue = bloodhue.wrap(angle + ahead)
+        },
+        .LetGo => {
+            if s.learn.held is .Squares { .. } && s.learn.around.apart < SNAP { s.learn.around.apart = 0.0 }
+            s.learn.held = .None
+            s.learn.at_once = false
+        },
+        .SetForce(x) => { s.learn.around.force = bloodhue.unit(x) },
+        .SetHue(x) => { s.learn.around.hue = bloodhue.wrap(x) },
+        .SetCover(x) => { s.learn.light.cover = bloodhue.unit(x); s.learn.at_once = true },
+        .SetSun(x) => { s.learn.light.sun = bloodhue.unit(x); s.learn.at_once = true },
+        .Pick(i) => {
+            s.learn.crowd.lead = i
+            s.learn.at_once = false
+            if !s.learn.crowd.is_alone() { s.learn.crowd.rest = MUTED }
+        },
+        .SetLead(i) => { s.learn.crowd.lead = i; s.learn.at_once = false },
+        .SetRest(x) => { s.learn.crowd.rest = bloodhue.unit(x); s.learn.at_once = true },
+        .SetHeight(x) => { s.learn.height = bloodhue.unit(x); s.learn.at_once = true },
+        .SetRuler(i) => { s.learn.shares.ruler = i; s.learn.at_once = false },
+        .SetSecond(x) => { s.learn.shares.set(x, s.learn.shares.accent); s.learn.at_once = true },
+        .SetAccent(x) => { s.learn.shares.set(s.learn.shares.second, x); s.learn.at_once = true },
+        .Choose(i) => { s.learn.custom = Custom { chosen: .Some(i), told: true, ..s.learn.custom }; s.learn.at_once = false },
+    }
+    if s.learn.is_done() { s.learn.seen = true }
+}
+
+// The panel
+
+/// The wheel with both grounds, which turn together, and the gray in the center.
+priv fn draw_dial(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    let hue = s.learn.around.hue
+    let p = s.learn.around.pair()
+    v.div(key: "dial", class: "dial") { v =>
+        v.div(class: "wheel wheel--dial", role: "img", label: w.dial_label) { v =>
+            v.on(web.POINTER_DOWN, prevent: true) { ev => .Some(.Learn(.GrabDial(touch(ev)))) }
+            v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.Learn(.TurnDial(touch(ev)))) } }
+            v.on(web.POINTER_UP) { _ => .Some(.Learn(.LetGo)) }
+            v.on(web.POINTER_CANCEL) { _ => .Some(.Learn(.LetGo)) }
+            v.div(class: "wheel__disc") { v => v.attr("style", disc_style(.Light, 0.55)) }
+            v.el("svg", class: "wheel__marks") { v =>
+                v.attr("viewBox", "-112 -112 224 224")
+                let left = Mark { deg: hue, r: p.left.to_hsl().s }
+                let right = Mark { deg: hue + 180.0, r: p.right.to_hsl().s }
+                for m in [left, right] { draw_line(m, DISC, mut v) }
+                draw_dot(Mark { deg: 0.0, r: 0.0 }, DISC, 9.0, mut v, p.patch.hex(), "mark")
+                draw_dot(left, DISC, 13.0, mut v, p.left.hex(), "mark mark--on")
+                draw_dot(right, DISC, 13.0, mut v, p.right.hex(), "mark mark--on")
+            }
+        }
+        v.p(class: "quiet") { v => v.text(w.dial_note.replace("{wheel}", t.light_short)) }
+    }
+}
+
+/// A slider for a part of something, in percent.
+priv fn draw_part(l: Lang, key: str, name: str, about: str, x: f64, mut v: web.View<Msg>, send: f64 -> LearnMsg, min: f64 = 0.0, max: f64 = 1.0) {
+    draw_range(Range {
+        key: key.clone(), label: name.clone(), tip: about.clone(), value: x * 100.0, shown: percent(l, x),
+        min: std.f64.round(min * 100.0).to_u64(), max: std.f64.round(max * 100.0).to_u64(),
+    }, mut v) { n => .Learn(send(n / 100.0)) }
+}
+
+/// The options of a lesson that has several, before its controls.
+priv fn draw_learn_tabs(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn
+    match k.topic {
+        .Around => {
+            let names: [(bloodhue.Axis, str, str); 3] = [
+                (.Lightness, t.lightness.clone(), ""), (.Hue, t.hue.clone(), ""), (.Saturation, t.saturation.clone(), ""),
+            ]
+            draw_switch(topic_name(s.lang, .Around), names, k.around.axis, mut v) { a => .Learn(.SetAxis(a)) }
+        },
+        .Proportion => {
+            let names: Vec<(u64, str, str)> = []
+            for i in 0u64..TRIO.len() { names.push((i, trio_name(s.lang, i), "")) }
+            draw_switch(w.ruler, names, k.shares.ruler, mut v) { i => .Learn(.SetRuler(i)) }
+        },
+        .Culture => {
+            let names: [(Rite, str, str); 2] = [(.Mourning, w.mourning.clone(), ""), (.Wedding, w.wedding.clone(), "")]
+            draw_switch(topic_name(s.lang, .Culture), names, k.custom.rite, mut v) { r => .Learn(.SetRite(r)) }
+        },
+        _ => {},
+    }
+}
+
+/// The sliders, which do the same as dragging the picture and a little more.
+priv fn draw_learn_controls(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn
+    match k.topic {
+        .Around => match k.around.axis {
+            .Lightness => draw_part(s.lang, "force", w.force, w.tip_force, k.around.force, mut v, { x => .SetForce(x) }),
+            .Saturation => draw_part(s.lang, "force", w.vivid, w.tip_vivid, k.around.force, mut v, { x => .SetForce(x) }),
+            .Hue => {
+                let hue = k.around.hue
+                draw_range(Range {
+                    key: "learn-hue", tip: t.tip_hue.clone(), label: t.hue.clone(), value: hue, max: 359, shown: "${std.f64.round(hue).to_u64() % 360}°",
+                    track: track(12, { x => bloodhue.Hsl { h: x * 359.0, s: 0.85, l: 0.55 } }),
+                }, mut v) { x => .Learn(.SetHue(x)) }
+                draw_dial(s, t, w, mut v)
+            },
+        },
+        .Light => draw_range(Range {
+            key: "sun", label: w.sun.clone(), tip: w.tip_sun.clone(), value: k.light.sun * 100.0, min: 25, max: 95, shown: ratio(s.lang, k.light.contrast()),
+        }, mut v) { x => .Learn(.SetSun(x / 100.0)) },
+        .Saturation => {
+            draw_range(Range {
+                key: "lead", label: w.lead.clone(), tip: w.tip_lead.clone(), value: k.crowd.lead.to_f64() + 1.0, min: 1, max: bloodhue.CROWD,
+                shown: color_name(s.lang, bloodhue.crowd(k.crowd.lead, 1.0)[k.crowd.lead]),
+            }, mut v) { x => .Learn(.SetLead(std.f64.max(0.0, x - 1.0).to_u64())) }
+            draw_part(s.lang, "rest", w.rest, w.tip_rest, k.crowd.rest, mut v, { x => .SetRest(x) })
+        },
+        .Temperature => draw_range(Range {
+            key: "height", label: w.height.clone(), tip: w.tip_height.clone(), value: k.height * 100.0, shown: kelvin_text(k.height),
+        }, mut v) { x => .Learn(.SetHeight(x / 100.0)) },
+        .Proportion => {
+            draw_part(s.lang, "second", w.second, w.tip_second, k.shares.second, mut v, { x => .SetSecond(x) }, SECOND_MIN, SECOND_MAX)
+            draw_part(s.lang, "accent", w.accent, w.tip_accent, k.shares.accent, mut v, { x => .SetAccent(x) }, ACCENT_MIN, ACCENT_MAX)
+        },
+        .Culture => {},
+    }
+}
+
+priv fn draw_learn_panel(s: State, t: Texts, w: LearnTexts, mut v: web.View<Msg>) {
+    let k = s.learn
+    let x = k.texts(s.lang)
+    v.section(key: "lesson", class: "panel lesson") { v =>
+        draw_title(Title {
+            text: if k.seen { x.answer.clone() } else { x.ask.clone() }, line: if k.seen { x.why.clone() } else { x.hint.clone() },
+            live: true, tab: .Skip,
+        }, mut v)
+        draw_learn_tabs(s, t, w, mut v)
+        draw_learn_controls(s, t, w, mut v)
+        v.div(key: "actions", class: "actions lesson__do") { v =>
+            let done = k.is_done()
+            // The same button all the time, so that it keeps the focus and a double click does not go on.
+            v.button("do", if done { x.back } else { x.go }, .Learn(.Do(!done)), class: if k.seen { "action" } else { "action action--main" })
+            if k.seen {
+                if k.next() is .Some(_) { v.button("next", w.next, .Learn(.Next), class: "action action--main") }
+                else { v.button("practice", w.practice, .Show(.Practice), class: "action action--main") }
+            }
+        }
+        if k.seen { v.p(key: "use", class: "quiet lesson__use") { v => v.text(x.use_it) } }
+    }
+}
+
+priv fn draw_learn(s: State, t: Texts, mut v: web.View<Msg>) {
+    let w = learn_texts(s.lang)
+    v.main(key: "learn", class: "screen learn") { v =>
+        draw_scene(s, w, mut v)
+        draw_learn_panel(s, t, w, mut v)
+    }
+}
+
+// The lessons, in the place of the palette
+
+/// A plane of the small picture of a lesson: its color, how wide it is and the color of its square.
+@derive(Copy)
+priv struct Tile { color: bloodhue.Rgb8, wide: u64 = 1, inner: Option<bloodhue.Rgb8> = .None }
+
+priv fn tile(h: f64, s: f64, l: f64, wide: u64 = 1) -> Tile { Tile { color: bloodhue.Hsl { h, s, l }.to_rgb(), wide } }
+
+priv fn topic_picture(x: Topic) -> Vec<Tile> {
+    match x {
+        .Around => {
+            let p = bloodhue.hue_pair(25.0)
+            [Tile { color: p.left, inner: .Some(p.patch) }, Tile { color: p.right, inner: .Some(p.patch) }]
+        },
+        .Light => [tile(215.0, 0.45, light) for light in [0.16f64, 0.32, 0.5, 0.68, 0.86]],
+        .Saturation => [tile(330.0, sat, 0.52) for sat in [0.0f64, 0.2, 0.42, 0.66, 0.9]],
+        .Temperature => [tile(12.0, 0.75, 0.52), tile(38.0, 0.8, 0.58), tile(185.0, 0.4, 0.52), tile(222.0, 0.5, 0.45)],
+        .Proportion => [Tile { color: TRIO[0], wide: 60 }, Tile { color: TRIO[1], wide: 30 }, Tile { color: TRIO[2], wide: 10 }],
+        .Culture => [Tile { color: c } for c in rite_colors(.Mourning)],
+    }
+}
+
+priv fn draw_topics(s: State, mut v: web.View<Msg>) {
+    let w = learn_texts(s.lang)
+    v.footer(key: "topics", class: "topics", label: w.topics_label) { v =>
+        for x in TOPICS {
+            let name = topic_name(s.lang, x)
+            v.el("button", key: name, class: "topic") { v =>
+                v.attr("type", "button")
+                if x == s.learn.topic { v.aria(.Current("true")) }
+                v.on_click(.Learn(.Open(x)))
+                v.span(class: "topic__picture") { v =>
+                    v.aria(.Other("hidden", "true"))
+                    for p in topic_picture(x) {
+                        v.span(class: "topic__tile") { v =>
+                            v.attr("style", "flex-grow:${p.wide};background:${p.color.hex()}")
+                            if p.inner is .Some(c) { v.span(class: "topic__square") { v => v.attr("style", "background:${c.hex()}") } }
+                        }
+                    }
+                }
+                v.span(class: "topic__name") { v => v.text(name) }
+            }
+        }
+    }
+}
+
+/// What the help panel says about the open lesson.
+priv fn learn_help(s: State, t: Texts, mut out: Vec<(str, str)>) {
+    let w = learn_texts(s.lang)
+    out.push((topic_name(s.lang, s.learn.topic), s.learn.texts(s.lang).hint.clone()))
+    match s.learn.topic {
+        .Around => match s.learn.around.axis {
+            .Lightness => out.push((w.force.clone(), w.tip_force.clone())),
+            .Hue => out.push((t.hue.clone(), t.tip_hue.clone())),
+            .Saturation => out.push((w.vivid.clone(), w.tip_vivid.clone())),
+        },
+        .Light => out.push((w.sun.clone(), w.tip_sun.clone())),
+        .Saturation => { out.push((w.lead.clone(), w.tip_lead.clone())); out.push((w.rest.clone(), w.tip_rest.clone())) },
+        .Temperature => out.push((w.height.clone(), w.tip_height.clone())),
+        .Proportion => { out.push((w.second.clone(), w.tip_second.clone())); out.push((w.accent.clone(), w.tip_accent.clone())) },
+        .Culture => {},
+    }
+}

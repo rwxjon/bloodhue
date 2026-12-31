@@ -1,0 +1,421 @@
+/// Texts of the Learn screen, in both languages.
+namespace bloodhue.ui
+
+pub struct LearnTexts {
+    pub nav: str
+    pub tip_nav: str
+    pub topics_label: str
+    pub next: str
+    /// The button of the last lesson, which goes to the Practice screen.
+    pub practice: str
+    pub around_label: str
+    pub force: str
+    pub tip_force: str
+    pub vivid: str
+    pub tip_vivid: str
+    pub dial_label: str
+    /// `{wheel}` is the short name of the wheel.
+    pub dial_note: str
+    /// The divider between the picture and its copy without color.
+    pub cover_label: str
+    pub sun: str
+    pub tip_sun: str
+    pub crowd_label: str
+    pub lead: str
+    pub tip_lead: str
+    pub rest: str
+    pub tip_rest: str
+    pub day_label: str
+    pub height: str
+    pub tip_height: str
+    pub shares_label: str
+    pub ruler: str
+    pub second: str
+    pub tip_second: str
+    pub accent: str
+    pub tip_accent: str
+    pub rites_label: str
+    pub mourning: str
+    pub wedding: str
+}
+
+/// What a lesson says: it asks first, and explains once the person has tried.
+pub struct LessonTexts {
+    pub ask: str
+    pub hint: str
+    pub answer: str
+    pub why: str
+    /// What it is good for in a photo or in the app.
+    pub use_it: str
+    /// The button that does what the hint asks, and the one that undoes it.
+    pub go: str
+    pub back: str
+}
+
+/// Where a color is worn in a rite, and one more thing about it.
+pub struct PlaceTexts {
+    pub place: str
+    pub note: str
+}
+
+pub fn learn_texts(l: Lang) -> LearnTexts { match l { .Es => es_learn(), .En => en_learn() } }
+
+pub fn topic_name(l: Lang, x: Topic) -> str {
+    match l {
+        .Es => match x {
+            .Around => "Contraste",
+            .Light => "Luz",
+            .Saturation => "Saturación",
+            .Temperature => "Temperatura",
+            .Proportion => "Proporción",
+            .Culture => "Cultura",
+        },
+        .En => match x {
+            .Around => "Contrast",
+            .Light => "Light",
+            .Saturation => "Saturation",
+            .Temperature => "Temperature",
+            .Proportion => "Proportion",
+            .Culture => "Culture",
+        },
+    }
+}
+
+/// The effect is described for the grounds of `core/surround.blood`: dark and light, opposite hues, vivid
+/// and gray. Its direction is only roughly the opposite hue, and not everyone sees it as strongly.
+priv fn around_text(l: Lang, x: bloodhue.Axis) -> LessonTexts {
+    match l {
+        .Es => {
+            let (go, back) = ("Juntar", "Separar")
+            match x {
+                .Lightness => LessonTexts {
+                    ask: "¿Qué gris es más claro?",
+                    hint: "Elige uno y compruébalo: arrastra los cuadrados hasta que se toquen.",
+                    answer: "Es el mismo gris",
+                    why: "El ojo no mide la luz, la compara. Sobre un fondo oscuro, el mismo gris parece más claro.",
+                    use_it: "En una foto, una cara también parece más luminosa si oscureces lo que la rodea.",
+                    go, back,
+                },
+                .Hue => LessonTexts {
+                    ask: "¿Son del mismo color?",
+                    hint: "Mira bien los dos cuadrados y arrástralos hasta que se toquen.",
+                    answer: "Los dos son grises",
+                    why: "Cada fondo tiñe el gris, más o menos, del color de enfrente en la rueda. Gírala y mira cómo cambia.",
+                    use_it: "Por eso Bloodhue es gris: un fondo de color cambiaría cómo ves tu paleta.",
+                    go, back,
+                },
+                .Saturation => LessonTexts {
+                    ask: "¿Cuál es más vivo?",
+                    hint: "Elige uno y compruébalo: arrastra los cuadrados hasta que se toquen.",
+                    answer: "Son igual de vivos",
+                    why: "Al lado de un color intenso, el mismo rosa parece más apagado que al lado de un gris.",
+                    use_it: "En una foto, para destacar un color prueba antes a apagar los que tiene al lado.",
+                    go, back,
+                },
+            }
+        },
+        .En => {
+            let (go, back) = ("Join", "Separate")
+            match x {
+                .Lightness => LessonTexts {
+                    ask: "Which gray is lighter?",
+                    hint: "Pick one and check: drag the squares until they touch.",
+                    answer: "It is the same gray",
+                    why: "The eye does not measure light, it compares it. On a dark background, the same gray looks lighter.",
+                    use_it: "In a photo, a face also looks brighter if you darken what surrounds it.",
+                    go, back,
+                },
+                .Hue => LessonTexts {
+                    ask: "Are they the same color?",
+                    hint: "Look closely at both squares and drag them until they touch.",
+                    answer: "Both are gray",
+                    why: "Each background tints the gray, roughly, with the color across the wheel. Turn it and watch the change.",
+                    use_it: "That is why Bloodhue is gray: a colored background would change how you see your palette.",
+                    go, back,
+                },
+                .Saturation => LessonTexts {
+                    ask: "Which one is more vivid?",
+                    hint: "Pick one and check: drag the squares until they touch.",
+                    answer: "They are equally vivid",
+                    why: "Next to an intense color, the same pink looks duller than next to a gray.",
+                    use_it: "In a photo, to make a color stand out, try muting the ones next to it first.",
+                    go, back,
+                },
+            }
+        },
+    }
+}
+
+/// Margaret Livingstone measured that the sun of Monet's painting gives the same light as its sky. `lost` is
+/// whether the sun of the picture does too.
+priv fn light_text(l: Lang, lost: bool) -> LessonTexts {
+    match l {
+        .Es => LessonTexts {
+            ask: "¿Qué se pierde en gris?",
+            hint: "Arrastra la línea por la imagen para quitarle el color.",
+            answer: if lost { "Se pierde el sol" } else { "El sol se ve en gris" },
+            why: if lost { "Da la misma luz que el cielo: solo los separa el color. Cambia la luz del sol y volverá a verse." }
+                else { "Ya no da la misma luz que el cielo, y esa diferencia se ve también sin color." },
+            use_it: "Monet lo pintó así en «Impresión, sol naciente»: en blanco y negro, su sol casi desaparece.",
+            go: "Quitar el color",
+            back: "Devolver el color",
+        },
+        .En => LessonTexts {
+            ask: "What gets lost in gray?",
+            hint: "Drag the line across the picture to take its color away.",
+            answer: if lost { "The sun gets lost" } else { "The sun shows in gray" },
+            why: if lost { "It gives the same light as the sky: only color sets them apart. Change the light of the sun and it will show again." }
+                else { "It no longer gives the same light as the sky, and that difference shows without color too." },
+            use_it: "Monet painted it like this in “Impression, Sunrise”: in black and white, his sun almost disappears.",
+            go: "Take the color away",
+            back: "Bring it back",
+        },
+    }
+}
+
+/// `alone` is whether the others are muted enough for one color to stand out.
+priv fn saturation_text(l: Lang, alone: bool) -> LessonTexts {
+    match l {
+        .Es => LessonTexts {
+            ask: "¿Cuál destaca?",
+            hint: "Los doce son intensos. Toca uno y mira qué pasa con los demás.",
+            answer: if alone { "El que sigue vivo" } else { "Compiten todos" },
+            why: if alone { "Un color destaca cuando los de alrededor se apagan. Todos son igual de claros: solo cambia la saturación." }
+                else { "Cuando todo es intenso, nada destaca. Apaga los demás y el tuyo volverá a mandar." },
+            use_it: "En Lightroom, «Intensidad» sube sobre todo los colores apagados, y «Saturación», todos por igual.",
+            go: "Apagar los demás",
+            back: "Encender todos",
+        },
+        .En => LessonTexts {
+            ask: "Which one stands out?",
+            hint: "All twelve are intense. Tap one and see what happens to the others.",
+            answer: if alone { "The one still vivid" } else { "They all compete" },
+            why: if alone { "A color stands out when the ones around it are muted. They are all equally light: only saturation changes." }
+                else { "When everything is intense, nothing stands out. Mute the others and yours will lead again." },
+            use_it: "In Lightroom, “Vibrance” raises mostly the muted colors, and “Saturation”, all of them equally.",
+            go: "Mute the others",
+            back: "Light them all",
+        },
+    }
+}
+
+priv fn temperature_text(l: Lang) -> LessonTexts {
+    match l {
+        .Es => LessonTexts {
+            ask: "¿Más cálido, más kelvin?",
+            hint: "Baja el sol hasta el horizonte y mira cómo cambia el número.",
+            answer: "Al revés: menos kelvin",
+            why: "Con el sol en el horizonte la luz ronda los 2000 kelvin, y a mediodía, los 5500. A más kelvin, más azul.",
+            use_it: "En Lightroom, subir los kelvin calienta la foto: el control no mide la luz, la compensa.",
+            go: "Atardecer",
+            back: "Mediodía",
+        },
+        .En => LessonTexts {
+            ask: "Warmer, more kelvin?",
+            hint: "Bring the sun down to the horizon and watch the number change.",
+            answer: "Warmer, fewer kelvin",
+            why: "With the sun on the horizon, light is around 2000 kelvin, and at midday, around 5500. The more kelvin, the bluer.",
+            use_it: "In Lightroom, raising the kelvin warms the photo: the slider does not measure the light, it makes up for it.",
+            go: "Sunset",
+            back: "Midday",
+        },
+    }
+}
+
+/// `led` is whether one color covers clearly more than the others.
+priv fn proportion_text(l: Lang, led: bool) -> LessonTexts {
+    match l {
+        .Es => LessonTexts {
+            ask: "¿Qué color manda?",
+            hint: "Los tres ocupan lo mismo. Arrastra los bordes hasta que mande uno.",
+            answer: if led { "Uno manda, dos ayudan" } else { "No manda ninguno" },
+            why: if led { "Uno domina, otro acompaña y el tercero destaca. Se suele decir 60, 30 y 10: es una guía, no una ley." }
+                else { "Repartidos así, los tres compiten. Dale más sitio a uno y menos al que destaca." },
+            use_it: "En Bloodhue, el ancho de cada color de tu paleta sugiere cuánto espacio darle.",
+            go: "Probar 60, 30 y 10",
+            back: "Repartir igual",
+        },
+        .En => LessonTexts {
+            ask: "Which color leads?",
+            hint: "All three cover the same. Drag the edges until one of them leads.",
+            answer: if led { "One leads, two help" } else { "None of them leads" },
+            why: if led { "One dominates, another supports it and the third stands out. People say 60, 30 and 10: it is a guide, not a law." }
+                else { "Shared out like this, all three compete. Give more room to one and less to the accent." },
+            use_it: "In Bloodhue, the width of each color of your palette suggests how much space to give it.",
+            go: "Try 60, 30 and 10",
+            back: "Share out equally",
+        },
+    }
+}
+
+priv fn culture_text(l: Lang, x: Rite) -> LessonTexts {
+    match l {
+        .Es => {
+            let (go, back) = ("Ver los cuatro", "Ocultar")
+            match x {
+                .Mourning => LessonTexts {
+                    ask: "¿Cuál es de luto?",
+                    hint: "Toca el color que te parezca.",
+                    answer: "Los cuatro",
+                    why: "Cada uno se ha llevado de luto en algún lugar. El significado lo pone la cultura, no el color.",
+                    use_it: "Si tu imagen va a otro país, pregunta allí qué dice cada color.",
+                    go, back,
+                },
+                .Wedding => LessonTexts {
+                    ask: "¿Cuál es de boda?",
+                    hint: "Toca el color que te parezca.",
+                    answer: "También los cuatro",
+                    why: "El vestido blanco es una costumbre reciente, y tres de estos colores son de luto en otra parte.",
+                    use_it: "Un color solo no cuenta una historia: las formas, las personas y el lugar ayudan a entenderlo.",
+                    go, back,
+                },
+            }
+        },
+        .En => {
+            let (go, back) = ("See all four", "Hide")
+            match x {
+                .Mourning => LessonTexts {
+                    ask: "Which is for mourning?",
+                    hint: "Tap the color you would choose.",
+                    answer: "All four",
+                    why: "Each one has been worn for mourning somewhere. The meaning comes from the culture, not from the color.",
+                    use_it: "If your picture goes to another country, ask there what each color says.",
+                    go, back,
+                },
+                .Wedding => LessonTexts {
+                    ask: "Which is for weddings?",
+                    hint: "Tap the color you would choose.",
+                    answer: "All four again",
+                    why: "The white dress is a recent custom, and three of these colors are for mourning somewhere else.",
+                    use_it: "A color alone does not tell a story: shapes, people and places help to understand it.",
+                    go, back,
+                },
+            }
+        },
+    }
+}
+
+/// Where the colors of `rite_colors` are worn, in the same order.
+///
+/// Mourning: Pitt Rivers Museum and The Met (black in the West, purple in Victorian half mourning), CBS News
+/// (white in China and India), B. Rosillo in Datatextil (white in Spain until 1502) and OpenLearn (red for the
+/// chief mourners in Ghana). Weddings: Museo del Traje Popular de Soria (black in Spain), V&A (white after
+/// Queen Victoria, red in India), Lam Museum (red in China) and Kelsey Museum (saffron yellow in Rome).
+pub fn rite_places(l: Lang, x: Rite) -> [PlaceTexts; 4] {
+    match l {
+        .Es => match x {
+            .Mourning => [
+                PlaceTexts { place: "Europa y América", note: "El más extendido en Occidente." },
+                PlaceTexts { place: "China e India", note: "En España también, hasta 1502." },
+                PlaceTexts { place: "Ghana", note: "Para los más cercanos al difunto, entre los asante." },
+                PlaceTexts { place: "Inglaterra victoriana", note: "En el medio luto, después del negro." },
+            ],
+            .Wedding => [
+                PlaceTexts { place: "España", note: "Corriente hasta mediados del siglo XX." },
+                PlaceTexts { place: "Europa y América", note: "De moda desde la boda de la reina Victoria, en 1840." },
+                PlaceTexts { place: "China e India", note: "Un color de buena suerte." },
+                PlaceTexts { place: "Roma antigua", note: "El velo de la novia, de color azafrán." },
+            ],
+        },
+        .En => match x {
+            .Mourning => [
+                PlaceTexts { place: "Europe and America", note: "The most common in the West." },
+                PlaceTexts { place: "China and India", note: "In Spain too, until 1502." },
+                PlaceTexts { place: "Ghana", note: "For those closest to the deceased, among the Asante." },
+                PlaceTexts { place: "Victorian England", note: "In half mourning, after black." },
+            ],
+            .Wedding => [
+                PlaceTexts { place: "Spain", note: "Common until the middle of the 20th century." },
+                PlaceTexts { place: "Europe and America", note: "In fashion since Queen Victoria's wedding, in 1840." },
+                PlaceTexts { place: "China and India", note: "A color of good fortune." },
+                PlaceTexts { place: "Ancient Rome", note: "The veil of the bride, in saffron yellow." },
+            ],
+        },
+    }
+}
+
+/// What the open lesson says now. Some answers follow what is in the picture.
+pub fn Learn.texts(k: Learn, l: Lang) -> LessonTexts {
+    match k.topic {
+        .Around => around_text(l, k.around.axis),
+        .Light => light_text(l, k.light.is_lost()),
+        .Saturation => saturation_text(l, k.crowd.is_alone()),
+        .Temperature => temperature_text(l),
+        .Proportion => proportion_text(l, k.shares.is_led()),
+        .Culture => culture_text(l, k.custom.rite),
+    }
+}
+
+priv fn es_learn() -> LearnTexts {
+    LearnTexts {
+        nav: "Aprende",
+        tip_nav: "Lecciones de un minuto para ver cómo funciona el color",
+        topics_label: "Lecciones",
+        next: "Siguiente",
+        practice: "Ir a Práctica",
+        around_label: "Dos cuadrados sobre dos fondos distintos",
+        force: "Diferencia entre los fondos",
+        tip_force: "Acerca o aleja los dos fondos y mira si los cuadrados cambian",
+        vivid: "Saturación del fondo",
+        tip_vivid: "Cambia lo vivo que es el fondo y mira si el rosa cambia",
+        dial_label: "Los dos fondos en la rueda, con el gris en el centro. Se gira arrastrando",
+        dial_note: "Fondos enfrentados en la rueda de {wheel}.",
+        cover_label: "Parte de la imagen sin color: un barco, el mar y un sol naranja en un cielo azul",
+        sun: "Contraste del sol con el cielo",
+        tip_sun: "Oscurece o aclara el sol. Con 1,00, el sol y el cielo dan la misma luz",
+        crowd_label: "Doce cuadros de colores igual de claros",
+        lead: "Color que destaca",
+        tip_lead: "Elige cuál de los doce conserva su saturación",
+        rest: "Saturación de los demás",
+        tip_rest: "Súbela y mira cuándo deja de destacar el tuyo",
+        day_label: "Una casa blanca al sol. El sol se sube y se baja arrastrándolo",
+        height: "Luz del sol",
+        tip_height: "Sube o baja el sol. El número es la temperatura de su luz, en kelvin",
+        shares_label: "Una composición con tres colores. Sus bordes se arrastran",
+        ruler: "Color que manda",
+        second: "El que acompaña",
+        tip_second: "Parte de la imagen que ocupa la franja de abajo",
+        accent: "El que destaca",
+        tip_accent: "Parte de la imagen que ocupa el cuadro",
+        rites_label: "Cuatro colores para elegir",
+        mourning: "Luto",
+        wedding: "Boda",
+    }
+}
+
+priv fn en_learn() -> LearnTexts {
+    LearnTexts {
+        nav: "Learn",
+        tip_nav: "One-minute lessons to see how color works",
+        topics_label: "Lessons",
+        next: "Next",
+        practice: "Go to Practice",
+        around_label: "Two squares on two different backgrounds",
+        force: "Difference between the backgrounds",
+        tip_force: "Bring the backgrounds closer or further apart and see if the squares change",
+        vivid: "Background saturation",
+        tip_vivid: "Change how vivid the background is and see if the pink changes",
+        dial_label: "Both backgrounds on the wheel, with the gray at the center. Drag to turn it",
+        dial_note: "Backgrounds opposite each other on the {wheel} wheel.",
+        cover_label: "Part of the picture without color: a boat, the sea and an orange sun in a blue sky",
+        sun: "Contrast of the sun with the sky",
+        tip_sun: "Make the sun darker or lighter. At 1.00, the sun and the sky give the same light",
+        crowd_label: "Twelve tiles of color, all equally light",
+        lead: "Color that stands out",
+        tip_lead: "Choose which of the twelve keeps its saturation",
+        rest: "Saturation of the others",
+        tip_rest: "Raise it and see when yours stops standing out",
+        day_label: "A white house in the sun. Drag the sun up and down",
+        height: "Sunlight",
+        tip_height: "Raise or lower the sun. The number is the temperature of its light, in kelvin",
+        shares_label: "A composition with three colors. Drag its edges",
+        ruler: "Color that leads",
+        second: "The one that supports",
+        tip_second: "Part of the picture that the strip at the bottom covers",
+        accent: "The one that stands out",
+        tip_accent: "Part of the picture that the square covers",
+        rites_label: "Four colors to choose from",
+        mourning: "Mourning",
+        wedding: "Wedding",
+    }
+}

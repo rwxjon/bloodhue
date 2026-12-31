@@ -1,0 +1,45 @@
+namespace bloodhue
+
+test "known colors turn into the gray with their luminance" {
+    // Relative luminance of the three primaries, in sRGB: 0.2126, 0.7152 and 0.0722.
+    for x in [
+        (Rgb8 { r: 255, g: 0, b: 0 }, 127u8), (Rgb8 { r: 0, g: 255, b: 0 }, 220), (Rgb8 { r: 0, g: 0, b: 255 }, 76),
+        (Rgb8 { r: 0, g: 0, b: 0 }, 0), (Rgb8 { r: 255, g: 255, b: 255 }, 255),
+    ] {
+        let (c, gray) = x
+        assert c.drained() == Rgb8 { r: gray, g: gray, b: gray }
+    }
+}
+
+test "a gray stays as it is, and draining twice changes nothing" {
+    for i in 0u64..256u64 {
+        let g = Rgb8 { r: i.to_u8(), g: i.to_u8(), b: i.to_u8() }
+        assert g.drained() == g
+    }
+    for deg in 0u64..36u64 {
+        let c = Hsl { h: deg.to_f64() * 10.0, s: 0.8, l: 0.4 }.to_rgb()
+        assert c.drained().drained() == c.drained()
+    }
+}
+
+test "a shining color has the hue and the light asked for" {
+    for deg in 0u64..36u64 {
+        let h = deg.to_f64() * 10.0
+        for light in [0.1f64, 0.36, 0.7] {
+            let c = shining(h, 0.8, light)
+            // Rounding to 8 bits moves both a little.
+            assert near(c.to_linear().luminance(), light, 0.008)
+            assert hue_gap(c.to_hsl().h, h) < 1.5
+        }
+    }
+    assert shining(200.0, 0.5, 0.0) == Rgb8 { r: 0, g: 0, b: 0 } && shining(200.0, 0.5, 1.0) == Rgb8 { r: 255, g: 255, b: 255 }
+}
+
+test "two colors with the same light are the same gray, whatever their hue" {
+    for deg in 0u64..36u64 {
+        let c = shining(deg.to_f64() * 10.0, 0.9, 0.36)
+        // 8-bit channels leave it at most two levels away.
+        let (a, b) = (c.drained().r.to_i64(), shining(205.0, 0.3, 0.36).drained().r.to_i64())
+        assert a - b <= 2 && b - a <= 2
+    }
+}
