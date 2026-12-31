@@ -234,6 +234,8 @@ test "a tapped tile stays vivid and mutes the others" {
 test "the sun goes from midday to the horizon as it is dragged" {
     let t = opened(.Temperature)?
     assert kelvin_text(1.0) == "5500 K" && kelvin_text(0.0) == "2000 K"
+    // Each step of the slider has to change what it says.
+    for i in 0..100 { assert kelvin_text(i.to_f64() / 100.0) != kelvin_text((i + 1).to_f64() / 100.0) }
     // On a picture 600 pixels high, its way is 360.
     t.send(.Learn(.Grab(Touch { x: 100.0, y: 100.0, w: 800.0, h: 600.0, pointer: 1 })))
     assert t.state().learn.height == 1.0

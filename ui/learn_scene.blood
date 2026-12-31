@@ -116,8 +116,8 @@ priv const TILES: bloodhue.Rgb8 = .{ r: 205, g: 128, b: 93 }
 priv const SOIL: bloodhue.Rgb8 = .{ r: 188, g: 180, b: 150 }
 priv const GLASS: bloodhue.Rgb8 = .{ r: 63, g: 79, b: 101 }
 
-/// The temperature as it is written, in steps of 50.
-pub fn kelvin_text(height: f64) -> str { "${std.f64.round(sunlight(height) / 50.0).to_u64() * 50} K" }
+/// The temperature as it is written, in steps of 10.
+pub fn kelvin_text(height: f64) -> str { "${std.f64.round(sunlight(height) / 10.0).to_u64() * 10} K" }
 
 priv fn draw_day(s: State, mut v: web.View<Msg>) {
     let up = s.learn.height
