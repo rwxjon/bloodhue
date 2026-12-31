@@ -275,7 +275,7 @@ priv fn culture_text(l: Lang, x: Rite) -> LessonTexts {
             let (go, back) = ("See all four", "Hide")
             match x {
                 .Mourning => LessonTexts {
-                    ask: "Which one is for mourning?",
+                    ask: "Which is for mourning?",
                     hint: "Tap the color you would choose.",
                     answer: "All four",
                     why: "Each one has been worn for mourning somewhere. The meaning comes from the culture, not from the color.",
@@ -283,7 +283,7 @@ priv fn culture_text(l: Lang, x: Rite) -> LessonTexts {
                     go, back,
                 },
                 .Wedding => LessonTexts {
-                    ask: "Which one is for weddings?",
+                    ask: "Which is for weddings?",
                     hint: "Tap the color you would choose.",
                     answer: "All four again",
                     why: "The white dress is a recent custom, and three of these colors are for mourning somewhere else.",
