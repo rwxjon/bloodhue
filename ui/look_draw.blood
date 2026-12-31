@@ -62,8 +62,16 @@ priv fn signed(l: Lang, x: f64) -> str {
 /// Two copies of the photo, one on top of the other. The one on top shows only what is to the right of
 /// the divider, which is a slider as wide as the photo.
 priv fn draw_compare(s: State, t: LookTexts, mut v: web.View<Msg>) {
+    v.div(key: "compare", class: "compare") { v =>
+        draw_both(s, t, mut v)
+        if s.example is .Some(i) { draw_credit(examples()[i], texts(s.lang), mut v) }
+    }
+}
+
+/// The photo and its graded copy, one over the other, with the divider.
+priv fn draw_both(s: State, t: LookTexts, mut v: web.View<Msg>) {
     let zone = zone_texts(s.lang, s.look.zone)
-    v.div(key: "compare", class: "compare") { v => v.div(key: "both", class: "compare__photo") { v =>
+    v.div(key: "both", class: "compare__photo") { v =>
         v.attr("style", "--at:${s.look.split.to_f64() / SPLIT_MAX.to_f64()}")
         v.el("canvas", key: "canvas", class: "shot__canvas", role: "img", label: t.canvas_label) { _ => }
         v.el("canvas", key: "look", class: "look__canvas") { v => v.aria(.Other("hidden", "true")) }
@@ -79,7 +87,7 @@ priv fn draw_compare(s: State, t: LookTexts, mut v: web.View<Msg>) {
                 .Some(.Look(.Split(x / SPLIT_MAX.to_f64())))
             }
         }
-    } }
+    }
 }
 
 // The controls
@@ -198,7 +206,7 @@ priv fn draw_look_file(s: State, t: LookTexts, mut v: web.View<Msg>) {
         draw_save("profile", t.profile, t.tip_profile, false, .Look(.Profile), idle, mut v)
         if !idle { draw_action("reset", t.reset, t.tip_reset, .Look(.Reset), mut v) }
     }
-    v.details(class: "more") { v =>
+    v.details(class: "more look__more") { v =>
         v.summary { v => v.text(t.lut_title) }
         for x in [t.lut_what.clone(), t.lut_open.clone(), t.lut_space.clone(), t.lut_lightroom.clone()] { v.p(class: "quiet") { v => v.text(x) } }
     }
@@ -252,8 +260,10 @@ priv fn draw_look_panel(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View
 priv fn draw_look(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
     v.main(key: "grade", class: if ready { "photo photo--ready photo--look" } else { "photo" }) { v =>
+        if s.example is .Some(_) { v.class("photo--credited") }
         if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
         draw_picker(s, t, mut v)
+        draw_examples(s, t, mut v)
         match s.shot {
             .Ready(shot) => {
                 draw_compare(s, look_texts(s.lang), mut v)

@@ -1,0 +1,46 @@
+/// The sample photos of the Photo screen, for visitors who have no photo at hand.
+///
+/// Only their descriptions live here. The files are in `site/assets/photos/`; the page generator puts
+/// them in the page and hands them to the app as `Props`, so they also work offline.
+namespace bloodhue.ui
+
+@derive(Copy, Eq, Show)
+pub enum Subject { Flamingos, HawkMoth, Kingfisher, WaterLilies, Tiles }
+
+@derive(Eq, Show)
+pub struct Example {
+    pub subject: Subject
+    /// Name of its files, without the extension, and suffix of its style class.
+    pub file: str
+    /// What the app reads in it on the light (RGB) wheel. A test checks it with the real file.
+    pub harmony: bloodhue.Harmony
+    pub author: str
+    /// Page where the author published it under CC0.
+    pub source: str
+}
+
+/// One photo for each harmony that the app can recognize, in the order of `bloodhue.DETECTABLE`.
+pub fn examples() -> Vec<Example> {
+    [
+        Example {
+            subject: .Flamingos, file: "flamingos", harmony: .Mono,
+            author: "Sagar Ladani", source: "https://wordpress.org/photos/photo/6462309002/",
+        },
+        Example {
+            subject: .HawkMoth, file: "hawk-moth", harmony: .Analogous,
+            author: "Brandon Zhang", source: "https://wordpress.org/photos/photo/1556ae29c3/",
+        },
+        Example {
+            subject: .Kingfisher, file: "kingfisher", harmony: .Complementary,
+            author: "Brandon Zhang", source: "https://wordpress.org/photos/photo/8695bc57c1/",
+        },
+        Example {
+            subject: .WaterLilies, file: "water-lilies", harmony: .Triad,
+            author: "Raúl Castro Acuña", source: "https://wordpress.org/photos/photo/9256b139ba/",
+        },
+        Example {
+            subject: .Tiles, file: "tiles", harmony: .Tetrad,
+            author: "Milan Ivanović", source: "https://wordpress.org/photos/photo/990642d6b6/",
+        },
+    ]
+}

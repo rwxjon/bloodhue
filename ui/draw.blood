@@ -278,6 +278,22 @@ priv fn draw_link(name: str, href: str, mut v: web.View<Msg>) {
     }
 }
 
+/// Who took each sample photo, with a link to the page where it was published.
+priv fn draw_credits(l: Lang, t: Texts, mut v: web.View<Msg>) {
+    v.details(class: "more") { v =>
+        v.summary { v => v.text(t.examples_label) }
+        v.p(class: "quiet") { v => v.text(t.examples_license) }
+        v.ul(class: "quiet") { v =>
+            for e in examples() {
+                v.li { v =>
+                    draw_link(subject_name(l, e.subject), e.source, mut v)
+                    v.text(", ${e.author}")
+                }
+            }
+        }
+    }
+}
+
 /// Qué es la aplicación y qué hace con los datos. Si algún día se guarda o se envía algo más, hay que
 /// decirlo aquí.
 priv fn draw_about(s: State, t: Texts, mut v: web.View<Msg>) {
@@ -295,14 +311,15 @@ priv fn draw_about(s: State, t: Texts, mut v: web.View<Msg>) {
         ] {
             v.p(class: "quiet") { v => v.text(x) }
         }
+        draw_credits(s.lang, t, mut v)
         v.p(class: "about__links") { v =>
             draw_link("Blood", "https://github.com/anomalyco/blood", mut v)
             draw_link("blood-web", "https://github.com/anomalyco/blood-web", mut v)
             draw_link("Jost", "https://github.com/indestructible-type/Jost", mut v)
-        }
-        v.p { v =>
-            v.text("© 2026 ")
-            draw_link(AUTHOR, AUTHOR_URL, mut v)
+            v.span { v =>
+                v.text("© 2026 ")
+                draw_link(AUTHOR, AUTHOR_URL, mut v)
+            }
         }
     }
 }
@@ -441,7 +458,8 @@ priv fn draw_harmony(s: State, t: Texts, mut v: web.View<Msg>) {
 priv fn draw_picker(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
     v.label(key: "pick", class: if ready { "pick pick--small" } else { "pick" }) { v =>
-        v.el("input", key: "file", class: "pick__input") { v =>
+        let key = "file${s.field}"
+        v.el("input", key: key, class: "pick__input") { v =>
             v.attr("type", "file"); v.attr("accept", "image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff")
             v.on(web.CHANGE) { _ => .Some(.PhotoChosen) }
         }
@@ -452,15 +470,63 @@ priv fn draw_picker(s: State, t: Texts, mut v: web.View<Msg>) {
     }
 }
 
+/// The sample photos: large and with their harmony until there is a photo, and then small, to jump from
+/// one to another and compare.
+priv fn draw_examples(s: State, t: Texts, mut v: web.View<Msg>) {
+    if s.examples.is_empty() { return }
+    let ready = s.shot is .Ready(_)
+    v.section(key: "examples", class: if ready { "examples examples--small" } else { "examples" }, label: t.examples_label) { v =>
+        if !ready { v.p(key: "note", class: "quiet") { v => v.text(t.examples_note) } }
+        v.div(key: "row", class: "examples__row") { v =>
+            let all = examples()
+            for i in 0u64..all.len() {
+                let e = all[i]
+                let harmony = lesson(s.lang, e.harmony).name
+                let subject = subject_name(s.lang, e.subject)
+                // The note that names the wheel is gone by then, and on the paint wheel the harmony may differ.
+                let credited = "$subject. ${t.photo_by} ${e.author}"
+                let label = if ready && s.palette.model is .Paint { credited } else { "$harmony. $credited" }
+                let open = s.example == .Some(i)
+                v.el("button", key: e.file, class: "example", label: label) { v =>
+                    v.attr("type", "button")
+                    if open { v.aria(.Current("true")) } else if ready { v.attr("data-tip", label) }
+                    v.on_click(.OpenExample(i))
+                    v.span(class: "example__photo") { v => v.class("example__photo--${e.file}") }
+                    if !ready {
+                        v.span(class: "example__name") { v =>
+                            draw_glyph(e.harmony, mut v)
+                            v.text(harmony)
+                        }
+                        v.span(class: "example__author") { v => v.text(e.author) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The author of the open sample photo, right under it.
+priv fn draw_credit(e: Example, t: Texts, mut v: web.View<Msg>) {
+    v.p(key: "credit", class: "credit quiet") { v =>
+        v.text("${t.photo_by} ")
+        draw_link(e.author, e.source, mut v)
+        v.text(", CC0")
+    }
+}
+
 /// La foto con un punto en el sitio del que sale cada color.
 priv fn draw_stage(s: State, t: Texts, mut v: web.View<Msg>) {
+    let label = match s.example {
+        .Some(i) => t.example_canvas.replace("{name}", subject_name(s.lang, examples()[i].subject)),
+        .None => t.canvas_label.clone(),
+    }
     v.div(key: "stage", class: "stage") { v =>
         v.on(web.POINTER_DOWN) { ev => .Some(.SpotDown(touch(ev))) }
         v.on(web.POINTER_MOVE) { ev => if ev.buttons == 0 { .None } else { .Some(.SpotMove(touch(ev))) } }
         v.on(web.POINTER_UP) { _ => .Some(.DragEnd) }
         v.on(web.POINTER_CANCEL) { _ => .Some(.DragEnd) }
         v.on(web.CLICK) { ev => .Some(.SpotTap(touch(ev))) }
-        v.el("canvas", key: "canvas", class: "shot__canvas", role: "img", label: t.canvas_label) { _ => }
+        v.el("canvas", key: "canvas", class: "shot__canvas", role: "img", label: label) { _ => }
         for i in 0u64..s.sample.spots.len() {
             let p = s.sample.spots[i]
             let key = "spot$i"
@@ -543,11 +609,14 @@ priv fn draw_photo_fault(e: PhotoFault, t: Texts, mut v: web.View<Msg>) {
 priv fn draw_photo(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
     v.main(key: "photo", class: if ready { "photo photo--ready" } else { "photo" }) { v =>
+        if s.example is .Some(_) { v.class("photo--credited") }
         if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
         draw_picker(s, t, mut v)
+        draw_examples(s, t, mut v)
         match s.shot {
             .Ready(shot) => {
                 draw_stage(s, t, mut v)
+                if s.example is .Some(i) { draw_credit(examples()[i], t, mut v) }
                 v.div(key: "read", class: "photo__read") { v =>
                     v.div { v =>
                         let moods: Vec<(bloodhue.Mood, str, str)> = []

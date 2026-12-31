@@ -190,10 +190,16 @@ priv fn harmony_line(s: State) -> str {
     share_texts(s.lang).made_with.replace("{name}", lesson(s.lang, s.palette.rule).name).replace("{wheel}", wheel)
 }
 
-priv fn paint_foot(mut g: web.Canvas2d, l: Layout, m: Mount, harmony: str) {
+/// What the foot of the image says: the harmony or, with a sample photo, who took it.
+pub fn card_note(s: State) -> str {
+    if !(s.share is .Photo) { return harmony_line(s) }
+    match s.example { .Some(i) => "${texts(s.lang).photo_by} ${examples()[i].author}", .None => "" }
+}
+
+priv fn paint_foot(mut g: web.Canvas2d, l: Layout, m: Mount, note: str) {
     let y = l.h - 44
-    if harmony.is_empty() { write_line(mut g, "Bloodhue", m.ink, Line { x: MARGIN, y, size: 34, weight: 500 }) }
-    else { write_line(mut g, harmony, m.ink, Line { x: MARGIN, y, size: 28 }) }
+    if note.is_empty() { write_line(mut g, "Bloodhue", m.ink, Line { x: MARGIN, y, size: 34, weight: 500 }) }
+    else { write_line(mut g, note, m.ink, Line { x: MARGIN, y, size: 28 }) }
     write_line(mut g, SITE_NAME, m.soft, Line { x: l.w - MARGIN, y, size: 28, side: .Right })
 }
 
@@ -212,6 +218,6 @@ pub fn draw_card(s: State) -> Vec<u8> {
         let name = capital(color_name(s.lang, colors[i]))
         if photo { paint_sample(mut g, l.colors[i], colors[i], m, name) } else { paint_wide_sample(mut g, l.colors[i], colors[i], m, name) }
     }
-    paint_foot(mut g, l, m, if photo { "" } else { harmony_line(s) })
+    paint_foot(mut g, l, m, card_note(s))
     g.to_vec()
 }

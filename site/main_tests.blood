@@ -9,6 +9,8 @@ priv fn sample_assets() -> Assets {
         share: "/* share */",
         font: [1u8, 2u8, 3u8],
         icon: [60u8, 115u8, 118u8, 103u8, 62u8],
+        photos: [[0xabu8, 0xcdu8]],
+        thumbs: [[1u8, 2u8, 3u8]],
         licenses: "MIT License, SIL OPEN FONT LICENSE",
     }
 }
@@ -18,9 +20,32 @@ test "la página lleva todo dentro y no carga nada de fuera" {
     assert html.contains("\"data-bw-src\",\"data:application/wasm;base64,AGFzbQ==\"")
     assert html.contains("data:font/woff2;base64,AQID")
     assert html.contains("<link rel=\"icon\" href=\"data:image/svg+xml;base64,PHN2Zz4=\">")
+    assert html.contains(".example__photo--flamingos{background-image:url(\"data:image/webp;base64,AQID\")}")
     assert html.contains("lang=\"es\"") && html.contains("webgl2_painter") && html.contains("/* share */")
     assert !html.contains("import(\"./")
     assert html.contains("MIT License, SIL OPEN FONT LICENSE")
+}
+
+test "each sample photo gives the harmony that the app announces for it" {
+    provide { std.sys.Host } {
+        for e in bloodhue.ui.examples() {
+            let photo = bloodhue.open_photo(std.sys.Fs.read("site/assets/photos/${e.file}.webp")?)?
+            let harmony: Option<bloodhue.Harmony> = match bloodhue.read_pixels(photo.rgba).verdict(.Light) {
+                .Follows(m) => .Some(m.harmony),
+                _ => .None,
+            }
+            std.r#test.assert_eq(e.file, harmony, .Some(e.harmony))
+        }
+    }
+}
+
+test "the sample photos fill the work size, so they are neither enlarged nor resampled" {
+    provide { std.sys.Host } {
+        for e in bloodhue.ui.examples() {
+            let photo = bloodhue.open_photo(std.sys.Fs.read("site/assets/photos/${e.file}.webp")?)?
+            assert std.num.max(photo.w, photo.h) == bloodhue.PHOTO_SIDE
+        }
+    }
 }
 
 test "every page puts its metadata before the styles and scripts" {

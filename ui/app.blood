@@ -1,9 +1,14 @@
 /// Estado y mensajes de Bloodhue.
 namespace bloodhue.ui
 
-/// The language of the page, when its address sets one, like `/en/`. Otherwise the browser decides.
-@derive(Copy, Eq, Show, Default, web.Wire)
-pub struct Props { pub lang: Option<Lang> = .None }
+/// What the page hands to the app when it starts.
+@derive(Eq, Show, Default, web.Wire)
+pub struct Props {
+    /// The language of the page, when its address sets one, like `/en/`. Otherwise the browser decides.
+    pub lang: Option<Lang> = .None
+    /// The files of `examples()`, in the same order. Empty if the page does not bring them.
+    pub examples: Vec<Vec<u8>> = []
+}
 
 /// Una foto abierta y lo que se leyó en ella.
 @derive(Eq, Show)
@@ -83,6 +88,11 @@ pub struct State {
     pub text_at: u64
     pub back_at: u64
     pub shot: PhotoState
+    /// Files of the sample photos and which one is open.
+    pub examples: Vec<Vec<u8>>
+    pub example: Option<u64>
+    /// Changes to renew the file field: a browser does not report the same file chosen twice in a row.
+    pub field: u64
     pub sample: Sample
     pub saved: Vec<Vec<bloodhue.Rgb8>>
     pub edit: SavedEdit
@@ -164,6 +174,7 @@ pub enum Msg {
     DropSaved(u64)
     PhotoChosen
     PhotoRead(Result<Vec<web.FileData>, web.FileError>)
+    OpenExample(u64)
     SetMood(bloodhue.Mood)
     SetSteps(f64)
     SpotDown(Touch)
@@ -200,10 +211,11 @@ priv const GRAB_MARK: f64 = 13.0
 priv const GRAB_SPOT: f64 = 24.0
 
 pub fn init(move p: Props) -> State {
+    let Props { lang: page_lang, examples: files } = move p
     let pick = bloodhue.Rgb8 { r: 230, g: 167, b: 60 }
     State {
-        lang: p.lang ?? .Es,
-        page_lang: p.lang,
+        lang: page_lang ?? .Es,
+        page_lang,
         screen: .Wheel,
         dark: false,
         palette: bloodhue.Palette.new(pick.to_hsl(), .Complementary, .Light),
@@ -219,6 +231,9 @@ pub fn init(move p: Props) -> State {
         text_at: 4,
         back_at: 2,
         shot: .Empty,
+        examples: move files,
+        example: .None,
+        field: 0,
         sample: Sample { mood: .Colorful, spots: [], steps: 5, gradient: [] },
         saved: [],
         edit: .None,
@@ -345,9 +360,8 @@ priv fn take_gradient(mut s: State) {
     s.sample.gradient = match s.shot { .Ready(shot) => shot.reading.gradient(s.sample.steps), _ => [] }
 }
 
-priv fn open_shot(files: Vec<web.FileData>) -> PhotoState {
-    if files.is_empty() { return .Empty }
-    let photo = bloodhue.open_photo(files[0].bytes) catch {
+priv fn open_shot(bytes: [u8]) -> PhotoState {
+    let photo = bloodhue.open_photo(bytes) catch {
         bloodhue.PhotoError.Unsupported => return .Failed(.Unsupported),
         bloodhue.PhotoError.Damaged => return .Failed(.Damaged),
         bloodhue.PhotoError.TooLarge => return .Failed(.TooLarge),
@@ -364,12 +378,20 @@ priv fn paint_photo(p: bloodhue.Photo, mut c: web.Cmds<Msg>) {
 }
 
 /// Paints the photo on the screens that show it.
-priv fn show_shot(mut s: State, mut c: web.Cmds<Msg>) {
+priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
     match s.screen {
         .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, mut c) } },
         .Grade => open_look(mut s, mut c),
         .Wheel | .Check | .Practice => {},
     }
+}
+
+/// Shows a photo that was just opened, with its palette and its gradient.
+priv fn show_shot(mut s: State, move opened: PhotoState, mut c: web.Cmds<Msg>) {
+    s.shot = move opened
+    take_theme(mut s)
+    take_gradient(mut s)
+    paint_shot(mut s, mut c)
 }
 
 /// Empieza a trabajar con otra paleta.
@@ -439,7 +461,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Show(screen) => {
             s.screen = screen
             // El lienzo se crea de nuevo cada vez que se vuelve a la foto.
-            show_shot(mut s, mut c)
+            paint_shot(mut s, mut c)
         },
         .SetDark(on) => { set_ground(mut s, on, mut c); c.storage_set(GROUND_KEY, if on { "dark" } else { "light" }) },
         .SetLang(lang) => { set_lang(mut s, lang, mut c); c.storage_set(LANG_KEY, texts(lang).html_lang) },
@@ -521,16 +543,23 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         },
         .PhotoChosen => {
             s.shot = .Reading
+            s.example = .None
             c.read_files(FILE_KEY, .Select(".pick__input"), max_bytes: MAX_FILE_BYTES, max_files: 1)
         },
+        // A sample was opened while the file was being read.
+        .PhotoRead(_) if s.example is .Some(_) => c.skip_draw(),
         .PhotoRead(.Ok(files)) => {
-            s.shot = open_shot(files)
-            take_theme(mut s)
-            take_gradient(mut s)
-            show_shot(mut s, mut c)
+            show_shot(mut s, if files.is_empty() { .Empty } else { open_shot(files[0].bytes) }, mut c)
         },
         .PhotoRead(.Err(e)) => {
             s.shot = .Failed(match e { .TooLarge { .. } => .TooLarge, _ => .Unreadable })
+        },
+        .OpenExample(i) => {
+            if i >= s.examples.len() { c.skip_draw(); return }
+            let shot = open_shot(s.examples[i])
+            s.example = .Some(i)
+            s.field += 1
+            show_shot(mut s, move shot, mut c)
         },
         .SetMood(m) => { s.sample.mood = m; take_theme(mut s) },
         .SetSteps(x) => { s.sample.steps = std.f64.round(x).to_u64(); take_gradient(mut s) },
