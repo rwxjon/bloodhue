@@ -40,7 +40,7 @@ test "a HEIC photo waits for the page to decode it and then opens like any other
 
 test "a HEIC photo can arrive on any screen, but not over another photo" {
     let t = open_app()?
-    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Learn, Screen.Practice] {
         t.send(.Show(screen))
         assert t.render_html().contains("class=\"decoded\"")
     }

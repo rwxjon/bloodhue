@@ -1,0 +1,323 @@
+namespace bloodhue.ui
+
+/// Opens Learn with this contrast on screen.
+priv fn learning(axis: bloodhue.Axis) -> web.TestApp<State, Msg> fails { std.NotFound } {
+    let t = open_app()?
+    t.send(.Show(.Learn))
+    t.send(.Learn(.SetAxis(axis)))
+    t
+}
+
+/// The pointer on a picture of 800 by 600, where each square can go 112 pixels.
+priv fn on_scene(x: f64) -> Touch { Touch { x, y: 300.0, w: 800.0, h: 600.0, pointer: 1 } }
+
+/// Opens this lesson.
+priv fn opened(topic: Topic) -> web.TestApp<State, Msg> fails { std.NotFound } {
+    let t = open_app()?
+    t.send(.Show(.Learn))
+    t.send(.Learn(.Open(topic)))
+    t
+}
+
+test "the lessons take the place of the palette, and each one can be opened" {
+    for lang in [Lang.Es, Lang.En] {
+        let t = learning(.Lightness)?
+        t.send(.SetLang(lang))
+        for x in TOPICS {
+            t.send(.Learn(.Open(x)))
+            let html = t.render_html()
+            assert html.contains("class=\"topics\"") && !html.contains("class=\"band\"")
+            for y in TOPICS { assert html.contains(">${topic_name(lang, y)}<") }
+            assert std.text.count(html, "class=\"topic\"") == TOPICS.len() && std.text.count(html, "aria-current=\"true\"") == 1
+            assert std.text.count(html, "class=\"scene ") == 1
+        }
+        t.send(.Show(.Wheel))
+        assert t.render_html().contains("class=\"band\"") && !t.render_html().contains("class=\"topics\"")
+    }
+}
+
+test "every lesson asks first, explains after it is done and can be undone" {
+    for lang in [Lang.Es, Lang.En] {
+        for x in TOPICS {
+            let t = opened(x)?
+            t.send(.SetLang(lang))
+            let asked = t.render_html()
+            let before = t.state().learn.texts(lang)
+            assert !t.state().learn.is_done() && !t.state().learn.seen
+            assert asked.contains(before.ask) && asked.contains(before.hint) && asked.contains(">${before.go}<")
+            assert !asked.contains(before.use_it) && !asked.contains(">${learn_texts(lang).next}<")
+            t.send(.Learn(.Do(true)))
+            let told = t.render_html()
+            let after = t.state().learn.texts(lang)
+            assert t.state().learn.is_done() && t.state().learn.seen
+            for words in [after.answer.clone(), after.why.clone(), after.use_it.clone(), ">${after.back}<"] { assert told.contains(words) }
+            // The hint is still in the help panel.
+            assert !told.contains(after.ask) && told.contains(">${learn_texts(lang).next}<")
+            // What has been explained stays, so that the person can go back and compare.
+            t.send(.Learn(.Do(false)))
+            assert !t.state().learn.is_done() && t.state().learn.seen && t.render_html().contains(after.use_it)
+        }
+    }
+}
+
+test "the answer and the code of the squares wait until they touch" {
+    for lang in [Lang.Es, Lang.En] {
+        for axis in CONTRASTS {
+            let t = learning(axis)?
+            t.send(.SetLang(lang))
+            let words = t.state().learn.texts(lang)
+            let code = ">${t.state().learn.around.pair().patch.hex()}<"
+            let asked = t.render_html()
+            assert asked.contains(words.ask) && asked.contains(words.hint)
+            assert !asked.contains(words.answer) && !asked.contains(words.why) && !asked.contains(words.use_it) && !asked.contains(code)
+            t.send(.Learn(.Do(true)))
+            let told = t.render_html()
+            assert told.contains(words.answer) && told.contains(words.why) && told.contains(words.use_it) && !told.contains(words.ask)
+            assert std.text.count(told, code) == 2
+            // Knowing the answer does not undo the effect, so the squares can go back to compare.
+            t.send(.Learn(.Do(false)))
+            assert t.state().learn.around.apart == 1.0 && t.render_html().contains(words.answer)
+        }
+    }
+}
+
+test "the backgrounds are named, so the lesson does not depend on color alone" {
+    for axis in CONTRASTS {
+        let t = learning(axis)?
+        let p = t.state().learn.around.pair()
+        for c in [p.left, p.right] { assert t.render_html().contains(">${color_name(.Es, c)}<") }
+        assert color_name(.Es, p.left) != color_name(.Es, p.right)
+    }
+}
+
+test "either square can be dragged to the other, and both move" {
+    // From each side, half of the way and then the rest.
+    for x in [(200.0f64, 256.0f64, 312.0f64), (600.0, 544.0, 488.0)] {
+        let (from, half, end) = x
+        let t = learning(.Lightness)?
+        t.send(.Learn(.Pull(on_scene(half))))
+        assert t.state().learn.around.apart == 1.0
+        t.send(.Learn(.Grab(on_scene(from))))
+        assert t.state().learn.around.apart == 1.0
+        t.send(.Learn(.Pull(on_scene(half))))
+        assert std.f64.abs(t.state().learn.around.apart - 0.5) < 1.0e-9 && !t.state().learn.seen
+        t.send(.Learn(.Pull(on_scene(end))))
+        assert t.state().learn.around.apart == 0.0 && t.state().learn.seen
+        // Pulling back sets them apart again, never further than their places.
+        t.send(.Learn(.Pull(on_scene(from + (from - end) * 3.0))))
+        assert t.state().learn.around.apart == 1.0 && t.state().learn.seen
+        t.send(.Learn(.LetGo))
+        t.send(.Learn(.Pull(on_scene(end))))
+        assert t.state().learn.around.apart == 1.0
+    }
+}
+
+test "squares let go almost together end up touching, and the rest stay where they are" {
+    let t = learning(.Hue)?
+    t.send(.Learn(.Grab(on_scene(200.0))))
+    t.send(.Learn(.Pull(on_scene(256.0))))
+    t.send(.Learn(.LetGo))
+    assert std.f64.abs(t.state().learn.around.apart - 0.5) < 1.0e-9 && !t.state().learn.seen
+    t.send(.Learn(.Grab(on_scene(256.0))))
+    t.send(.Learn(.Pull(on_scene(304.0))))
+    t.send(.Learn(.LetGo))
+    assert t.state().learn.around.apart == 0.0 && t.state().learn.seen
+}
+
+test "next goes through every step of every lesson, and the last one leads to Practice" {
+    let t = learning(CONTRASTS[0])?
+    let steps: Vec<Learn> = []
+    while true {
+        let k = t.state().learn
+        assert !k.seen && !k.is_done()
+        steps.push(k)
+        t.send(.Learn(.Do(true)))
+        if t.state().learn.next() is .None { break }
+        t.send(.Learn(.Next))
+    }
+    // Three contrasts, two rites and one step for each of the others.
+    assert steps.len() == TOPICS.len() + 3
+    for i in 0u64..CONTRASTS.len() { assert steps[i].around.axis == CONTRASTS[i] && steps[i].topic is .Around }
+    for i in 1u64..TOPICS.len() { assert steps[i + 2].topic == TOPICS[i] }
+    assert steps[steps.len() - 1].custom.rite is .Wedding
+    assert t.render_html().contains(">${learn_texts(.Es).practice}<")
+    // There is nowhere else to go.
+    t.send(.Learn(.Next))
+    assert t.state().learn.custom.rite is .Wedding && t.state().learn.seen
+}
+
+test "the wheel turns both backgrounds from wherever it is held" {
+    let t = learning(.Hue)?
+    let was = t.state().learn.around.hue
+    t.send(.Learn(.TurnDial(at(90.0, 0.8))))
+    assert t.state().learn.around.hue == was
+    t.send(.Learn(.GrabDial(at(300.0, 0.8))))
+    assert std.f64.abs(t.state().learn.around.hue - was) < 1.0e-9
+    t.send(.Learn(.TurnDial(at(40.0, 0.5))))
+    assert bloodhue.hue_gap(t.state().learn.around.hue, was + 100.0) < 1.0e-6
+    // The center has no angle.
+    t.send(.Learn(.TurnDial(at(0.0, 0.0))))
+    assert bloodhue.hue_gap(t.state().learn.around.hue, was + 100.0) < 1.0e-6
+    t.send(.Learn(.LetGo))
+    t.send(.Learn(.TurnDial(at(90.0, 0.8))))
+    assert bloodhue.hue_gap(t.state().learn.around.hue, was + 100.0) < 1.0e-6
+    assert t.render_html().contains("luz (RGB)")
+}
+
+test "the sliders change the backgrounds and never the squares" {
+    for axis in CONTRASTS {
+        let t = learning(axis)?
+        let was = t.state().learn.around.pair()
+        t.send(.Learn(if axis is .Hue { .SetHue(200.0) } else { .SetForce(0.2) }))
+        let now = t.state().learn.around.pair()
+        assert now.patch == was.patch && now.left != was.left
+    }
+}
+
+test "learning does not touch the palette, and opening a saved one leaves the screen" {
+    let t = learning(.Hue)?
+    let was = t.state().palette.clone()
+    for msg in [LearnMsg.Do(true), LearnMsg.SetHue(120.0), LearnMsg.Next, LearnMsg.SetForce(0.5), LearnMsg.Open(.Saturation), LearnMsg.Pick(3)] { t.send(.Learn(msg)) }
+    assert t.state().palette == was
+    t.send(.Save)
+    t.send(.Saved(.None))
+    t.send(.OpenSaved(0))
+    assert t.state().screen is .Wheel
+}
+
+// Light
+
+test "without color, the sun and its reflection turn into exactly the gray around them" {
+    let k = Learn.new(.Light).light
+    assert sun_color(k).drained() == SKY.drained() && GLINT.drained() == SEA.drained()
+    assert k.is_lost() && color_name(.Es, sun_color(k)) != color_name(.Es, SKY)
+}
+
+test "the light of the sun decides whether it shows in gray, and the answer follows it" {
+    let t = opened(.Light)?
+    t.send(.Learn(.Do(true)))
+    for x in [(0.3f64, false), (0.6, true), (0.9, false)] {
+        let (sun, lost) = x
+        t.send(.Learn(.SetSun(sun)))
+        assert t.state().learn.light.is_lost() == lost
+        assert t.render_html().contains(if lost { "Se pierde el sol" } else { "El sol se ve en gris" })
+    }
+}
+
+test "the answer waits until the cover has passed the sun" {
+    let t = opened(.Light)?
+    t.send(.Learn(.SetCover(0.6)))
+    assert !t.state().learn.seen
+    t.send(.Learn(.SetCover(0.8)))
+    assert t.state().learn.seen
+}
+
+// Saturation
+
+test "a tapped tile stays vivid and mutes the others" {
+    let t = opened(.Saturation)?
+    assert t.state().learn.crowd.rest == 1.0
+    t.send(.Learn(.Pick(8)))
+    let k = t.state().learn.crowd
+    assert k.lead == 8 && k.is_alone() && t.state().learn.seen
+    // The others stay as they are when another one is tapped.
+    t.send(.Learn(.SetRest(0.3)))
+    t.send(.Learn(.Pick(2)))
+    assert t.state().learn.crowd == Crowd { lead: 2, rest: 0.3 }
+    assert std.text.count(t.render_html(), "class=\"tile ") == bloodhue.CROWD
+    t.send(.Learn(.SetRest(0.9)))
+    assert t.render_html().contains("Compiten todos")
+}
+
+// Temperature
+
+test "the sun goes from midday to the horizon as it is dragged" {
+    let t = opened(.Temperature)?
+    assert kelvin_text(1.0) == "5500 K" && kelvin_text(0.0) == "2000 K"
+    // Each step of the slider has to change what it says.
+    for i in 0..100 { assert kelvin_text(i.to_f64() / 100.0) != kelvin_text((i + 1).to_f64() / 100.0) }
+    // On a picture 600 pixels high, its way is 360.
+    t.send(.Learn(.Grab(Touch { x: 100.0, y: 100.0, w: 800.0, h: 600.0, pointer: 1 })))
+    assert t.state().learn.height == 1.0
+    t.send(.Learn(.Pull(Touch { x: 100.0, y: 280.0, w: 800.0, h: 600.0, pointer: 1 })))
+    assert std.f64.abs(t.state().learn.height - 0.5) < 1.0e-9 && !t.state().learn.seen
+    t.send(.Learn(.Pull(Touch { x: 100.0, y: 900.0, w: 800.0, h: 600.0, pointer: 1 })))
+    assert t.state().learn.height == 0.0 && t.state().learn.seen && t.render_html().contains("2000 K")
+    t.send(.Learn(.LetGo))
+    t.send(.Learn(.Pull(Touch { x: 100.0, y: 100.0, w: 800.0, h: 600.0, pointer: 1 })))
+    assert t.state().learn.height == 0.0
+}
+
+// Proportion
+
+test "the three parts always fill the picture, and the square fits above the strip" {
+    let k = Learn.new(.Proportion).shares
+    for i in 0u64..21u64 {
+        for j in 0u64..21u64 {
+            k.set(i.to_f64() / 20.0, j.to_f64() / 20.0)
+            assert k.second >= SECOND_MIN && k.second <= SECOND_MAX && k.accent >= ACCENT_MIN - 1.0e-9 && k.accent <= ACCENT_MAX
+            assert std.f64.sqrt(k.accent) <= 1.0 - k.second && k.base() > 0.0
+        }
+    }
+}
+
+/// The pointer on a picture of 1000 by 1000.
+priv fn on_square(x: f64, y: f64) -> Touch { Touch { x: x * 1000.0, y: y * 1000.0, w: 1000.0, h: 1000.0, pointer: 1 } }
+
+/// Drags the picture of the lesson from one place to another.
+priv fn dragged(mut t: web.TestApp<State, Msg>, from: Touch, to: Touch) -> Shares {
+    t.send(.Learn(.Grab(from)))
+    t.send(.Learn(.Pull(to)))
+    t.send(.Learn(.LetGo))
+    t.state().learn.shares
+}
+
+priv fn covers(k: Shares, second: f64, accent: f64) -> bool { std.f64.abs(k.second - second) < 1.0e-9 && std.f64.abs(k.accent - accent) < 1.0e-9 }
+
+test "the strip and the corner of the square are dragged on their own" {
+    let t = opened(.Proportion)?
+    t.send(.Learn(.Do(true)))
+    assert covers(t.state().learn.shares, 0.3, 0.1)
+    assert covers(dragged(mut t, on_square(0.2, 0.7), on_square(0.2, 0.6)), 0.4, 0.1)
+    let side = std.f64.sqrt(0.1)
+    assert covers(dragged(mut t, on_square(0.92 - side, 0.6 - side), on_square(0.92 - 0.5, 0.6 - 0.4)), 0.4, 0.25)
+    // The color that leads has no edges of its own.
+    assert covers(dragged(mut t, on_square(0.1, 0.1), on_square(0.1, 0.4)), 0.4, 0.25)
+}
+
+test "any of the three colors can lead, and the parts stay" {
+    let t = opened(.Proportion)?
+    t.send(.Learn(.Do(true)))
+    for i in 0u64..TRIO.len() {
+        t.send(.Learn(.SetRuler(i)))
+        assert t.state().learn.shares == Shares { ruler: i, second: 0.3, accent: 0.1 }
+        for part in ["60 %", "30 %", "10 %"] { assert t.render_html().contains(">$part<") }
+    }
+}
+
+// Culture
+
+test "every color has a place, which waits until one is chosen" {
+    for lang in [Lang.Es, Lang.En] {
+        for rite in [Rite.Mourning, Rite.Wedding] {
+            let t = opened(.Culture)?
+            t.send(.SetLang(lang))
+            t.send(.Learn(.SetRite(rite)))
+            let places = rite_places(lang, rite)
+            for x in places { assert !t.render_html().contains(">${x.place}<") }
+            t.send(.Learn(.Choose(2)))
+            let html = t.render_html()
+            for i in 0u64..places.len() { assert html.contains(">${places[i].place}<") && html.contains(places[i].note) == (i == 2) }
+            for c in rite_colors(rite) { assert html.contains(">${color_name(lang, c)}<") }
+        }
+    }
+}
+
+priv fn differ(colors: [bloodhue.Rgb8]) -> bool {
+    for i in 0u64..colors.len() { for j in 0u64..i { if color_name(.Es, colors[i]) == color_name(.Es, colors[j]) { return false } } }
+    true
+}
+
+test "the colors of each picture have different names" {
+    assert differ(TRIO) && differ(rite_colors(.Mourning)) && differ(rite_colors(.Wedding))
+}

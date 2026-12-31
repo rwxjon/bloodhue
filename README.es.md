@@ -15,7 +15,7 @@ Un proyecto para probar WebAssembly con Blood. Aprende teoría del color con una
 
 ## Qué hace
 
-Hay cinco pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma paleta, que está siempre abajo: lo que se cambia en una se ve en todas. Práctica usa sus propios colores.
+Hay seis pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma paleta, que está siempre abajo: lo que se cambia en una se ve en todas. Aprende y Práctica usan sus propios colores.
 
 <img src="docs/icons/wheel.svg" width="20" align="top" alt=""> **Rueda de color.** Paletas de cinco colores con once reglas: análoga, monocromática, tonos, complementaria, complementaria dividida, doble dividida, tríada, cuadrada, tétrada, compuesta y personalizada. Cada color se arrastra por la rueda (el ángulo es el matiz y la distancia al centro, la saturación) y los demás se mueven con él. Cada regla explica por qué funciona y cómo usarla en una foto.
 
@@ -26,6 +26,8 @@ Hay cinco pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma pa
 <img src="docs/icons/grading.svg" width="20" align="top" alt=""> **Color grading.** Tiñe las sombras, los medios y las luces de una foto desde una sola rueda, a partir de la armonía que la foto ya sigue, y explica qué hace cada cambio. Un divisor compara el antes y el después, y el ambiente se descarga como una LUT `.cube` para Photoshop, Premiere, DaVinci Resolve o Affinity Photo, y como un perfil `.xmp` para Lightroom y Camera Raw.
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
+
+<img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Aprende.** Seis lecciones de alrededor de un minuto: contraste, luz, saturación, temperatura, proporción y cultura. Cada una empieza con una pregunta y una imagen que se cambia con la mano, y la respuesta llega después de probar.
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Práctica.** Retos cortos para entrenar el ojo: igualar un color, encontrar su complementario o reconocer la armonía de una paleta. Cada respuesta enseña lo cerca que estaba, por qué y dónde cae todo en la rueda. Las rachas y los resultados se quedan en el navegador.
 
@@ -86,6 +88,16 @@ Lightroom y Camera Raw no abren archivos `.cube`, así que para ellos la app esc
 - No aplica el perfil de color de las fotos PNG, WebP y TIFF: se leen como si fueran sRGB.
 - Los JPG muy grandes se decodifican ya reducidos para gastar menos memoria, y esa primera reducción no se hace en luz lineal.
 
+## En qué se basan las lecciones
+
+Las imágenes se calculan, no están dibujadas a mano, así que lo que se ve es el propio efecto:
+
+- **Contraste.** Los dos cuadrados del centro tienen el mismo código. Lo distintos que parecen cambia de una persona a otra, y el texto lo dice (`core/surround.blood`).
+- **Luz.** En un punto del control, el sol y el cielo tienen la misma luminancia, como midió Margaret Livingstone en *Impresión, sol naciente* de Monet. Sin su color, ese sol desaparece (`core/luminance.blood`).
+- **Temperatura.** La luz del sol va de 2000 a 5500 K por el color de un cuerpo caliente, con la aproximación de Kim y otros, en RGB lineal (`core/kelvin.blood`).
+- **Proporción.** El 60/30/10 es una regla práctica de decoradores y diseñadores. No hemos encontrado estudios que la respalden, así que se presenta como punto de partida.
+- **Cultura.** Cada uso dice su lugar y su época. Las fuentes, casi todas museos, están anotadas junto a los textos en `ui/learn_text.blood`.
+
 ## Cómo puntúa la práctica
 
 La diferencia entre tu color y el correcto se mide con CIEDE2000 (ΔE), la fórmula con la que se calibran los monitores (`core/difference.blood`, comprobada con las parejas de referencia publicadas). Un ΔE de 1 o menos vale 100 puntos, y cada unidad más quita 2,5. Desde 80 puntos, la respuesta suma a la racha.
@@ -105,7 +117,7 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
 | `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
 | `heic/` | Descodificador de HEIC, en Rust. El resultado está en el repositorio (`site/assets/vendor/heic.wasm`), así que Rust solo hace falta para cambiarlo: `heic/build.sh` |

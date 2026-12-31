@@ -1,0 +1,56 @@
+namespace bloodhue
+
+priv const PAPER: Rgb8 = Rgb8 { r: 255, g: 255, b: 255 }
+
+test "the black body has the chromaticities of the CIE" {
+    // Planck's law integrated with the CIE 1931 observer. 2856 K is the standard illuminant A.
+    for row in [
+        (1700.0f64, 0.56106f64, 0.40428f64), (1900.0, 0.53778, 0.41120), (2856.0, 0.44757, 0.40745), (4000.0, 0.38044, 0.37675),
+        (5500.0, 0.33244, 0.34104), (6500.0, 0.31353, 0.32363), (10000.0, 0.28063, 0.28829), (20000.0, 0.25646, 0.25763),
+    ] {
+        let (t, x, y) = row
+        let (px, py) = black_body(t)
+        assert near(px, x, 0.001) && near(py, y, 0.001)
+    }
+}
+
+test "the approximation has no jumps where its pieces meet" {
+    for t in [2222.0f64, 4000.0] {
+        let (ax, ay) = black_body(t - 0.5)
+        let (bx, by) = black_body(t + 0.5)
+        assert near(ax, bx, 0.0005) && near(ay, by, 0.0005)
+    }
+}
+
+test "the higher the temperature, the less red and the more blue" {
+    // Below 2000 K the screen has no blue left to lose.
+    let was = lamp(2000.0)
+    for i in 1u64..60u64 {
+        let now = lamp(2000.0 + i.to_f64() * 200.0)
+        assert now.b / now.r > was.b / was.r
+        was = now
+    }
+}
+
+test "daylight is white on the screen, sunset is orange and a clear sky is blue" {
+    let white = lamp(6500.0)
+    for x in [white.r, white.g, white.b] { assert x > 0.94 && x <= 1.0 }
+    let sunset = PAPER.under(lamp(2000.0), 1.0).to_hsl()
+    assert hue_gap(sunset.h, 30.0) < 5.0 && sunset.s > 0.95
+    let sky = PAPER.under(lamp(12000.0), 1.0).to_hsl()
+    assert hue_gap(sky.h, 222.0) < 10.0
+}
+
+test "temperatures out of range stay at the ends" {
+    assert lamp(0.0) == lamp(KELVIN_MIN) && lamp(1.0e9) == lamp(KELVIN_MAX)
+}
+
+test "a surface under a light keeps to what it reflects" {
+    let red = Rgb8 { r: 200, g: 0, b: 0 }
+    for t in [2000.0f64, 5500.0, 9000.0] {
+        let seen = red.under(lamp(t), 1.0)
+        assert seen.g == 0 && seen.b == 0 && seen.r > 0
+        assert red.under(lamp(t), 0.0) == Rgb8 { r: 0, g: 0, b: 0 }
+        assert red.under(lamp(t), 0.5).r < seen.r
+    }
+}
