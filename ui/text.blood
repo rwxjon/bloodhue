@@ -140,6 +140,11 @@ pub struct Texts {
     pub privacy: str
     pub reading: str
     pub canvas_label: str
+    /// `{name}` is the subject of the sample photo.
+    pub example_canvas: str
+    pub examples_label: str
+    pub examples_note: str
+    pub examples_license: str
     pub follows_note: str
     pub loose: str
     pub loose_note: str
@@ -365,6 +370,10 @@ priv fn es() -> Texts {
         privacy: "También puedes soltarla aquí. JPG, PNG o WebP. Se analiza en tu navegador y no sale de tu dispositivo.",
         reading: "Leyendo la foto…",
         canvas_label: "Tu foto, con un punto en el sitio del que sale cada color",
+        example_canvas: "{name}, con un punto en el sitio del que sale cada color",
+        examples_label: "Fotos de ejemplo",
+        examples_note: "¿No tienes una a mano? Prueba con estas: cada una sigue una armonía distinta en la rueda de luz (RGB).",
+        examples_license: "Del WordPress Photo Directory, con licencia CC0.",
         follows_note: "El {pct} del color encaja en esta armonía sobre la rueda de {wheel}. Manda el {color}.",
         loose: "Sin una armonía clara",
         loose_note: "La más cercana es la {name}: {pct} del color en la rueda de {wheel}. Muchas fotos buenas viven de la luz o la composición.",
@@ -606,6 +615,10 @@ priv fn en() -> Texts {
         privacy: "You can also drop it here. JPG, PNG or WebP. It is analyzed in your browser and never leaves your device.",
         reading: "Reading the photo…",
         canvas_label: "Your photo, with a dot where each color comes from",
+        example_canvas: "{name}, with a dot where each color comes from",
+        examples_label: "Sample photos",
+        examples_note: "No photo at hand? Try these: each one follows a different harmony on the light (RGB) wheel.",
+        examples_license: "From the WordPress Photo Directory, under the CC0 license.",
         follows_note: "{pct} of the color fits this harmony on the {wheel} wheel. The leading color is {color}.",
         loose: "No clear harmony",
         loose_note: "The closest is {name}: {pct} of the color on the {wheel} wheel. Many good photos work through light or composition.",
@@ -724,5 +737,25 @@ priv fn en_color(f: bloodhue.Family, t: bloodhue.Tone) -> str {
         .Dark => "dark $base",
         .Light => "light $base",
         .Muted => "muted $base",
+    }
+}
+
+/// What a sample photo shows.
+pub fn subject_name(l: Lang, x: Subject) -> str {
+    match l {
+        .Es => match x {
+            .Flamingos => "Flamencos al atardecer",
+            .HawkMoth => "Esfinge colibrí",
+            .Kingfisher => "Martín pescador",
+            .WaterLilies => "Nenúfares",
+            .Tiles => "Azulejos",
+        },
+        .En => match x {
+            .Flamingos => "Flamingos at sunset",
+            .HawkMoth => "Hummingbird hawk-moth",
+            .Kingfisher => "Kingfisher",
+            .WaterLilies => "Water lilies",
+            .Tiles => "Tiles",
+        },
     }
 }

@@ -1,0 +1,91 @@
+namespace bloodhue.ui
+
+/// The app with five sample photos. The real files are tested in `site`, which can read them.
+priv fn with_examples() -> web.TestApp<State, Msg> fails { std.NotFound, image.Error } {
+    let files: Vec<Vec<u8>> = []
+    for _e in examples() { files.push(orange_blue()?) }
+    let t = web.TestApp.new(app(), Props { examples: move files }, web.Env {})?
+    t.send(.Show(.Photo))
+    t
+}
+
+test "there is one sample photo for each harmony the app can recognize" {
+    let all = examples()
+    assert all.len() == bloodhue.DETECTABLE.len()
+    for i in 0u64..all.len() { assert all[i].harmony == bloodhue.DETECTABLE[i] }
+}
+
+test "without a photo, the samples are offered with their harmony in both languages" {
+    let t = with_examples()?
+    for lang in [Lang.Es, Lang.En] {
+        t.send(.SetLang(lang))
+        let html = t.render_html()
+        assert html.contains(texts(lang).examples_note)
+        for e in examples() {
+            let harmony = lesson(lang, e.harmony).name
+            assert html.contains("aria-label=\"$harmony. ${subject_name(lang, e.subject)}\"")
+            assert html.contains("example__photo--${e.file}")
+        }
+        assert !html.contains("aria-current=\"true\"")
+    }
+}
+
+test "without samples in the page, none are offered" {
+    let t = open_app()?
+    t.send(.Show(.Photo))
+    assert !t.render_html().contains("class=\"example")
+    t.send(.OpenExample(0))
+    assert t.state().shot == .Empty && t.state().example == .None
+}
+
+test "opening a sample shows its palette and harmony, marks it and keeps the others at hand" {
+    let t = with_examples()?
+    t.send(.OpenExample(2))
+    assert t.state().from_photo() && t.state().active == 0
+    let html = t.render_html()
+    assert html.contains("class=\"spot") && html.contains(texts(.Es).choose_other)
+    assert html.contains(texts(.Es).example_canvas.replace("{name}", subject_name(.Es, .Kingfisher)))
+    assert html.contains("examples--small") && html.contains("aria-current=\"true\"")
+    for e in examples() { assert html.contains("example__photo--${e.file}") }
+    assert html.contains("data-tip=\"${lesson(.Es, .Triad).name}. ${subject_name(.Es, .WaterLilies)}\"")
+    // The harmonies are those of the light wheel.
+    t.send(.SetModel(.Paint))
+    assert t.render_html().contains("data-tip=\"${subject_name(.Es, .WaterLilies)}\"")
+    t.send(.OpenExample(9))
+    assert t.state().example == .Some(2)
+}
+
+test "a photo of one's own replaces the sample" {
+    let t = with_examples()?
+    t.send(.OpenExample(1))
+    t.send(.PhotoChosen)
+    assert t.state().example == .None && t.state().shot == .Reading
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    assert t.state().from_photo() && t.state().example == .None
+    assert t.render_html().contains(texts(.Es).canvas_label)
+}
+
+test "a file that finishes reading after a sample was opened does not replace it" {
+    let t = with_examples()?
+    t.send(.PhotoChosen)
+    t.send(.OpenExample(3))
+    let was = t.state().shot.clone()
+    t.send(.PhotoRead(.Ok([file(std.bytes.of_str("not a photo"))])))
+    assert t.state().shot == was && t.state().example == .Some(3)
+}
+
+test "opening a sample renews the file field, so that the same file can be chosen again" {
+    let t = with_examples()?
+    let was = t.state().field
+    t.send(.PhotoChosen)
+    // The browser still has to read the file from this field.
+    assert t.state().field == was
+    t.send(.OpenExample(0))
+    assert t.state().field != was
+}
+
+test "the author of each sample photo is credited with a link" {
+    let t = with_examples()?
+    let html = t.render_html()
+    for e in examples() { assert html.contains("href=\"${e.source}\"") && html.contains(", ${e.author}</li>") }
+}

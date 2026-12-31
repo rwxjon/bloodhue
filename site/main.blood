@@ -37,8 +37,22 @@ pub struct Assets {
     pub canvas: str
     pub font: Vec<u8>
     pub icon: Vec<u8>
+    /// The sample photos, in the order of `bloodhue.ui.examples()`, and their small versions.
+    pub photos: Vec<Vec<u8>>
+    pub thumbs: Vec<Vec<u8>>
     /// Licencias de Blood, blood-web y la fuente, que tienen que ir con cada copia.
     pub licenses: str
+}
+
+/// Styles that show the small version of each sample photo. The app cannot do it on its own: blood-web
+/// drops `data:` URLs from images.
+priv fn thumb_styles(thumbs: [Vec<u8>]) -> str {
+    let out = ""
+    let all = bloodhue.ui.examples()
+    for i in 0u64..std.num.min(all.len(), thumbs.len()) {
+        out.push(".example__photo--${all[i].file}{background-image:url(\"${data_url("image/webp", thumbs[i])}\")}\n")
+    }
+    out
 }
 
 priv const ICON_LINK: str = "<link rel=\"icon\">"
@@ -47,6 +61,7 @@ pub fn render(a: Assets) -> str fails { std.NotFound } {
     let t = bloodhue.ui.texts(.Es)
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
+    css.push(thumb_styles(a.thumbs))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
     let canvas = a.canvas.clone()
     let boot = inline_modules(web.runtime.BOOT_PROD_JS)?
@@ -66,7 +81,8 @@ pub fn render(a: Assets) -> str fails { std.NotFound } {
         ],
     }
     let html = web.page(head) { v =>
-        v.mount(bloodhue.ui.app(), src: data_url("application/wasm", a.wasm))
+        let props = bloodhue.ui.Props { examples: a.photos.clone() }
+        v.mount(bloodhue.ui.app().with(move props), src: data_url("application/wasm", a.wasm))
     }
     // blood-web quita las direcciones `data:` de los enlaces, así que la del icono se pone después.
     if !html.contains(ICON_LINK) { fail std.NotFound {} }
@@ -87,12 +103,20 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         let notices = std.sys.Fs.read_text("$dir/vendor/blood-THIRD-PARTY-NOTICES.md")?
         let unicode = std.sys.Fs.read_text("$dir/vendor/blood-UNICODE-LICENSE.txt")?
         let ofl = std.sys.Fs.read_text("$dir/jost-OFL.txt")?
+        let photos: Vec<Vec<u8>> = []
+        let thumbs: Vec<Vec<u8>> = []
+        for e in bloodhue.ui.examples() {
+            photos.push(std.sys.Fs.read("$dir/photos/${e.file}.webp")?)
+            thumbs.push(std.sys.Fs.read("$dir/photos/${e.file}-thumb.webp")?)
+        }
         let html = render(Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
             canvas: std.sys.Fs.read_text("$dir/vendor/blood-canvas2d.min.js")?,
             font: std.sys.Fs.read("$dir/jost.woff2")?,
             icon: std.sys.Fs.read("$dir/icon.svg")?,
+            photos: move photos,
+            thumbs: move thumbs,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nJost\n\n$ofl",
         })?
         std.sys.write_text(args[2], html)?
