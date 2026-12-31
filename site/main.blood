@@ -49,6 +49,12 @@ pub struct Assets {
     pub thumbs: Vec<Vec<u8>>
     /// The photos to copy a style from, in the order of `bloodhue.ui.style_examples()`.
     pub styles: Vec<Vec<u8>>
+    /// The pictures of the Learn screen, in the order of `bloodhue.ui.plates()`, and the script that
+    /// answers for them in the single file.
+    pub plates: Vec<Vec<u8>>
+    pub pictures: str
+    /// A small version of the first picture of each page of Learn, in the order of `bloodhue.ui.spines()`.
+    pub spines: Vec<Vec<u8>>
     /// Licencias de Blood, blood-web y la fuente, que tienen que ir con cada copia.
     pub licenses: str
 }
@@ -67,6 +73,27 @@ priv fn thumb_styles(a: Assets) -> str {
 
 priv fn thumb_style(file: str, image: [u8]) -> str {
     ".example__photo--$file{background-image:url(\"${data_url("image/webp", image)}\")}\n"
+}
+
+/// The small pictures of the Learn screen. The website asks for each one when it is on the screen.
+priv fn spine_styles(a: Assets, hosted: bool) -> str {
+    let out = ""
+    let all = bloodhue.ui.spines()
+    for i in 0u64..std.num.min(all.len(), a.spines.len()) {
+        let url = if hosted { bloodhue.ui.spine_url(all[i]) } else { data_url("image/webp", a.spines[i]) }
+        out.push(".spine__picture--${all[i]}{background-image:url(\"$url\")}\n")
+    }
+    out
+}
+
+/// The pictures of the Learn screen, for the single file, with the address that the app asks for.
+priv fn carried_pictures(a: Assets) -> str {
+    let out = ""
+    let all = bloodhue.ui.plates()
+    for i in 0u64..std.num.min(all.len(), a.plates.len()) {
+        out.push("<script type=\"text/plain\" data-picture=\"${all[i].url()}\">${std.enc.base64_str(a.plates[i], .Standard)}</script>")
+    }
+    out
 }
 
 priv const ICON_LINK: str = "<link rel=\"icon\">"
@@ -170,14 +197,14 @@ priv fn first_paint(page: Page) -> str {
 ///
 /// The props go with it, because they carry the sample photos. blood-web writes them in hexadecimal, so
 /// they need no escaping. The address of the HEIC decoder is there too: in the single file, it is the
-/// decoder itself.
-pub fn app_last(html: str, wasm: [u8], decoder: str) -> str fails { std.NotFound } {
+/// decoder itself. `carried` is what else travels in the page, already written as HTML.
+pub fn app_last(html: str, wasm: [u8], decoder: str, carried: str) -> str fails { std.NotFound } {
     let props = html.find(PROPS_ATTR)?
     let value = props + PROPS_ATTR.len()
     let close = html.find_from("\"", value)?
     let end = html.find_from("</body></html>", close)?
     let set = "e.setAttribute(\"data-bw-props\",\"${html[value..close]}\");e.setAttribute(\"data-bw-src\",\"${data_url("application/wasm", wasm)}\")"
-    "${html[0..props]}${html[close + 1..end]}<script>{const e=document.querySelector(\"[data-bw-island]\");$set}</script><script type=\"text/plain\" id=\"heic\">$decoder</script>${html[end..]}"
+    "${html[0..props]}${html[close + 1..end]}<script>{const e=document.querySelector(\"[data-bw-island]\");$set}</script>$carried<script type=\"text/plain\" id=\"heic\">$decoder</script>${html[end..]}"
 }
 
 priv const PROPS_ATTR: str = " data-bw-props=\""
@@ -214,6 +241,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     if !a.css.contains("jost.woff2") { fail std.NotFound {} }
     let css = a.css.replace("jost.woff2", data_url("font/woff2", a.font))
     css.push(thumb_styles(a))
+    css.push(spine_styles(a, page.hosted()))
     // `web.runtime` no incluye el adaptador de Canvas 2D; se copia tal cual del mismo commit.
     let canvas = a.canvas.clone()
     // The same goes for the WebGL2 one, which paints the Grading screen.
@@ -234,7 +262,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     ] {
         more.push(tag.clone())
     }
-    if page.hosted() { more.push(web.Head.Tag { kind: "script", attrs: [("type", "module")], body: OFFLINE_JS }) }
+    more.push(web.Head.Tag { kind: "script", attrs: [("type", "module")], body: if page.hosted() { OFFLINE_JS } else { a.pictures.clone() } })
     let head = web.Head {
         title: page.title,
         description: page.description,
@@ -255,7 +283,8 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
     let icon = data_url("image/svg+xml", a.icon)
     // The website asks for the decoder when someone opens a HEIC photo.
     let decoder = if page.hosted() { "/$DECODER" } else { data_url("application/wasm", a.decoder) }
-    app_last(metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?, a.wasm, decoder)?
+    let carried = if page.hosted() { "" } else { carried_pictures(a) }
+    app_last(metadata_first(html.replace(ICON_LINK, "<link rel=\"icon\" href=\"$icon\">"))?, a.wasm, decoder, carried)?
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
@@ -280,6 +309,10 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         }
         let styles: Vec<Vec<u8>> = []
         for e in bloodhue.ui.style_examples() { styles.push(std.sys.Fs.read("$dir/photos/${e.file}.webp")?) }
+        let plates: Vec<Vec<u8>> = []
+        for p in bloodhue.ui.plates() { plates.push(std.sys.Fs.read("$dir${p.url()}")?) }
+        let spines: Vec<Vec<u8>> = []
+        for file in bloodhue.ui.spines() { spines.push(std.sys.Fs.read("$dir${bloodhue.ui.spine_url(file)}")?) }
         let assets = Assets {
             wasm: std.sys.Fs.read(args[0])?,
             css: std.sys.Fs.read_text("$dir/bloodhue.css")?,
@@ -293,6 +326,9 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             photos: move photos,
             thumbs: move thumbs,
             styles: move styles,
+            plates: move plates,
+            pictures: std.sys.Fs.read_text("$dir/pictures.js")?,
+            spines: move spines,
             licenses: "Blood y blood-web\n\n$mit\n\n$notices\n\n$unicode\n\nHEIC\n\n$decoder_licenses\n\nJost\n\n$ofl",
         }
         for page in pages() {

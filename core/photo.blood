@@ -108,6 +108,15 @@ pub fn open_photo(bytes: [u8]) -> Photo fails { PhotoError } {
     open_image(bytes, Exif {})?
 }
 
+/// Opens a picture that comes with the app at its full size. It is already upright and in sRGB. `None` if what
+/// arrived is not a picture.
+pub fn open_picture(bytes: [u8]) -> Option<Photo> {
+    let full = decode(bytes) catch {
+        image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => return .None,
+    }
+    .Some(Photo { w: full.w, h: full.h, rgba: move full.pixels })
+}
+
 /// `known` is what the file around the image says about it. The image itself has the last word.
 priv fn open_image(bytes: [u8], known: Exif) -> Photo fails { PhotoError } {
     let full = decode(bytes) catch { e => fail photo_error(e) }

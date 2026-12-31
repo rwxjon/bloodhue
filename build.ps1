@@ -12,3 +12,5 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & ./target/bloodhue-site.exe target/bloodhue.wasm site/assets dist
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Copy-Item -Recurse site/public/* dist/web
+# The app asks for the pictures of the Learn screen one by one.
+Copy-Item -Recurse site/assets/learn dist/web

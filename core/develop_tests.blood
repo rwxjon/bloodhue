@@ -1,0 +1,124 @@
+namespace bloodhue
+
+priv fn patch(w: u32, h: u32, colors: [Rgb8]) -> Photo {
+    let out: Vec<u8> = []
+    for c in colors { out.push(c.r); out.push(c.g); out.push(c.b); out.push(255) }
+    Photo { w, h, rgba: move out }
+}
+
+priv fn close_to(a: Rgb8, b: Rgb8, tol: u8) -> bool { gap(a.r, b.r) <= tol.to_u64() && gap(a.g, b.g) <= tol.to_u64() && gap(a.b, b.b) <= tol.to_u64() }
+
+priv const HAZE: Rgb8 = Rgb8 { r: 120, g: 160, b: 190 }
+priv const BRICK: Rgb8 = Rgb8 { r: 180, g: 70, b: 40 }
+
+test "known colors turn into the gray with their luminance" {
+    // Relative luminance of the three primaries, in sRGB: 0.2126, 0.7152 and 0.0722.
+    for x in [
+        (Rgb8 { r: 255, g: 0, b: 0 }, 127u8), (Rgb8 { r: 0, g: 255, b: 0 }, 220), (Rgb8 { r: 0, g: 0, b: 255 }, 76),
+        (Rgb8 { r: 0, g: 0, b: 0 }, 0), (Rgb8 { r: 255, g: 255, b: 255 }, 255),
+    ] {
+        let (c, gray) = x
+        assert c.drained() == Rgb8 { r: gray, g: gray, b: gray }
+    }
+}
+
+test "a gray stays as it is, and draining twice changes nothing" {
+    for i in 0u64..256u64 {
+        let g = Rgb8 { r: i.to_u8(), g: i.to_u8(), b: i.to_u8() }
+        assert g.drained() == g
+    }
+    for deg in 0u64..36u64 {
+        let c = Hsl { h: deg.to_f64() * 10.0, s: 0.8, l: 0.4 }.to_rgb()
+        assert c.drained().drained() == c.drained()
+    }
+}
+
+test "a whole picture without color is the same as each of its colors without it" {
+    let look = drained()
+    for deg in 0u64..36u64 {
+        for l in [0.15f64, 0.4, 0.8] {
+            let c = Hsl { h: deg.to_f64() * 10.0, s: 0.8, l }.to_rgb()
+            let gray = look.of(c)
+            assert gray.r == gray.g && gray.g == gray.b && close_to(gray, c.drained(), 3)
+        }
+    }
+}
+
+test "raising vividness leaves the hue that is spared as it was" {
+    let look = vivid(2.5, BRICK.to_hsl().h, 20.0)
+    assert close_to(look.of(BRICK), BRICK, 3)
+    let sky = look.of(HAZE)
+    assert sky.to_lab().chroma() > HAZE.to_lab().chroma() * 1.5
+    assert near(sky.to_lab().l, HAZE.to_lab().l, 0.04) && hue_gap(sky.to_hsl().h, HAZE.to_hsl().h) < 12.0
+}
+
+test "a gray has no color to raise, and one time as vivid is the same" {
+    let look = vivid(3.0, 0.0, 10.0)
+    for i in 0u64..18u64 { let v = (i * 15).to_u8(); assert close_to(look.of(Rgb8 { r: v, g: v, b: v }), Rgb8 { r: v, g: v, b: v }, 2) }
+    let same_look = vivid(1.0, 0.0, 10.0)
+    for c in [HAZE, BRICK, Rgb8 { r: 30, g: 200, b: 90 }] { assert close_to(same_look.of(c), c, 2) }
+}
+
+test "a colder light takes red away and adds blue, and a warmer one does the opposite" {
+    let white = Rgb8 { r: 128, g: 128, b: 128 }
+    let cold = relit(3400.0, 6500.0).of(white)
+    assert cold.b > cold.r + 30
+    let warm = relit(6500.0, 4000.0).of(white)
+    assert warm.r > warm.b + 30
+    // The gray changes its color and not its light.
+    for c in [cold, warm] { assert near(c.to_linear().luminance(), white.to_linear().luminance(), 0.012) }
+    // The same light changes nothing.
+    for c in [HAZE, BRICK, white] { assert close_to(relit(5000.0, 5000.0).of(c), c, 1) }
+}
+
+test "a flat picture has only its colors, each where it looks most like it" {
+    let colors = [BRICK, HAZE]
+    let near_brick = Rgb8 { r: 200, g: 90, b: 60 }
+    let near_sky = Rgb8 { r: 100, g: 150, b: 200 }
+    let p = patch(2, 2, [near_brick, near_sky, near_sky, near_sky])
+    let flat = flattened(p.rgba, colors)
+    assert flat == patch(2, 2, [BRICK, HAZE, HAZE, HAZE]).rgba
+    // Doing it again changes nothing, and the parts are what each color covers.
+    assert flattened(flat, colors) == flat
+    assert areas_of(p.rgba, colors) == [0.25, 0.75]
+    // Without colors there is nothing to paint it with.
+    assert flattened(p.rgba, []) == p.rgba
+}
+
+test "a flat picture keeps what is transparent" {
+    assert flattened([200u8, 90, 60, 0], [HAZE]) == [HAZE.r, HAZE.g, HAZE.b, 0]
+}
+
+test "the mean of a square is mixed in linear light and leaves out what cannot be seen" {
+    let black = Rgb8 { r: 0, g: 0, b: 0 }
+    let white = Rgb8 { r: 255, g: 255, b: 255 }
+    // Half of the light is 188 and not 128.
+    assert patch(2, 1, [black, white]).mean(0.5, 0.5, 0.5) == Rgb8 { r: 188, g: 188, b: 188 }
+    assert patch(2, 1, [black, white]).mean(0.9, 0.5, 0.01) == white
+    let half = patch(2, 1, [black, white])
+    half.rgba[3] = 0
+    assert half.mean(0.5, 0.5, 0.5) == white
+    // At a corner it takes what there is.
+    assert patch(3, 3, [HAZE for _i in 0u64..9u64]).mean(0.0, 1.0, 0.4) == HAZE
+}
+
+test "a point of the box is the pixel that is seen there" {
+    let c = [Rgb8 { r: (i * 10).to_u8(), g: 0, b: 0 } for i in 0u64..16u64]
+    let p = patch(4, 4, c)
+    // A box with the shape of the picture shows it whole.
+    assert p.under(1.0, 1.0, 400.0, 400.0, 0.5) == .Some(c[0]) && p.under(399.0, 399.0, 400.0, 400.0, 0.5) == .Some(c[15])
+    // A wide one cuts it above and below: with half of the height, the two rows in the middle.
+    assert p.under(1.0, 1.0, 400.0, 200.0, 0.5) == .Some(c[4]) && p.under(1.0, 199.0, 400.0, 200.0, 0.5) == .Some(c[8])
+    // The focus chooses which rows stay.
+    assert p.under(1.0, 1.0, 400.0, 200.0, 0.0) == .Some(c[0]) && p.under(1.0, 199.0, 400.0, 200.0, 1.0) == .Some(c[12])
+    // A tall one cuts it at both sides.
+    assert p.under(1.0, 1.0, 200.0, 400.0, 0.5) == .Some(c[1])
+    assert p.under(1.0, 1.0, 0.0, 400.0, 0.5) is .None
+}
+
+test "the pictures of the app open at their size, and anything else does not" {
+    let png = image.png_encode(tiny())?
+    let .Some(p) = open_picture(png) else { fail std.NotFound {} }
+    assert p.w == tiny().w && p.h == tiny().h && p.rgba.len() == (p.w * p.h).to_u64() * 4
+    assert open_picture(std.bytes.of_str("<!doctype html>")) is .None && open_picture([]) is .None
+}

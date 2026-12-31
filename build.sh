@@ -12,5 +12,7 @@ blood build bloodhue.site.main -o target/bloodhue-site
 wait "$wasm"
 ./target/bloodhue-site target/bloodhue.wasm site/assets dist
 cp -R site/public/. dist/web/
+# The app asks for the pictures of the Learn screen one by one.
+cp -R site/assets/learn dist/web/
 # Blood writes files that only their owner can read, and GitHub Pages needs to read them.
 chmod -R go+rX dist/web

@@ -3,11 +3,15 @@
 // The network always goes first, so a new version is there on the next visit. The copy kept here is
 // only for when there is no connection, the server fails or the answer takes too long. Every page
 // carries the whole app, so the last one that was opened is all it takes, plus the decoder of HEIC photos.
+//
+// The pictures of the Learn screen are the exception: they never change, so the copy goes first. Those
+// that have been seen once are there without a connection.
 
 const CACHE = "bloodhue";
 const COPY = "/";
 const PAGES = ["/", "/es/", "/en/"];
 const DECODER = "/heic.wasm";
+const PICTURES = "/learn/";
 const PATIENCE_MS = 4000;
 
 self.addEventListener("install", (event) => {
@@ -18,9 +22,23 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
+  const { origin, pathname } = new URL(event.request.url);
   if (event.request.mode === "navigate") event.respondWith(open(event, COPY));
-  else if (new URL(event.request.url).pathname === DECODER) event.respondWith(open(event, DECODER));
+  else if (origin !== location.origin) return;
+  else if (pathname === DECODER) event.respondWith(open(event, DECODER));
+  else if (pathname.startsWith(PICTURES)) event.respondWith(picture(event, pathname));
 });
+
+async function picture(event, name) {
+  const copy = await caches.match(name).catch(() => null);
+  if (copy) return copy;
+  const response = await fetch(event.request);
+  if (response.ok) {
+    const kept = response.clone();
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.put(name, kept)).catch(() => {}));
+  }
+  return response;
+}
 
 async function open(event, name) {
   const network = fetch(event.request);

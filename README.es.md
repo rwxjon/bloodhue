@@ -27,7 +27,7 @@ Hay seis pantallas. Rueda, Foto, Grading y Legibilidad trabajan con la misma pal
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibilidad.** Contraste WCAG entre dos colores, con un arreglo automático, y simulación de daltonismo que avisa de los colores que se confunden.
 
-<img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Aprende.** Seis lecciones de alrededor de un minuto: contraste, luz, saturación, temperatura, proporción y cultura. Cada una empieza con una pregunta y una imagen que se cambia con la mano, y la respuesta llega después de probar.
+<img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Aprende.** Para qué sirve cada una de las diez armonías, y seis fundamentos: luz, contraste, saturación, temperatura, proporción y cultura. Cada página tiene tres imágenes reales, entre fotos, carteles, cuadros y tejidos, y la app lee sus colores delante de ti: toca uno para verlo solo, mueve un divisor para ver qué cambia y lleva la armonía a la rueda.
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Práctica.** Retos cortos para entrenar el ojo: igualar un color, encontrar su complementario o reconocer la armonía de una paleta. Cada respuesta enseña lo cerca que estaba, por qué y dónde cae todo en la rueda. El reto del día tiene cinco rondas, las mismas para todos, y su resultado se puede enviar sin desvelar los colores. Las rachas y los resultados se quedan en el navegador.
 
@@ -99,15 +99,16 @@ Los métodos habituales, que igualan medias o histogramas enteros, se probaron a
 - No aplica el perfil de color de las fotos PNG, WebP y TIFF: se leen como si fueran sRGB.
 - Los JPG muy grandes se decodifican ya reducidos para gastar menos memoria, y esa primera reducción no se hace en luz lineal.
 
-## En qué se basan las lecciones
+## En qué se basa Aprende
 
-Las imágenes se calculan, no están dibujadas a mano, así que lo que se ve es el propio efecto:
+Las imágenes son libres de derechos, y la app las lee igual que lee tus fotos. Los nombres y los porcentajes que van debajo de cada una se miden, no están escritos a mano:
 
-- **Contraste.** Los dos cuadrados del centro tienen el mismo código. Lo distintos que parecen cambia de una persona a otra, y el texto lo dice (`core/surround.blood`).
-- **Luz.** En un punto del control, el sol y el cielo tienen la misma luminancia, como midió Margaret Livingstone en *Impresión, sol naciente* de Monet. Sin su color, ese sol desaparece (`core/luminance.blood`).
-- **Temperatura.** La luz del sol va de 2000 a 5500 K por el color de un cuerpo caliente, con la aproximación de Kim y otros, en RGB lineal (`core/kelvin.blood`).
+- **Armonías.** Un test abre las 30 imágenes y comprueba que cada una sigue su armonía: al menos el 75 % de su color está a menos de 30 grados de los ángulos, y ninguno queda vacío. La página dice qué rueda usa, la de luz (RGB) o la de pintura (RYB), porque una misma imagen puede seguir una armonía en una y no en la otra. Se presentan como algo que hace el color en una imagen, no como reglas que la hacen buena.
+- **Luz.** El lado gris conserva la luminancia de cada color, calculada en RGB lineal (`core/develop.blood`).
+- **Contraste.** El objeto es el mismo sobre los dos fondos. Cuánto parece cambiar depende de cada persona, y el texto lo dice.
+- **Temperatura.** La luz pasa del color de un cuerpo caliente a otro, con la aproximación de Kim y otros, en RGB lineal (`core/kelvin.blood`).
 - **Proporción.** El 60/30/10 es una regla práctica de decoradores y diseñadores. No hemos encontrado estudios que la respalden, así que se presenta como punto de partida.
-- **Cultura.** Cada uso dice su lugar y su época. Las fuentes, casi todas museos, están anotadas junto a los textos en `ui/learn_text.blood`.
+- **Cultura.** Cada uso dice su lugar y su época, según cuenta el museo que guarda la prenda.
 
 ## Cómo puntúa la práctica
 
@@ -136,9 +137,9 @@ Algunos navegadores alteran un poco las imágenes para evitar el rastreo, como B
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Teoría del color y lectura de fotos. Funciones puras, sin interfaz |
-| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
+| `ui/` | Estado, vista y textos. Todas las frases, en español y en inglés, están en `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/plates_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` y `ui/share_text.blood`. Lo que comparten las pantallas y las ventanas (títulos, cabeceras de ventana, el botón que lleva a los controles que no caben) está en `ui/parts.blood` |
 | `wasm/` | Punto de entrada de WebAssembly |
-| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
+| `site/` | Generador de la página única, estilos, icono, fuente, fotos de ejemplo, imágenes de Aprende, y `share.js` y `heic.js`, lo poco que blood-web aún no sabe hacer para compartir y para las fotos HEIC |
 | `heic/` | Descodificador de HEIC, en Rust. El resultado está en el repositorio (`site/assets/vendor/heic.wasm`), así que Rust solo hace falta para cambiarlo: `heic/build.sh` |
 
 ## Compilar y probar
@@ -162,6 +163,7 @@ Los textos de estas licencias van también dentro de la página compilada.
 
 - Fuente [Jost](https://github.com/indestructible-type/Jost), licencia OFL 1.1 (`site/assets/jost-OFL.txt`).
 - Fotos de ejemplo de Sagar Ladani, Brandon Zhang, Raúl Castro Acuña, Milan Ivanović, Umesh Balayar, shirishpoudel07, Samuel Brooke y annezazu, del WordPress Photo Directory, licencia CC0 ([enlaces](site/assets/photos/CREDITS.md)).
+- Imágenes de Aprende, libres de derechos, de la Biblioteca del Congreso de EE. UU., el Art Institute of Chicago, el Museo Metropolitano de Nueva York y el Cleveland Museum of Art ([autor y ficha de cada una](site/assets/learn/CREDITS.md)).
 - Blood y blood-web, licencia MIT (`site/assets/vendor/blood-web-LICENSE.txt`). La página compilada lleva partes de sus bibliotecas y, con ellas, el código que se cita en `blood-THIRD-PARTY-NOTICES.md`.
 - [heic-rs](https://crates.io/crates/heic-rs), licencia MIT, y la biblioteca estándar de Rust, dentro de `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC usa HEVC, un estándar con patentes, y estas licencias no las cubren.
 - `blood-canvas2d.min.js` y `blood-gpu.min.js` son las únicas piezas de blood-web copiadas a mano, porque su paquete `web.runtime` no las incluye. Al actualizar blood-web hay que copiarlas del mismo commit.

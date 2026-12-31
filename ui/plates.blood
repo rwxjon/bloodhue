@@ -1,0 +1,263 @@
+/// The pictures of the Learn screen and what the app does with each one.
+///
+/// Their texts are in `ui/plates_text.blood` and their files in `site/assets/learn/`, with the record of
+/// each one in `CREDITS.md`. All of them are free of copyright.
+namespace bloodhue.ui
+
+/// One of the basics of color.
+@derive(Copy, Eq, Show)
+pub enum Topic { Light, Around, Saturation, Temperature, Proportion, Culture }
+
+/// A page of the screen: what a harmony of the wheel is for, or one of the basics.
+@derive(Copy, Eq, Show)
+pub enum Page { Harmony(bloodhue.Harmony), Topic(Topic) }
+
+@derive(Copy, Eq, Show)
+pub enum Chapter { Harmonies, Basics }
+
+pub fn Chapter.pages(c: Chapter) -> Vec<Page> {
+    match c {
+        // From one hue to many.
+        .Harmonies => [Page.Harmony(h) for h in [
+            bloodhue.Harmony.Mono, .Shades, .Analogous, .Complementary, .Split, .DoubleSplit, .Triad, .Square, .Tetrad, .Compound,
+        ]],
+        .Basics => [Page.Topic(x) for x in [Topic.Light, .Around, .Saturation, .Temperature, .Proportion, .Culture]],
+    }
+}
+
+pub fn Page.chapter(p: Page) -> Chapter { match p { .Harmony(_) => .Harmonies, .Topic(_) => .Basics } }
+
+/// Who keeps a picture, with the number of its record.
+@derive(Eq, Show)
+pub enum Keeper { Congress(str), Chicago(str), Met(str), Cleveland(str) }
+
+/// The page of the record, which says that the picture can be used freely.
+pub fn Keeper.url(k: Keeper) -> str {
+    match k {
+        .Congress(id) => "https://www.loc.gov/item/$id/",
+        .Chicago(id) => "https://www.artic.edu/artworks/$id",
+        .Met(id) => "https://www.metmuseum.org/art/collection/search/$id",
+        .Cleveland(id) => "https://clevelandart.org/art/$id",
+    }
+}
+
+/// A place in a picture: its center, as parts of the width and of the height, and half of its side, as a
+/// part of the width.
+@derive(Copy, Eq, Show)
+pub struct Patch { pub x: f64, pub y: f64, pub half: f64 = 0.012 }
+
+/// How a picture is changed at the left of its divider.
+@derive(Eq, Show)
+pub enum Change {
+    /// Without color.
+    Drained
+    /// More vivid, except for the colors less than `within` degrees from the hue `spare`.
+    Vivid { times: f64, spare: f64, within: f64 }
+    /// Under another light, in kelvin.
+    Relit { from: f64, to: f64 }
+    /// With only these colors.
+    Flat(Vec<bloodhue.Rgb8>)
+    /// Not changed. The same object stands twice over two grounds, and the divider is the border between them.
+    Grounds { left: bloodhue.Rgb8, right: bloodhue.Rgb8 }
+}
+
+@derive(Eq, Show)
+pub enum Study {
+    /// The colors of the picture, sorted by the harmony of the page. `angle` is where the harmony starts on
+    /// the wheel of `model`, and `names` has one for each of its angles.
+    Sorted { model: bloodhue.Model, angle: f64, spread: Option<f64>, names: Vec<bloodhue.Family> }
+    /// The picture and a changed copy at each side of a divider, and the places of it to compare, if any.
+    Divided { change: Change, spots: Vec<Patch> }
+    /// Two objects in one picture, with a place in each. The second starts at `border`, a part of the width.
+    Joined { border: f64, spots: Vec<Patch> }
+}
+
+@derive(Eq, Show)
+pub struct Plate {
+    /// Name of its file, without the extension.
+    pub file: str
+    pub w: u32
+    pub h: u32
+    /// It covers all the space it has, even if that cuts it, instead of standing in the middle of it.
+    pub fills: bool = false
+    /// How far from the top is the part that stays in sight when it is cut.
+    pub focus: f64 = 0.5
+    /// Where it is kept: one for each object in the picture.
+    pub kept: Vec<Keeper>
+    pub study: Study
+}
+
+/// Where the website keeps it.
+pub fn Plate.url(p: Plate) -> str { "/learn/${p.file}.webp" }
+
+/// The pictures that stand for the pages on the shelf: the first one of each.
+pub fn spines() -> Vec<str> {
+    let out: Vec<str> = []
+    for c in [Chapter.Harmonies, Chapter.Basics] { for p in c.pages() { out.push(p.plates()[0].file.clone()) } }
+    out
+}
+
+/// Where the small version of one of them is.
+pub fn spine_url(file: str) -> str { "/learn/thumb/$file.webp" }
+
+priv fn sorted(model: bloodhue.Model, angle: f64, spread: Option<f64>, move names: Vec<bloodhue.Family>) -> Study {
+    .Sorted { model, angle, spread, names: move names }
+}
+
+/// The three pictures of a page.
+pub fn Page.plates(p: Page) -> Vec<Plate> {
+    match p { .Harmony(h) => harmony_plates(h), .Topic(x) => topic_plates(x) }
+}
+
+/// All of them, in order.
+pub fn plates() -> Vec<Plate> {
+    let out: Vec<Plate> = []
+    for c in [Chapter.Harmonies, Chapter.Basics] { for p in c.pages() { for x in p.plates() { out.push(x.clone()) } } }
+    out
+}
+
+// The angles were measured in each picture. A test in `site` checks that it follows its harmony there.
+priv fn harmony_plates(h: bloodhue.Harmony) -> Vec<Plate> {
+    match h {
+        .Mono => [
+            Plate { file: "sunset", w: 1021, h: 1280, kept: [.Congress("2011633655")], study: sorted(.Light, 355.0, .None, []) },
+            Plate { file: "concert-poster", w: 808, h: 1280, kept: [.Congress("98516406")], study: sorted(.Light, 46.0, .None, []) },
+            Plate { file: "noh-robe", w: 722, h: 829, kept: [.Chicago("88783")], study: sorted(.Light, 15.0, .None, []) },
+        ],
+        .Shades => [
+            Plate { file: "aspens", w: 1280, h: 853, fills: true, kept: [.Congress("2017686425")], study: sorted(.Light, 50.0, .None, []) },
+            Plate { file: "fern", w: 783, h: 1085, kept: [.Chicago("73448")], study: sorted(.Light, 205.0, .None, []) },
+            Plate { file: "toile", w: 1280, h: 1030, fills: true, kept: [.Chicago("7034")], study: sorted(.Light, 352.0, .None, []) },
+        ],
+        .Analogous => [
+            Plate { file: "fireworks", w: 1280, h: 853, fills: true, kept: [.Congress("2017686891")], study: sorted(.Light, 322.0, .Some(40.0), [.Pink, .Red, .Violet]) },
+            Plate { file: "photographer-poster", w: 825, h: 630, kept: [.Chicago("11136")], study: sorted(.Paint, 80.0, .Some(40.0), [.Mustard, .Yellow, .Orange]) },
+            Plate { file: "quilt", w: 1031, h: 1280, kept: [.Chicago("202549")], study: sorted(.Paint, 38.0, .Some(40.0), [.Brown, .Mustard, .Red]) },
+        ],
+        .Complementary => [
+            Plate { file: "building", w: 1024, h: 632, fills: true, kept: [.Congress("2020743343")], study: sorted(.Light, 20.0, .None, [.Orange, .Blue]) },
+            Plate { file: "ice-poster", w: 843, h: 1189, kept: [.Chicago("218856")], study: sorted(.Light, 20.0, .None, [.Orange, .Blue]) },
+            Plate { file: "vase", w: 1107, h: 1280, kept: [.Cleveland("1997.301")], study: sorted(.Light, 21.0, .None, [.Brown, .Blue]) },
+        ],
+        .Split => [
+            Plate { file: "court", w: 1280, h: 854, fills: true, kept: [.Congress("2020720647")], study: sorted(.Light, 210.0, .Some(20.0), [.Blue, .Orange, .Olive]) },
+            Plate { file: "apartments-poster", w: 849, h: 1280, kept: [.Congress("98518952")], study: sorted(.Light, 210.0, .Some(20.0), [.Blue, .Brown, .Yellow]) },
+            Plate { file: "mihrab-tile", w: 666, h: 1036, kept: [.Chicago("72855")], study: sorted(.Light, 26.0, .Some(30.0), [.Brown, .Turquoise, .Blue]) },
+        ],
+        .DoubleSplit => [
+            Plate { file: "diner", w: 1280, h: 766, fills: true, kept: [.Congress("2018702857")], study: sorted(.Light, 184.0, .Some(28.0), [.Cyan, .Blue, .Turquoise, .Pink, .Brown]) },
+            Plate { file: "salvage", w: 1280, h: 485, kept: [.Congress("98518981")], study: sorted(.Light, 30.0, .Some(30.0), [.Mustard, .Olive, .Red, .Cyan, .Violet]) },
+            Plate { file: "beaded-bag", w: 1280, h: 1241, kept: [.Cleveland("1920.750")], study: sorted(.Paint, 28.0, .Some(22.0), [.Orange, .Brown, .Red, .Green, .Blue]) },
+        ],
+        .Triad => [
+            Plate { file: "vegas", w: 1132, h: 1280, kept: [.Congress("2010630636")], study: sorted(.Paint, 6.0, .None, [.Red, .Yellow, .Blue]) },
+            Plate { file: "exhibition-poster", w: 806, h: 1280, kept: [.Congress("92500653")], study: sorted(.Paint, 354.0, .None, [.Red, .Yellow, .Blue]) },
+            Plate { file: "clapisson", w: 1021, h: 1280, kept: [.Chicago("16622")], study: sorted(.Paint, 354.0, .None, [.Red, .Yellow, .Blue]) },
+        ],
+        .Square => [
+            Plate { file: "flower-pot", w: 1280, h: 1199, kept: [.Congress("2018700091")], study: sorted(.Light, 50.0, .None, [.Yellow, .Green, .Blue, .Pink]) },
+            Plate { file: "wrapping-cloth", w: 1274, h: 1280, kept: [.Chicago("145403")], study: sorted(.Light, 74.0, .None, [.Yellow, .Turquoise, .Violet, .Pink]) },
+            Plate { file: "plate", w: 1280, h: 1209, kept: [.Chicago("120904")], study: sorted(.Light, 48.0, .None, [.Orange, .Green, .Blue, .Pink]) },
+        ],
+        .Tetrad => [
+            Plate { file: "carousel", w: 1280, h: 1015, fills: true, kept: [.Congress("2023698070")], study: sorted(.Light, 168.0, .Some(42.0), [.Green, .Red, .Blue, .Brown]) },
+            Plate { file: "festival-poster", w: 809, h: 1280, kept: [.Congress("98516112")], study: sorted(.Light, 174.0, .Some(38.0), [.Turquoise, .Pink, .Blue, .Yellow]) },
+            Plate { file: "placket", w: 771, h: 1010, kept: [.Cleveland("1956.788.1")], study: sorted(.Light, 354.0, .Some(54.0), [.Red, .Turquoise, .Mustard, .Blue]) },
+        ],
+        .Compound => [
+            Plate { file: "rapeseed", w: 1280, h: 853, fills: true, kept: [.Congress("2017879223")], study: sorted(.Paint, 90.0, .Some(40.0), [.Yellow, .Green, .Blue]) },
+            Plate { file: "eldorado", w: 827, h: 1220, kept: [.Chicago("67194")], study: sorted(.Paint, 64.0, .Some(34.0), [.Orange, .Yellow, .Cyan]) },
+            Plate { file: "gold-room", w: 1280, h: 1225, kept: [.Cleveland("1921.1239")], study: sorted(.Paint, 48.0, .Some(28.0), [.Brown, .Mustard, .Cyan]) },
+        ],
+        .Custom => [],
+    }
+}
+
+priv fn topic_plates(x: Topic) -> Vec<Plate> {
+    match x {
+        .Light => [
+            Plate {
+                file: "poppies", w: 1280, h: 855, fills: true, kept: [.Congress("2014633195")],
+                study: .Divided { change: .Drained, spots: [Patch { x: 0.4734, y: 0.462, half: 0.006 }, Patch { x: 0.35, y: 0.62, half: 0.012 }] },
+            },
+            Plate {
+                file: "wheat", w: 1280, h: 827, fills: true, kept: [.Chicago("81545")],
+                study: .Divided { change: .Drained, spots: [Patch { x: 0.78, y: 0.12, half: 0.02 }, Patch { x: 0.28, y: 0.44, half: 0.02 }] },
+            },
+            Plate {
+                file: "worker", w: 911, h: 731, fills: true, focus: 0.22, kept: [.Congress("2017878866")],
+                study: .Divided { change: .Drained, spots: [Patch { x: 0.495, y: 0.44, half: 0.012 }, Patch { x: 0.12, y: 0.12, half: 0.03 }] },
+            },
+        ],
+        .Around => [
+            Plate {
+                file: "gu-vase", w: 433, h: 900, kept: [.Met("52936")],
+                study: .Divided { change: .Grounds { left: bloodhue.Rgb8 { r: 38, g: 38, b: 40 }, right: bloodhue.Rgb8 { r: 222, g: 222, b: 222 } }, spots: [Patch { x: 0.42, y: 0.5, half: 0.03 }] },
+            },
+            Plate {
+                file: "plum-vase", w: 531, h: 900, kept: [.Chicago("73216")],
+                study: .Divided { change: .Grounds { left: bloodhue.Rgb8 { r: 178, g: 150, b: 60 }, right: bloodhue.Rgb8 { r: 80, g: 70, b: 140 } }, spots: [Patch { x: 0.42, y: 0.3, half: 0.03 }] },
+            },
+            Plate {
+                file: "meiping", w: 536, h: 900, kept: [.Met("47443")],
+                study: .Divided { change: .Grounds { left: bloodhue.Rgb8 { r: 70, g: 150, b: 60 }, right: bloodhue.Rgb8 { r: 150, g: 148, b: 146 } }, spots: [Patch { x: 0.42, y: 0.35, half: 0.03 }] },
+            },
+        ],
+        .Saturation => [
+            Plate {
+                file: "caboose", w: 896, h: 702, fills: true, kept: [.Congress("2017878070")],
+                study: .Divided { change: .Vivid { times: 2.6, spare: 10.0, within: 25.0 }, spots: [Patch { x: 0.55, y: 0.63, half: 0.012 }, Patch { x: 0.75, y: 0.35, half: 0.02 }] },
+            },
+            Plate {
+                file: "bruant", w: 831, h: 1174, kept: [.Chicago("23671")],
+                study: .Divided { change: .Vivid { times: 2.5, spare: 14.0, within: 9.0 }, spots: [Patch { x: 0.75, y: 0.42, half: 0.015 }, Patch { x: 0.12, y: 0.1, half: 0.03 }] },
+            },
+            Plate {
+                file: "umbrella", w: 899, h: 1280, kept: [.Cleveland("1925.1338")],
+                study: .Divided { change: .Vivid { times: 2.5, spare: 18.0, within: 16.0 }, spots: [Patch { x: 0.47, y: 0.09, half: 0.015 }, Patch { x: 0.85, y: 0.3, half: 0.02 }] },
+            },
+        ],
+        .Temperature => [
+            Plate {
+                file: "floodlight", w: 1280, h: 1017, fills: true, kept: [.Congress("2017878846")],
+                study: .Divided { change: .Relit { from: 3400.0, to: 6500.0 }, spots: [Patch { x: 0.75, y: 0.7, half: 0.02 }, Patch { x: 0.62, y: 0.12, half: 0.02 }] },
+            },
+            Plate {
+                file: "roundhouse", w: 677, h: 922, kept: [.Congress("2017878030")],
+                study: .Divided { change: .Relit { from: 6500.0, to: 4000.0 }, spots: [Patch { x: 0.33, y: 0.42, half: 0.02 }, Patch { x: 0.25, y: 0.12, half: 0.02 }] },
+            },
+            Plate {
+                file: "haystacks", w: 1280, h: 833, fills: true, kept: [.Chicago("14624")],
+                study: .Divided { change: .Relit { from: 6500.0, to: 12000.0 }, spots: [Patch { x: 0.66, y: 0.5, half: 0.02 }, Patch { x: 0.3, y: 0.08, half: 0.02 }] },
+            },
+        ],
+        .Proportion => [
+            Plate {
+                file: "glider", w: 1280, h: 877, fills: true, kept: [.Congress("2017878630")],
+                study: .Divided { change: .Flat([bloodhue.Rgb8 { r: 66, g: 86, b: 102 }, bloodhue.Rgb8 { r: 41, g: 43, b: 38 }, bloodhue.Rgb8 { r: 213, g: 162, b: 11 }]), spots: [] },
+            },
+            Plate {
+                file: "pirates-poster", w: 797, h: 1280, kept: [.Congress("98517156")],
+                study: .Divided { change: .Flat([bloodhue.Rgb8 { r: 11, g: 35, b: 80 }, bloodhue.Rgb8 { r: 210, g: 184, b: 129 }, bloodhue.Rgb8 { r: 181, g: 43, b: 24 }]), spots: [] },
+            },
+            Plate {
+                file: "cornfields", w: 1280, h: 726, fills: true, kept: [.Cleveland("2020.115")],
+                study: .Divided { change: .Flat([bloodhue.Rgb8 { r: 27, g: 123, b: 71 }, bloodhue.Rgb8 { r: 151, g: 167, b: 190 }, bloodhue.Rgb8 { r: 30, g: 97, b: 53 }]), spots: [] },
+            },
+        ],
+        .Culture => [
+            Plate {
+                file: "mourning", w: 1280, h: 818, kept: [.Met("98751"), .Met("106673")],
+                study: .Joined { border: 0.509, spots: [Patch { x: 0.24, y: 0.63, half: 0.015 }, Patch { x: 0.725, y: 0.72, half: 0.01 }] },
+            },
+            Plate {
+                file: "weddings", w: 1280, h: 814, kept: [.Met("82879"), .Met("156665")],
+                study: .Joined { border: 0.553, spots: [Patch { x: 0.245, y: 0.72, half: 0.012 }, Patch { x: 0.78, y: 0.58, half: 0.01 }] },
+            },
+            Plate {
+                file: "robes", w: 1280, h: 630, kept: [.Met("69066"), .Met("904162")],
+                study: .Joined { border: 0.603, spots: [Patch { x: 0.085, y: 0.115, half: 0.02 }, Patch { x: 0.86, y: 0.12, half: 0.004 }] },
+            },
+        ],
+    }
+}

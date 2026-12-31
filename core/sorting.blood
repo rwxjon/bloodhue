@@ -1,0 +1,202 @@
+/// The colors of a picture sorted by a harmony: how much of the picture each one covers, its shades, and
+/// the picture with only one of them in color.
+namespace bloodhue
+
+/// What tells the colors of a picture apart.
+@derive(Eq, Show)
+pub enum Sorting {
+    /// Each hue goes with the nearest of these angles of the wheel.
+    Arms(Model, Vec<f64>)
+    /// Dark, medium and light, for pictures with a single hue.
+    Lights
+}
+
+/// One of the colors: the part of the picture it covers, in `[0, 1]`, and its shades, from dark to light.
+/// The shares of the shades add up to 1.
+@derive(Eq, Show)
+pub struct Part {
+    pub share: f64
+    pub shades: Vec<Swatch>
+}
+
+// Below this Oklab chroma a color reads as gray. In light tones it takes more, for each unit of lightness,
+// and still more between the hues of old paper, which nobody calls yellow.
+priv const TINTED: f64 = 0.03
+priv const TINTED_LIGHT: f64 = 0.036
+priv const TINTED_PAPER: f64 = 0.062
+priv const PAPER_FROM: f64 = 20.0
+priv const PAPER_TO: f64 = 110.0
+// In darker tones no hue can be told.
+priv const TOO_DARK: f64 = 0.2
+// Oklab lightness where medium tones start and end.
+priv const MEDIUM_FROM: f64 = 0.47
+priv const LIGHT_FROM: f64 = 0.72
+priv const MAX_SHADES: u64 = 3
+
+/// The least Oklab chroma that a color of this lightness and HSL hue needs to be seen as a hue.
+priv fn least_tint(l: f64, hue: f64) -> f64 {
+    std.f64.max(TINTED, l * (if hue > PAPER_FROM && hue < PAPER_TO { TINTED_PAPER } else { TINTED_LIGHT }))
+}
+
+/// Whether a color in a picture is seen as a hue and not as a gray.
+pub fn is_tinted(c: Rgb8) -> bool { let lab = c.to_lab(); lab.l > TOO_DARK && lab.chroma() > least_tint(lab.l, c.to_hsl().h) }
+
+/// The angles of a harmony that starts at `angle`. `None` keeps the usual spread.
+pub fn Harmony.arms(h: Harmony, angle: f64, spread: Option<f64>) -> Vec<f64> {
+    let open = spread ?? (match h.spread() { .Some(x) => x.start, .None => 0.0 })
+    let out: Vec<f64> = []
+    for p in h.stops() {
+        // The compound harmony fills the space between its arms with colors that are not arms.
+        if p.reach != std.f64.round(p.reach) { continue }
+        let at = wrap(angle + p.turn + p.reach * open)
+        if !out.any({ x => hue_gap(x, at) < 0.5 }) { out.push(at) }
+    }
+    out
+}
+
+/// How a picture that follows this harmony is sorted.
+pub fn Harmony.sorting(h: Harmony, m: Model, angle: f64, spread: Option<f64>) -> Sorting {
+    if h is .Mono | .Shades { .Lights } else { .Arms(m, h.arms(angle, spread)) }
+}
+
+/// How many colors there are, without the grays.
+pub fn Sorting.len(k: Sorting) -> u64 { match k { .Arms(_, arms) => arms.len(), .Lights => 3 } }
+
+priv fn nearest_arm(arms: [f64], angle: f64) -> u64 {
+    let best = 0u64
+    for i in 1u64..arms.len() { if hue_gap(arms[i], angle) < hue_gap(arms[best], angle) { best = i } }
+    best
+}
+
+/// Which of the colors this one is. `None` if it is a gray.
+pub fn Sorting.place(k: Sorting, c: Rgb8) -> Option<u64> {
+    if !is_tinted(c) { return .None }
+    match k {
+        .Arms(m, arms) => .Some(nearest_arm(arms, m.angle_of(c.to_hsl().h))),
+        .Lights => { let l = c.to_lab().l; .Some(if l < MEDIUM_FROM { 0 } else if l < LIGHT_FROM { 1 } else { 2 }) },
+    }
+}
+
+/// The colors of the picture in the order of the harmony, and the grays at the end.
+pub fn Reading.sorted(r: Reading, k: Sorting) -> Vec<Part> {
+    let groups: Vec<Vec<Bin>> = []
+    for _i in 0u64..(k.len() + 1) { groups.push([]) }
+    for cell in r.cells {
+        groups[k.place(cell.rgb) ?? k.len()].push(Bin { lab: cell.rgb.to_lab(), weight: cell.share })
+    }
+    [part_of(g) for g in groups]
+}
+
+priv fn part_of(bins: [Bin]) -> Part {
+    let share = 0.0
+    for b in bins { share += b.weight }
+    if share <= 0.0 { return Part { share: 0.0, shades: [] } }
+    let shades = palette([Bin { weight: b.weight / share, ..b } for b in bins])
+    shades.truncate(MAX_SHADES)
+    let shown = 0.0
+    for s in shades { shown += s.share }
+    let out = [Swatch { rgb: s.rgb, share: s.share / shown } for s in shades]
+    out.sort_by { a, b => if a.rgb.to_lab().l < b.rgb.to_lab().l { .Less } else { .Greater } }
+    Part { share, shades: move out }
+}
+
+// The color changes little by little from one part to the next: over this many degrees at each side of the
+// border, over this much lightness, and from this part of the chroma that it takes not to be a gray.
+priv const SOFT_HUE: f64 = 14.0
+priv const SOFT_LIGHT: f64 = 0.03
+priv const SOFT_TINT: f64 = 0.5
+
+/// How much of its color this one keeps when only `at` is shown, from 0 to 1.
+priv fn Sorting.keeps(k: Sorting, at: u64, c: Rgb8) -> f64 {
+    let lab = c.to_lab()
+    let hue = c.to_hsl().h
+    let least = least_tint(lab.l, hue)
+    let tint = ramp(least * SOFT_TINT, least * 1.1, lab.chroma()) * ramp(TOO_DARK - SOFT_LIGHT, TOO_DARK + SOFT_LIGHT, lab.l)
+    if tint == 0.0 { return 0.0 }
+    match k {
+        .Arms(m, arms) => {
+            let angle = m.angle_of(hue)
+            let other = 360.0
+            for i in 0u64..arms.len() { if i != at { other = std.f64.min(other, hue_gap(arms[i], angle)) } }
+            tint * ramp(-SOFT_HUE, SOFT_HUE, other - hue_gap(arms[at], angle))
+        },
+        .Lights => {
+            let medium = ramp(MEDIUM_FROM - SOFT_LIGHT, MEDIUM_FROM + SOFT_LIGHT, lab.l)
+            let light = ramp(LIGHT_FROM - SOFT_LIGHT, LIGHT_FROM + SOFT_LIGHT, lab.l)
+            tint * (if at == 0 { 1.0 - medium } else if at == 1 { medium - light } else { light })
+        },
+    }
+}
+
+/// Shows only one of the colors. The rest of the picture keeps its light and loses its hue.
+pub fn Sorting.only(k: Sorting, at: u64) -> Lut {
+    if at >= k.len() { return drained() }
+    let values = table(LUT_SIDE, { c =>
+        let part = k.keeps(at, c.to_rgb())
+        let y = c.luminance()
+        Linear { r: mix(y, c.r, part), g: mix(y, c.g, part), b: mix(y, c.b, part) }
+    })
+    Lut { values: move values }
+}
+
+/// How well a picture follows its harmony, as parts of all its color in `[0, 1]`: what falls less than
+/// `half` degrees from an arm, and what the arm with the least color gets of it.
+pub fn Reading.follows(r: Reading, m: Model, arms: [f64], half: f64) -> (f64, f64) {
+    let sums: Vec<f64> = Vec.filled(arms.len(), 0.0)
+    let all = 0.0
+    for cell in r.cells {
+        if !is_tinted(cell.rgb) { continue }
+        let energy = cell.share * cell.rgb.to_lab().chroma()
+        let angle = m.angle_of(cell.rgb.to_hsl().h)
+        let at = nearest_arm(arms, angle)
+        all += energy
+        if hue_gap(arms[at], angle) <= half { sums[at] = sums[at] + energy }
+    }
+    if all <= 0.0 { return (0.0, 0.0) }
+    let sum = 0.0
+    let least = 1.0
+    for x in sums { sum += x / all; least = std.f64.min(least, x / all) }
+    (sum, least)
+}
+
+/// Points of the outline that `Reading.outline` draws around the wheel.
+pub const OUTLINE: u64 = 120
+
+// How far the outline is smoothed at each side, in points, and how wide its bell is.
+priv const SMOOTH: u64 = 5
+priv const BELL: f64 = 1.7
+
+/// How much color there is towards each angle of the wheel, from 0 to 1, for the drawing that shows where
+/// the colors of a picture fall. With `only`, the color of that part alone, at the same scale.
+pub fn Reading.outline(r: Reading, m: Model, k: Sorting, only: Option<u64>) -> Vec<f64> {
+    let whole: Vec<f64> = Vec.filled(OUTLINE, 0.0)
+    let part: Vec<f64> = Vec.filled(OUTLINE, 0.0)
+    let step = 360.0 / OUTLINE.to_f64()
+    for cell in r.cells {
+        let .Some(place) = k.place(cell.rgb) else { continue }
+        let at = (m.angle_of(cell.rgb.to_hsl().h) / step).to_u64() % OUTLINE
+        let energy = cell.share * cell.rgb.to_lab().chroma()
+        whole[at] = whole[at] + energy
+        if only is .None || only == .Some(place) { part[at] = part[at] + energy }
+    }
+    let smooth = blurred(whole)
+    let top = 0.0
+    for x in smooth { top = std.f64.max(top, x) }
+    if top <= 0.0 { return part }
+    [x / top for x in blurred(part)]
+}
+
+/// Mixes each point with its neighbors around the circle.
+priv fn blurred(ring: [f64]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let n = ring.len()
+    for i in 0u64..n {
+        let sum = 0.0
+        for j in 0u64..(2 * SMOOTH + 1) {
+            let away = (j.to_f64() - SMOOTH.to_f64()) / BELL
+            sum += ring[(i + n + j - SMOOTH) % n] * std.f64.exp(-0.5 * away * away)
+        }
+        out.push(sum)
+    }
+    out
+}

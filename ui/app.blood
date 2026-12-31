@@ -264,7 +264,7 @@ pub fn init(move p: Props) -> State {
         saved: [],
         edit: .None,
         look: new_look(),
-        learn: Learn.new(.Around),
+        learn: Learn.new(.Harmony(.Mono)),
         practice: Practice.new(0),
         below: false,
         scrolled: false,
@@ -432,12 +432,13 @@ priv fn paint_photo(p: bloodhue.Photo, canvas: str, mut c: web.Cmds<Msg>) {
     c.canvas2d(canvas, g.to_vec())
 }
 
-/// Paints the photo on the screens that show it.
+/// Paints the picture on the screens that show one.
 priv fn paint_shot(mut s: State, mut c: web.Cmds<Msg>) {
     match s.screen {
         .Photo => { if s.shot is .Ready(shot) { paint_photo(shot.photo, SHOT_CANVAS, mut c) } },
         .Grade => open_look(mut s, mut c),
-        .Wheel | .Check | .Learn | .Practice => {},
+        .Learn => show_picture(mut s, mut c),
+        .Wheel | .Check | .Practice => {},
     }
 }
 
@@ -673,7 +674,7 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             open_screen(mut s, .Wheel, mut c)
         },
         .Look(x) => on_look(mut s, x, mut c),
-        .Learn(x) => on_learn(mut s, x, mut c),
+        .Learn(x) => on_learn(mut s, move x, mut c),
         .Practice(x) => on_practice(mut s, move x, mut c),
         .Below(x) => { s.below = x },
         .Scrolled(x) => { if x == s.scrolled { c.skip_draw() }; s.scrolled = x },
@@ -719,6 +720,7 @@ pub fn listen(s: State, mut sub: web.Subs<Msg>) {
     sub.intl(LANG_KEY) { move r => .BrowserLang(r.locale) }
     listen_daily(mut sub)
     listen_look(s, mut sub)
+    listen_learn(s, mut sub)
     listen_down(s, mut sub)
 }
 
