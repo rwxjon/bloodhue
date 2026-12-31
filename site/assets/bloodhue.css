@@ -359,7 +359,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .mark__name { font-size: 12px; font-weight: 500; text-anchor: middle; dominant-baseline: central; }
 .mark__name.on-light { fill: #000; }
 .mark__name.on-dark { fill: #fff; }
-.look__about { min-height: 4lh; text-wrap: pretty; }
+.look__about { min-height: 3lh; text-wrap: pretty; }
 .look .ranges { margin: 0; }
 .look .choice { margin: .25rem 0; }
 /* Downwards, so that the text above can be compared with the help. */
