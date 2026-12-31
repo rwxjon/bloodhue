@@ -27,6 +27,8 @@ There are six screens. Wheel, Photo, Grading and Legibility work on the same pal
 
 <img src="docs/icons/legibility.svg" width="20" align="top" alt=""> **Legibility.** WCAG contrast between two colors, with an automatic fix, and a color blindness simulation that warns about colors that look alike.
 
+<img src="docs/icons/in-use.svg" width="20" align="top" alt=""> **In use.** The palette on a real living room and on a printed poster, with their light and their shadows. A small room at the end of the palette is always painted with it, and opens them. Pick a color and tap whatever you want to paint, or let another color lead, and see which one takes the most room or whether the title can be read.
+
 <img src="docs/icons/learn.svg" width="20" align="top" alt=""> **Learn.** Six lessons of about a minute: contrast, light, saturation, temperature, proportion and culture. Each one starts with a question and a picture to change by hand, and the answer comes after you try.
 
 <img src="docs/icons/practice.svg" width="20" align="top" alt=""> **Practice.** Short challenges to train your eye: match a color, find its complement, or name the harmony of a palette. Each answer shows how close it was, why, and where everything sits on the wheel. The daily challenge has five rounds, the same for everyone, and its result can be sent without giving the colors away. Streaks and results stay in your browser.
@@ -85,6 +87,18 @@ The style of a photo becomes a grade: three tints, their light and the saturatio
 
 The usual methods, which match averages or whole histograms, were tried first on real photos. They wash skin and whites with a single hue. A grade can't do that, but it has its own limits: it depends on how light a color is and not on where it is or what it belongs to. It does not turn a blue sky orange or day into night, and between photos with little in common the likeness is one of mood. A photo with a single vivid color gives it to everything.
 
+## How it paints a real place
+
+A place is a photo where everything that can be painted has been left white, so all it has is its light, and a mask for each part that says how much of each pixel belongs to it (`core/scene.blood`).
+
+1. It multiplies the light of each pixel by the color of its part, in linear RGB. Shadows, folds and reflections stay where they were, and the edges between two parts mix both colors as light does.
+2. Highlights approach white little by little instead of being cut. In average light, a part shows the exact code of its color. The very light ones stay a little short of it, to leave room for the highlights.
+3. The colors are dealt following the order of the palette. In the room, the lamp takes the color that looks least like the wall. On the poster, the title takes the one that reads best on the background. It is a starting point: any part can take any color.
+
+It is an approximation. Objects do not tint each other, as a red wall would do with a white sofa next to it, and every material shines as it did in the photo.
+
+The website asks for each place, between 140 and 240 KB, when someone opens it, and keeps a copy in the background to work offline. The single file carries both. How the files are made is in [`site/assets/scenes/CREDITS.md`](site/assets/scenes/CREDITS.md).
+
 ## Known limits
 
 - RAW files open only if they carry a preview of at least 320 px. The search does not depend on the brand, but it has been tried with only one real preview, from a Canon R6. For the other brands, the tests use the headers of real files with a preview added.
@@ -130,9 +144,9 @@ Some browsers alter images slightly to avoid tracking, such as Brave, or Firefox
 | Folder | Contents |
 |---|---|
 | `core/` | Color theory and photo reading. Pure functions, no interface |
-| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
+| `ui/` | State, view and texts. Every phrase, in both languages, is in `ui/text.blood`, `ui/look_text.blood`, `ui/in_use_text.blood`, `ui/learn_text.blood`, `ui/practice_text.blood`, `ui/daily_text.blood` and `ui/share_text.blood`. What the screens and windows share (titles, window heads, the button that leads to hidden controls) is in `ui/parts.blood` |
 | `wasm/` | WebAssembly entry point |
-| `site/` | Generator of the single page, styles, icon, font, sample photos, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
+| `site/` | Generator of the single page, styles, icon, font, sample photos, places to paint, and `share.js` and `heic.js`, the little that blood-web can't do yet for sharing and for HEIC photos |
 | `heic/` | HEIC decoder, in Rust. Its result is in the repository (`site/assets/vendor/heic.wasm`), so Rust is only needed to change it: `heic/build.sh` |
 
 New code comments are in English. Older ones are in Spanish.
@@ -158,6 +172,7 @@ The text of these licenses is also inside the built page.
 
 - [Jost](https://github.com/indestructible-type/Jost) typeface, OFL 1.1 license (`site/assets/jost-OFL.txt`).
 - Sample photos by Sagar Ladani, Brandon Zhang, Raúl Castro Acuña, Milan Ivanović, Umesh Balayar, shirishpoudel07, Samuel Brooke and annezazu, from the WordPress Photo Directory, CC0 ([links](site/assets/photos/CREDITS.md)).
+- Places to see the palette in use, from pictures by Sergej Majboroda and Greg Zaal (Poly Haven) and Estelle Henrion (WordPress Photo Directory), CC0 ([links](site/assets/scenes/CREDITS.md)). The poster is set in Archivo, OFL 1.1 license.
 - Blood and blood-web, MIT license (`site/assets/vendor/blood-web-LICENSE.txt`). The built page contains parts of their libraries, and with them the code listed in `blood-THIRD-PARTY-NOTICES.md`.
 - [heic-rs](https://crates.io/crates/heic-rs), MIT license, and the Rust standard library, inside `heic.wasm` (`site/assets/vendor/heic-LICENSES.txt`). HEIC uses HEVC, a patented standard, and these licenses do not cover its patents.
 - `blood-canvas2d.min.js` and `blood-gpu.min.js` are the only pieces of blood-web copied by hand, because its `web.runtime` package does not include them. When updating blood-web, copy them from the same commit.

@@ -59,6 +59,7 @@ pub fn last_control(s: State) -> Option<str> {
         .Check => .Some(".vision__note"),
         // On phones the wheel goes after the buttons, and the explanation asks to turn it.
         .Learn => .Some(if s.learn.topic is .Around && s.learn.seen && s.learn.around.axis is .Hue { ".wheel--dial" } else { ".lesson__do" }),
+        .InUse => .Some(".use__do"),
         _ => .None,
     }
 }
@@ -72,6 +73,7 @@ priv fn next_part(s: State) -> str {
         .Check => ".vision .title",
         .Learn => ".lesson .range",
         .Practice => ".progress .title",
+        .InUse => ".parts",
     }
 }
 

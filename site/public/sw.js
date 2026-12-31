@@ -2,24 +2,26 @@
 //
 // The network always goes first, so a new version is there on the next visit. The copy kept here is
 // only for when there is no connection, the server fails or the answer takes too long. Every page
-// carries the whole app, so the last one that was opened is all it takes, plus the decoder of HEIC photos.
+// carries the whole app, so the last one that was opened is all it takes, plus the files that it asks for
+// later: the decoder of HEIC photos and the places to see the palette in use.
 
 const CACHE = "bloodhue";
 const COPY = "/";
 const PAGES = ["/", "/es/", "/en/"];
-const DECODER = "/heic.wasm";
+const FILES = ["/heic.wasm", "/room.scene", "/poster.scene"];
 const PATIENCE_MS = 4000;
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([COPY, DECODER])));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([COPY, ...FILES])));
 });
 
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
+  const path = new URL(event.request.url).pathname;
   if (event.request.mode === "navigate") event.respondWith(open(event, COPY));
-  else if (new URL(event.request.url).pathname === DECODER) event.respondWith(open(event, DECODER));
+  else if (FILES.includes(path)) event.respondWith(open(event, path));
 });
 
 async function open(event, name) {
@@ -34,7 +36,7 @@ async function open(event, name) {
 }
 
 async function keep(response, name) {
-  if (!response.ok || ![...PAGES, DECODER].includes(new URL(response.url).pathname)) return;
+  if (!response.ok || ![...PAGES, ...FILES].includes(new URL(response.url).pathname)) return;
   const copy = response.clone();
   const cache = await caches.open(CACHE);
   await cache.put(name, copy);
