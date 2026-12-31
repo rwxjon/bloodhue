@@ -27,6 +27,8 @@ There are three screens (Wheel, Photo and Legibility), and the palette always st
 
 <img src="docs/icons/export.svg" width="20" align="top" alt=""> **Save, share and export.** Saved palettes stay in your browser. Share one as a link or as an image with your photo and its colors, or export it as CSS, ASE (Adobe), GPL (GIMP, Krita, Inkscape) and SVG.
 
+<img src="docs/icons/install.svg" width="20" align="top" alt=""> **Installable.** Your browser can install the website as an app, on a phone or a computer, and it opens without a connection. New versions arrive on their own.
+
 <img src="docs/icons/language.svg" width="20" align="top" alt=""> **English and Spanish.** It starts in your browser's language and remembers your choice.
 
 ## Which wheel it uses
