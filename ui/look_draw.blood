@@ -64,7 +64,7 @@ priv fn signed(l: Lang, x: f64) -> str {
 priv fn draw_compare(s: State, t: LookTexts, mut v: web.View<Msg>) {
     v.div(key: "compare", class: "compare") { v =>
         draw_both(s, t, mut v)
-        if s.example is .Some(i) { draw_credit(examples()[i], texts(s.lang), mut v) }
+        draw_caption(s, texts(s.lang), mut v)
     }
 }
 
@@ -267,7 +267,7 @@ priv fn draw_look_panel(s: State, r: bloodhue.Reading, t: Texts, mut v: web.View
 priv fn draw_look(s: State, t: Texts, mut v: web.View<Msg>) {
     let ready = s.shot is .Ready(_)
     v.main(key: "grade", class: if ready { "screen photo photo--ready photo--look" } else { "screen photo" }) { v =>
-        if s.example is .Some(_) { v.class("photo--credited") }
+        if s.has_caption() { v.class("photo--credited") }
         if s.shot is .Ready(shot) { v.attr("style", photo_size(shot.photo)) }
         draw_picker(s, t, mut v)
         draw_examples(s, t, mut v)

@@ -1,0 +1,96 @@
+namespace bloodhue.ui
+
+/// The start of a HEIC photo from an iPhone. It is enough to tell what it is.
+priv fn heic_start() -> Vec<u8> { b"\0\0\0\x18ftypheic\0\0\0\0mif1heic\0\0\0\0".to_vec() }
+
+/// What the page leaves in the field after decoding a HEIC photo: status, width, height, primaries,
+/// transfer curve, length of the profile and pixels.
+priv fn decoded(status: u8, transfer: u8) -> Vec<u8> {
+    let out = b"BHPX".to_vec()
+    for n in [status, 2u8, 1u8, 1u8, transfer, 0u8] { out.push(n); for _i in 0u64..3u64 { out.push(0) } }
+    for v in [230u8, 130u8, 30u8, 255u8, 30u8, 100u8, 170u8, 255u8] { out.push(v) }
+    out
+}
+
+/// A RAW file: a TIFF that says it is a DNG, with this preview behind.
+priv fn raw_with(preview: [u8]) -> Vec<u8> {
+    let out = b"II*\0\x08\0\0\0\x01\0\x12\xc6\x01\0\x04\0\0\0\x01\x04\0\0\0\0\0\0".to_vec()
+    out.append_copy(preview.to_vec())
+    out
+}
+
+priv fn grey_jpeg() -> Vec<u8> fails { image.Error } {
+    image.jpeg_encode(image.Image { w: 480, h: 320, pixels: Vec.filled(480 * 320 * 4, 128u8) }, 90)?
+}
+
+test "a HEIC photo waits for the page to decode it and then opens like any other" {
+    for screen in [Screen.Photo, Screen.Grade] {
+        let t = open_app()?
+        t.send(.Show(screen))
+        t.send(.PhotoChosen)
+        t.send(.PhotoRead(.Ok([file(heic_start())])))
+        assert t.state().shot is .Reading
+        assert t.render_html().contains(texts(.Es).reading)
+        t.send(.PhotoDecoded)
+        t.send(.PhotoRead(.Ok([file(decoded(0, 13))])))
+        assert t.state().shot is .Ready(_) && !t.state().shows_raw()
+        assert t.state().from_photo() && t.state().sample.spots.len() == 2
+    }
+}
+
+test "a HEIC photo can arrive on any screen, but not over another photo" {
+    let t = open_app()?
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Practice] {
+        t.send(.Show(screen))
+        assert t.render_html().contains("class=\"decoded\"")
+    }
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    t.send(.PhotoDecoded)
+    assert t.state().shot is .Ready(_)
+}
+
+test "a RAW photo says on both screens and in both languages where its colors come from" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(raw_with(grey_jpeg()?))])))
+    for screen in [Screen.Photo, Screen.Grade] {
+        t.send(.Show(screen))
+        for lang in [Lang.Es, Lang.En] {
+            t.send(.SetLang(lang))
+            let html = t.render_html()
+            assert html.contains(texts(lang).raw_note) && html.contains(texts(lang).tip_raw)
+            assert html.contains("photo--credited")
+        }
+    }
+    // The next photo is not a RAW.
+    t.send(.PhotoRead(.Ok([file(grey_jpeg()?)])))
+    assert t.state().shot is .Ready(_) && !t.render_html().contains(texts(.En).raw_note)
+}
+
+test "what can't be opened is explained in both languages, and another photo can be chosen" {
+    let t = open_app()?
+    for screen in [Screen.Photo, Screen.Grade] {
+        t.send(.Show(screen))
+        for lang in [Lang.Es, Lang.En] {
+            t.send(.SetLang(lang))
+            let words = texts(lang)
+            for (bytes, message) in [
+                (decoded(1, 13), words.err_damaged.clone()), (decoded(2, 13), words.err_unsupported.clone()),
+                (decoded(3, 13), words.err_too_large.clone()), (decoded(4, 13), words.err_no_decoder.clone()),
+                (decoded(0, 16), words.err_hdr.clone()), (raw_with([]), words.err_no_preview.clone()),
+            ] {
+                t.send(.PhotoRead(.Ok([file(bytes.clone())])))
+                let html = t.render_html()
+                assert html.contains(message.replace("'", "&#39;")) && html.contains(words.choose)
+            }
+        }
+    }
+}
+
+test "the file field offers HEIC and RAW photos" {
+    let t = open_app()?
+    t.send(.Show(.Photo))
+    let html = t.render_html()
+    for kind in ["image/jpeg", ".heic", ".heif", ".hif", ".dng", ".cr3", ".nef", ".arw", ".raf"] { assert html.contains(kind) }
+    // With the type and not the extension, Safari turns JPG photos into HEIC.
+    assert !html.contains("image/heic")
+}

@@ -46,11 +46,11 @@ priv fn exif_jpeg(le: bool, value: u8) -> Vec<u8> {
 }
 
 test "lee la orientación EXIF en los dos órdenes de bytes y aguanta datos rotos" {
-    assert exif_orientation(exif_jpeg(true, 6)) == 6
-    assert exif_orientation(exif_jpeg(false, 8)) == 8
-    assert exif_orientation(exif_jpeg(true, 9)) == 1
+    assert jpeg_exif(exif_jpeg(true, 6)).orientation == .Some(6u8)
+    assert jpeg_exif(exif_jpeg(false, 8)).orientation == .Some(8u8)
+    assert jpeg_exif(exif_jpeg(true, 9)).orientation == .None
     let whole = exif_jpeg(false, 6)
-    for n in 0u64..whole.len() { assert exif_orientation(whole[0u64..n]) == 1 }
+    for n in 0u64..whole.len() { assert jpeg_exif(whole[0u64..n]).orientation == .None }
 }
 
 test "reduce un JPEG grande y conserva el color" {

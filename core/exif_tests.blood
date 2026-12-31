@@ -1,0 +1,101 @@
+namespace bloodhue
+
+/// A number of 2 or 4 bytes, lowest first if `le`.
+priv fn num(n: u64, size: u64, le: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0u64..size { out.push(((n >> (8 * (if le { i } else { size - 1 - i }))) & 255).to_u8()) }
+    out
+}
+
+/// A directory of a TIFF: tag, type (2 is text, 3 is 16 bits, 4 is 32 bits) and value.
+priv fn tiff_dir(le: bool, entries: [(u64, u64, u64)]) -> Vec<u8> {
+    let out = num(entries.len(), 2, le)
+    for (tag, kind, value) in entries {
+        out.append_copy(num(tag, 2, le))
+        out.append_copy(num(kind, 2, le))
+        out.append_copy(num(1, 4, le))
+        if kind == 3 { out.append_copy(num(value, 2, le)); out.append_copy(num(0, 2, le)) }
+        else { out.append_copy(num(value, 4, le)) }
+    }
+    out.append_copy(num(0, 4, le))
+    out
+}
+
+priv fn tiff_head(le: bool) -> Vec<u8> {
+    let out: Vec<u8> = if le { b"II".to_vec() } else { b"MM".to_vec() }
+    out.append_copy(num(42, 2, le))
+    out.append_copy(num(8, 4, le))
+    out
+}
+
+/// What a camera set to Adobe RGB writes. The main directory takes 30 bytes and ends at 38. The one of the
+/// camera ends at 68, and there starts the one that names the rule.
+priv fn adobe_exif(le: bool, rule: [u8]) -> Vec<u8> {
+    let out = tiff_head(le)
+    out.append_copy(tiff_dir(le, [(TAG_ORIENTATION, 3, 6), (TAG_EXIF, 4, 38)]))
+    out.append_copy(tiff_dir(le, [(TAG_COLOR_SPACE, 3, 0xffff), (TAG_INTEROP, 4, 68)]))
+    out.append_copy(tiff_dir(le, [(TAG_INTEROP_INDEX, 2, 0)]))
+    for i in 0u64..rule.len() { out[78 + i] = rule[i] }
+    out
+}
+
+test "Adobe RGB is read from the rule that the camera names, in both byte orders" {
+    for le in [true, false] {
+        assert read_exif(adobe_exif(le, b"R03\0")) == Exif { orientation: .Some(6), adobe_rgb: true }
+        // R98 is sRGB.
+        assert read_exif(adobe_exif(le, b"R98\0")) == Exif { orientation: .Some(6), adobe_rgb: false }
+    }
+}
+
+test "Adobe RGB is also read from the number that some cameras write" {
+    for (value, adobe) in [(1u64, false), (2u64, true), (0xffffu64, false)] {
+        let block = tiff_head(false)
+        block.append_copy(tiff_dir(false, [(TAG_EXIF, 4, 26)]))
+        block.append_copy(tiff_dir(false, [(TAG_COLOR_SPACE, 3, value)]))
+        assert read_exif(block) == Exif { orientation: .None, adobe_rgb: adobe }
+    }
+}
+
+test "metadata cut anywhere, or that points outside or to itself, does no harm" {
+    let whole = adobe_exif(true, b"R03\0")
+    for n in 0u64..whole.len() {
+        let _cut = read_exif(whole[0..n])
+    }
+    for place in [0u64, 8u64, 30u64, 0xffffffffu64] {
+        let block = tiff_head(true)
+        block.append_copy(tiff_dir(true, [(TAG_EXIF, 4, place), (TAG_INTEROP, 4, place)]))
+        assert read_exif(block) == Exif {}
+    }
+    assert read_exif([]) == Exif {} && read_exif(b"II") == Exif {}
+}
+
+/// A JPEG that only has metadata.
+priv fn jpeg_with(parts: [(u8, Vec<u8>)]) -> Vec<u8> {
+    let out: Vec<u8> = [0xff, 0xd8]
+    for (marker, content) in parts {
+        out.push(0xff)
+        out.push(marker)
+        out.append_copy(num(content.len() + 2, 2, false))
+        out.append_copy(content)
+    }
+    out.push(0xff)
+    out.push(0xd9)
+    out
+}
+
+priv fn icc_part(number: u8, content: [u8]) -> Vec<u8> {
+    let out = b"ICC_PROFILE\0".to_vec()
+    out.push(number)
+    out.push(2)
+    out.append_copy(content.to_vec())
+    out
+}
+
+test "a color profile cut in two pieces is read whole" {
+    let jpg = jpeg_with([
+        (0xe0u8, b"JFIF\0".to_vec()), (0xe2u8, icc_part(1, b"color ")), (0xe2u8, b"MPF\0other".to_vec()), (0xe2u8, icc_part(2, b"profile")),
+    ])
+    assert jpeg_icc(jpg) == b"color profile".to_vec()
+    assert jpeg_icc(jpeg_with([])).is_empty() && jpeg_icc(b"not a photo").is_empty()
+    for n in 0u64..jpg.len() { assert jpeg_icc(jpg[0..n]).len() <= 13 }
+}

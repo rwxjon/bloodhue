@@ -1,0 +1,121 @@
+namespace bloodhue
+
+/// A JPEG with the left half in one color and the right half in another.
+priv fn two_halves(w: u32, h: u32) -> Vec<u8> fails { image.Error } {
+    let px: Vec<u8> = []
+    for _y in 0u32..h {
+        for x in 0u32..w {
+            if x < w / 2 { px.push(200); px.push(90); px.push(40) } else { px.push(40); px.push(90); px.push(200) }
+            px.push(255)
+        }
+    }
+    image.jpeg_encode(image.Image { w, h, pixels: move px }, 90)?
+}
+
+/// A RAW file as most brands make them: a TIFF whose main directory says these things, with the sensor data
+/// and the previews behind.
+priv fn raw_file(entries: [(u64, u64, u64)], previews: [Vec<u8>]) -> Vec<u8> {
+    let out = tiff_head(true)
+    out.append_copy(tiff_dir(true, entries))
+    for p in previews {
+        // Something that is not a picture, and that even starts like one.
+        for i in 0u64..500u64 { out.push((i * 31 % 256).to_u8()) }
+        out.append_copy([0xffu8, 0xd8u8, 0xffu8, 0xffu8, 0xc3u8].to_vec())
+        out.append_copy(p.clone())
+    }
+    out
+}
+
+priv const NEF: [(u64, u64, u64); 2] = [(TAG_ORIENTATION, 3, 1), (TAG_SUB_DIRS, 4, 0)]
+
+test "a RAW photo opens with the largest preview inside" {
+    let sizes = [two_halves(160, 120)?, two_halves(570, 380)?, two_halves(1620, 1080)?]
+    for order in [[0u64, 2u64, 1u64], [2u64, 1u64, 0u64], [0u64, 1u64, 2u64]] {
+        let previews: Vec<Vec<u8>> = []
+        for i in order { previews.push(sizes[i].clone()) }
+        let photo = open_photo(raw_file(NEF, previews))?
+        assert photo.raw && photo.w == 960 && photo.h == 640
+        let .Some(left) = photo.at(0.2, 0.5) else { assert false; return }
+        assert_near(left, Rgb8 { r: 200, g: 90, b: 40 })
+    }
+    // The same preview on its own is a normal photo.
+    assert !open_photo(sizes[2])?.raw
+}
+
+test "the preview is turned and converted as the RAW file says" {
+    // The preview has no metadata of its own. 6 is "turn it to the right": the left half ends on top.
+    let preview = two_halves(600, 400)?
+    let .Some(left) = open_photo(preview)?.at(0.2, 0.5) else { assert false; return }
+    let .Some(right) = open_photo(preview)?.at(0.8, 0.5) else { assert false; return }
+    let file = raw_file([(TAG_ORIENTATION, 3, 6), (TAG_SUB_DIRS, 4, 0), (TAG_COLOR_SPACE, 3, 2)], [preview])
+    let photo = open_photo(file)?
+    assert photo.w == 400 && photo.h == 600
+    let .Some(top) = photo.at(0.5, 0.2) else { assert false; return }
+    let .Some(bottom) = photo.at(0.5, 0.8) else { assert false; return }
+    assert_near(top, Space.adobe_rgb().convert(left))
+    assert_near(bottom, Space.adobe_rgb().convert(right))
+}
+
+test "RAW files of each brand are told apart from other photos" {
+    // Fuji, Sigma, Minolta and Canon.
+    assert is_raw(b"FUJIFILMCCD-RAW 0201") && is_raw(b"FOVb\x02\0\x02\0") && is_raw(b"\0MRM\0\0\n\x0c")
+    assert is_raw(b"\0\0\0\x18ftypcrx \0\0\0\x01crx isom")
+    // Olympus, Panasonic, old Canon cameras and Phase One.
+    assert is_raw(b"IIRO\x08\0\0\0") && is_raw(b"IIU\0\x18\0\0\0") && is_raw(b"II\x1a\0\0\0HEAPCCDR")
+    assert is_raw(b"II*\0\x08\x0a\0\0IIII")
+    // Nikon, Sony and Samsung; Pentax; Canon; DNG.
+    for tag in [(TAG_SUB_DIRS, 4u64, 0u64), (TAG_PHOTOMETRIC, 3u64, 32803u64), (TAG_COMPRESSION, 3u64, 6u64), (TAG_DNG_VERSION, 4u64, 1u64)] {
+        assert is_raw(raw_file([tag], []))
+    }
+    // A normal TIFF, a JPEG, a PNG, a HEIC and nothing.
+    assert !is_raw(raw_file([(TAG_PHOTOMETRIC, 3, 2), (TAG_COMPRESSION, 3, 5)], []))
+    assert !is_raw([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70]) && !is_raw(b"\x89PNG\r\n\x1a\n")
+    assert !is_raw(ftyp("heic", ["mif1"])) && !is_raw([])
+}
+
+test "a RAW file of the new Canon cameras keeps its metadata in blocks" {
+    let block = tiff_head(true)
+    block.append_copy(tiff_dir(true, [(TAG_ORIENTATION, 3, 8)]))
+    let file = ftyp("crx ", ["isom"])
+    file.append_copy(b"CMT1".to_vec())
+    file.append_copy(block)
+    file.append_copy(two_halves(600, 400)?)
+    let photo = open_photo(file)?
+    assert photo.raw && photo.w == 400 && photo.h == 600
+    // 8 is "turn it to the left": the left half ends at the bottom.
+    let .Some(bottom) = photo.at(0.5, 0.8) else { assert false; return }
+    assert_near(bottom, Rgb8 { r: 200, g: 90, b: 40 })
+}
+
+test "without a preview of a useful size there is a clear error" {
+    assert (try open_photo(raw_file(NEF, []))) is .Err(.NoPreview)
+    assert (try open_photo(raw_file(NEF, [two_halves(160, 120)?]))) is .Err(.NoPreview)
+    assert (try open_photo(b"FUJIFILMCCD-RAW 0201")) is .Err(.NoPreview)
+}
+
+test "the JPEG tiles of a compressed DNG are not taken for the photo" {
+    let pictures: Vec<Vec<u8>> = Vec.filled(4, two_halves(512, 512)?)
+    let dng = [(TAG_DNG_VERSION, 4u64, 1u64)]
+    assert (try open_photo(raw_file(dng, pictures))) is .Err(.NoPreview)
+    pictures.push(two_halves(480, 320)?)
+    let photo = open_photo(raw_file(dng, pictures))?
+    assert photo.w == 480 && photo.h == 320
+}
+
+test "a TIFF with a small copy inside opens whole" {
+    // Some editors add the copy, and it makes the file look like a RAW.
+    let whole: Vec<u8> = []
+    for _i in 0u64..(400u64 * 300u64) { whole.push(200); whole.push(90); whole.push(40) }
+    let start: u64 = 8 + 2 + 9 * 12 + 4 + 8
+    let file = tiff_head(true)
+    file.append_copy(tiff_dir(true, [
+        (0x0100, 4, 400), (0x0101, 4, 300), (0x0102, 3, 8), (TAG_COMPRESSION, 3, 1), (TAG_PHOTOMETRIC, 3, 2),
+        (0x0111, 4, start), (0x0115, 3, 3), (0x0117, 4, whole.len()), (TAG_SUB_DIRS, 4, 0),
+    ]))
+    file.append_copy(num(0, 8, true))
+    file.append_copy(whole)
+    file.append_copy(two_halves(160, 120)?)
+    let photo = open_photo(file)?
+    assert !photo.raw && photo.w == 400 && photo.h == 300
+    assert photo.at(0.5, 0.5) == .Some(Rgb8 { r: 200, g: 90, b: 40 })
+}

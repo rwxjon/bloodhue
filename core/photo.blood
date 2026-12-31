@@ -6,10 +6,16 @@ pub const PHOTO_SIDE: u32 = 960
 
 @derive(Copy, Eq, Show)
 pub enum PhotoError {
-    /// El navegador entregó un formato que no sabemos leer, como HEIC o RAW.
+    /// El navegador entregó un formato que no sabemos leer.
     Unsupported
     Damaged
     TooLarge
+    /// Its colors are brighter than the white of a screen (HLG or PQ).
+    Hdr
+    /// A RAW file without a picture that can be shown.
+    NoPreview
+    /// The program that reads HEIC photos could not be loaded.
+    NoDecoder
 }
 
 /// Copia reducida de la foto, en RGBA y ya girada según su EXIF.
@@ -18,6 +24,8 @@ pub struct Photo {
     pub w: u32
     pub h: u32
     pub rgba: Vec<u8>
+    /// It is the preview that the camera left inside a RAW file.
+    pub raw: bool = false
 }
 
 priv fn photo_error(e: image.Error) -> PhotoError {
@@ -93,10 +101,24 @@ priv fn shrink(move img: image.Image, limit: u32) -> image.Image {
     image.Image { w: w.to_u32(), h: h.to_u32(), pixels: move out }
 }
 
+/// Opens a photo and leaves it upright and in sRGB. A HEIC one has to go first through `heic/`.
 pub fn open_photo(bytes: [u8]) -> Photo fails { PhotoError } {
+    if is_answer(bytes) { return open_answer(bytes)? }
+    if is_raw(bytes) && open_raw(bytes)? is .Some(photo) { return photo }
+    open_image(bytes, Exif {})?
+}
+
+/// `known` is what the file around the image says about it. The image itself has the last word.
+priv fn open_image(bytes: [u8], known: Exif) -> Photo fails { PhotoError } {
     let full = decode(bytes) catch { e => fail photo_error(e) }
     let small = shrink(move full, PHOTO_SIDE)
-    upright(move small, exif_orientation(bytes))
+    let exif = jpeg_exif(bytes)
+    let space: Option<Space> = match read_icc(jpeg_icc(bytes)) {
+        .Some(s) => .Some(s),
+        .None => if exif.adobe_rgb || known.adobe_rgb { .Some(Space.adobe_rgb()) } else { .None },
+    }
+    if space is .Some(s) { s.apply(mut small.pixels) }
+    upright(move small, exif.orientation ?? known.orientation ?? 1)
 }
 
 /// Color del píxel que hay en una posición relativa, con `x` e `y` en `[0, 1]`.
@@ -172,44 +194,6 @@ priv fn tiff16(d: [u8], at: u64, le: bool) -> u64 {
 priv fn tiff32(d: [u8], at: u64, le: bool) -> u64 {
     if le { tiff16(d, at, le) | (tiff16(d, at + 2, le) << 16) }
     else { (tiff16(d, at, le) << 16) | tiff16(d, at + 2, le) }
-}
-
-/// Orientación EXIF (1 a 8) de un JPEG. Devuelve 1, "sin girar", si no la hay o está mal escrita.
-pub fn exif_orientation(d: [u8]) -> u8 {
-    let n = d.len()
-    if n < 4 || d[0] != 0xff || d[1] != 0xd8 { return 1 }
-    let at: u64 = 2
-    while at + 4 <= n && d[at] == 0xff {
-        let marker = d[at + 1]
-        // Desde SOS empiezan los datos de imagen: ya no habrá más metadatos.
-        if marker == 0xda { return 1 }
-        let len = be16(d, at + 2)
-        let end = at + 2 + len
-        if len < 2 || end > n { return 1 }
-        if marker == 0xe1 && len >= 16 && std.bytes.eq(d[(at + 4)..(at + 10)], [69u8, 120u8, 105u8, 102u8, 0u8, 0u8]) {
-            return tiff_orientation(d[(at + 10)..end])
-        }
-        at = end
-    }
-    1
-}
-
-priv fn tiff_orientation(t: [u8]) -> u8 {
-    let n = t.len()
-    if n < 8 { return 1 }
-    let le = t[0] == 'I'
-    let dir = tiff32(t, 4, le)
-    if dir + 2 > n { return 1 }
-    let count = tiff16(t, dir, le)
-    for i in 0u64..count {
-        let e = dir + 2 + i * 12
-        if e + 12 > n { return 1 }
-        if tiff16(t, e, le) == 0x0112 {
-            let v = tiff16(t, e + 8, le)
-            return if v >= 1 && v <= 8 { v.to_u8() } else { 1 }
-        }
-    }
-    1
 }
 
 /// Endereza la imagen según su orientación EXIF.

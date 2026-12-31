@@ -1,0 +1,168 @@
+/// The color space of a photo. The same numbers are a different color in each one: read as sRGB, the photos
+/// of an iPhone, which are in Display P3, look duller than they are. The whole app works in sRGB, so photos
+/// are converted when they are opened.
+namespace bloodhue
+
+pub struct Space {
+    /// From the light of this space to the light of sRGB.
+    priv matrix: color.ColorMatrix
+    /// How much light each value from 0 to 255 means: first for red, then for green and for blue.
+    priv light: Vec<f64>
+}
+
+// The white that ICC profiles refer all their colors to, D50, and the one of Adobe RGB, D65.
+priv const ICC_WHITE: [f64; 3] = [0.9642, 1.0, 0.8249]
+priv const ADOBE_WHITE: [f64; 3] = [0.95047, 1.0, 1.08883]
+// Adobe RGB (1998) Color Image Encoding, sections 4.3.1.2 and 4.3.5.3.
+priv const ADOBE_TO_XYZ: color.ColorMatrix = color.ColorMatrix {
+    x: [0.57667, 0.18556, 0.18823]
+    y: [0.29734, 0.62736, 0.07529]
+    z: [0.02703, 0.07069, 0.99134]
+}
+priv const ADOBE_GAMMA: f64 = 2.19921875
+
+/// The same curve for the three channels.
+priv fn even(curve: f64 -> f64) -> Vec<f64> {
+    let out = Vec.with_capacity<f64>(768)
+    for _channel in 0u64..3u64 { for v in 0u64..256u64 { out.push(curve(v.to_f64() / 255.0)) } }
+    out
+}
+
+pub fn Space.new(primaries: color.Primaries, transfer: color.Transfer) -> Space {
+    Space { matrix: primaries.conversion(.Srgb), light: even({ x => transfer.decode(x) }) }
+}
+
+pub fn Space.adobe_rgb() -> Space {
+    let matrix = ADOBE_TO_XYZ.to_linear_srgb(ADOBE_WHITE) ?? color.Primaries.Srgb.conversion(.Srgb)
+    Space { matrix, light: even({ x => std.f64.pow(x, ADOBE_GAMMA) }) }
+}
+
+/// What is left outside sRGB goes to the nearest value of each channel.
+pub fn Space.convert(s: Space, c: Rgb8) -> Rgb8 {
+    let light = color.Rgb.new(
+        s.light[c.r.to_u64()].to_f32(), s.light[256 + c.g.to_u64()].to_f32(), s.light[512 + c.b.to_u64()].to_f32(),
+    )
+    let out = s.matrix.apply(light).to_srgb_u8()
+    Rgb8 { r: out[0], g: out[1], b: out[2] }
+}
+
+priv fn as_near(a: u8, b: u8) -> bool { std.num.max(a, b) - std.num.min(a, b) <= 1 }
+
+/// Most profiles just say sRGB, with a little rounding. Those photos are left as they are.
+pub fn Space.is_srgb(s: Space) -> bool {
+    let steps: [u8; 6] = [0, 51, 102, 153, 204, 255]
+    for r in steps {
+        for g in steps {
+            for b in steps {
+                let c = s.convert(Rgb8 { r, g, b })
+                if !as_near(c.r, r) || !as_near(c.g, g) || !as_near(c.b, b) { return false }
+            }
+        }
+    }
+    true
+}
+
+/// Converts a whole picture to sRGB.
+pub fn Space.apply(s: Space, mut rgba: Vec<u8>) {
+    if s.is_srgb() { return }
+    for i in 0u64..(rgba.len() / 4) {
+        let c = s.convert(Rgb8 { r: rgba[i * 4], g: rgba[i * 4 + 1], b: rgba[i * 4 + 2] })
+        rgba[i * 4] = c.r
+        rgba[i * 4 + 1] = c.g
+        rgba[i * 4 + 2] = c.b
+    }
+}
+
+/// Reads an ICC profile. Only those made of three primaries and a curve each, like the ones that cameras,
+/// phones and screens use. The rest, such as those of printers, give nothing.
+pub fn read_icc(d: [u8]) -> Option<Space> {
+    if !has(d, 16, b"RGB XYZ ") || !has(d, 36, b"acsp") { return .None }
+    let .Some(r) = icc_color(d, b"rXYZ") else { return .None }
+    let .Some(g) = icc_color(d, b"gXYZ") else { return .None }
+    let .Some(b) = icc_color(d, b"bXYZ") else { return .None }
+    let to_xyz = color.ColorMatrix { x: [r[0], g[0], b[0]], y: [r[1], g[1], b[1]], z: [r[2], g[2], b[2]] }
+    let .Some(matrix) = to_xyz.to_linear_srgb(ICC_WHITE) else { return .None }
+    let light = Vec.with_capacity<f64>(768)
+    for name in [b"rTRC", b"gTRC", b"bTRC"] {
+        let .Some(at) = icc_tag(d, name) else { return .None }
+        let .Some(curve) = icc_curve(d, at) else { return .None }
+        for v in 0u64..256u64 { light.push(unit(light_at(curve, v.to_f64() / 255.0))) }
+    }
+    .Some(Space { matrix, light: move light })
+}
+
+priv fn be32(d: [u8], at: u64) -> u64 { (be16(d, at) << 16) | be16(d, at + 2) }
+
+/// A number with sign and 16 bits of decimals.
+priv fn fixed16(d: [u8], at: u64) -> f64 { be32(d, at).to_u32().to_i32().to_f64() / 65536.0 }
+
+/// Where the content of a tag starts.
+priv fn icc_tag(d: [u8], name: [u8]) -> Option<u64> {
+    if d.len() < 132 { return .None }
+    for i in 0u64..be32(d, 128) {
+        let at = 132 + i * 12
+        if at + 12 > d.len() { return .None }
+        if has(d, at, name) { return .Some(be32(d, at + 4)) }
+    }
+    .None
+}
+
+priv fn icc_color(d: [u8], name: [u8]) -> Option<[f64; 3]> {
+    let .Some(at) = icc_tag(d, name) else { return .None }
+    if !has(d, at, b"XYZ ") || at + 20 > d.len() { return .None }
+    .Some([fixed16(d, at + 8), fixed16(d, at + 12), fixed16(d, at + 16)])
+}
+
+priv enum Curve {
+    /// Light measured at regular steps, from 0 to 65535.
+    Points(Vec<f64>)
+    /// `(a·x + b)^g + e` from `d` on, and `c·x + f` before.
+    Formula { g: f64, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64 }
+}
+
+priv fn power(g: f64) -> Curve { .Formula { g, a: 1.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0 } }
+
+priv fn light_at(k: Curve, x: f64) -> f64 {
+    match k {
+        .Points(p) => {
+            let last = p.len() - 1
+            let at = x * last.to_f64()
+            let from = std.num.min(at.to_u64(), last - 1)
+            let rest = at - from.to_f64()
+            (p[from] * (1.0 - rest) + p[from + 1] * rest) / 65535.0
+        },
+        .Formula { g, a, b, c, d, e, f } => {
+            if x >= d { std.f64.pow(std.f64.max(a * x + b, 0.0), g) + e } else { c * x + f }
+        },
+    }
+}
+
+priv fn icc_curve(d: [u8], at: u64) -> Option<Curve> {
+    if at + 12 > d.len() { return .None }
+    if has(d, at, b"curv") {
+        let count = be32(d, at + 8)
+        if count == 0 { return .Some(power(1.0)) }
+        if at + 12 + count * 2 > d.len() { return .None }
+        if count == 1 { return .Some(power(be16(d, at + 12).to_f64() / 256.0)) }
+        let points = Vec.with_capacity<f64>(count)
+        for i in 0u64..count { points.push(be16(d, at + 12 + i * 2).to_f64()) }
+        return .Some(.Points(move points))
+    }
+    if !has(d, at, b"para") { return .None }
+    // How many numbers each kind of formula has.
+    let sizes: [u64; 5] = [1, 3, 4, 5, 7]
+    let kind = be16(d, at + 8)
+    if kind >= sizes.len() || at + 12 + sizes[kind] * 4 > d.len() { return .None }
+    let n = [0.0f64; 7]
+    for i in 0u64..sizes[kind] { n[i] = fixed16(d, at + 12 + i * 4) }
+    let (g, a, b) = (n[0], n[1], n[2])
+    if kind == 0 { return .Some(power(g)) }
+    // The first two put the change of formula where the power reaches zero.
+    let zero = if a == 0.0 { 0.0 } else { 0.0 - b / a }
+    .Some(match kind {
+        1 => .Formula { g, a, b, c: 0.0, d: zero, e: 0.0, f: 0.0 },
+        2 => .Formula { g, a, b, c: 0.0, d: zero, e: n[3], f: n[3] },
+        3 => .Formula { g, a, b, c: n[3], d: n[4], e: 0.0, f: 0.0 },
+        _ => .Formula { g, a, b, c: n[3], d: n[4], e: n[5], f: n[6] },
+    })
+}

@@ -37,7 +37,7 @@ pub enum PhotoState {
 }
 
 @derive(Copy, Eq, Show)
-pub enum PhotoFault { Unsupported, Damaged, TooLarge, Unreadable }
+pub enum PhotoFault { Unsupported, Damaged, TooLarge, Unreadable, Hdr, NoPreview, NoDecoder }
 
 /// Resultado del último intento de copiar. `Done` lleva el texto copiado.
 @derive(Eq, Show)
@@ -178,6 +178,8 @@ pub enum Msg {
     DropSaved(u64)
     PhotoChosen
     PhotoRead(Result<Vec<web.FileData>, web.FileError>)
+    /// The page has decoded a HEIC photo and its field has the result.
+    PhotoDecoded
     OpenExample(u64)
     SetMood(bloodhue.Mood)
     SetSteps(f64)
@@ -212,7 +214,8 @@ pub const FILE_KEY: str = "photo"
 pub const SAVED_KEY: str = "bloodhue.palettes"
 pub const GROUND_KEY: str = "bloodhue.ground"
 pub const LANG_KEY: str = "bloodhue.lang"
-priv const MAX_FILE_BYTES: u64 = 80_000_000
+// Enough for the RAW files of cameras with 60 megapixels.
+priv const MAX_FILE_BYTES: u64 = 150_000_000
 priv const MAX_SAVED: u64 = 50
 // Radio de agarre de un punto, en unidades de la rueda y en píxeles de la foto.
 priv const GRAB_MARK: f64 = 13.0
@@ -334,6 +337,9 @@ pub fn State.from_photo(s: State) -> bool {
     true
 }
 
+/// Whether the open photo is the preview that a camera left inside a RAW file.
+pub fn State.shows_raw(s: State) -> bool { match s.shot { .Ready(shot) => shot.photo.raw, _ => false } }
+
 /// Convierte los colores de la foto en la paleta.
 priv fn use_spots(mut s: State) {
     if s.sample.spots.is_empty() { return }
@@ -375,6 +381,9 @@ priv fn open_shot(bytes: [u8]) -> PhotoState {
         bloodhue.PhotoError.Unsupported => return .Failed(.Unsupported),
         bloodhue.PhotoError.Damaged => return .Failed(.Damaged),
         bloodhue.PhotoError.TooLarge => return .Failed(.TooLarge),
+        bloodhue.PhotoError.Hdr => return .Failed(.Hdr),
+        bloodhue.PhotoError.NoPreview => return .Failed(.NoPreview),
+        bloodhue.PhotoError.NoDecoder => return .Failed(.NoDecoder),
     }
     let reading = bloodhue.read_pixels(photo.rgba)
     .Ready(Shot { photo: move photo, reading: move reading })
@@ -564,9 +573,19 @@ pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
             s.example = .None
             c.read_files(FILE_KEY, .Select(".pick__input"), max_bytes: MAX_FILE_BYTES, max_files: 1)
         },
+        .PhotoDecoded => {
+            // Another photo was opened in the meantime.
+            if !(s.shot is .Reading) { c.skip_draw(); return }
+            c.read_files(FILE_KEY, .Select(".decoded"), max_bytes: MAX_FILE_BYTES, max_files: 1)
+        },
         // A sample was opened while the file was being read.
         .PhotoRead(_) if s.example is .Some(_) => c.skip_draw(),
         .PhotoRead(.Ok(files)) => {
+            if !files.is_empty() && bloodhue.is_heic(files[0].bytes) {
+                // The page decodes it (site/assets/heic.js) and answers with `PhotoDecoded`.
+                c.set_doc_attr("data-heic", "")
+                return
+            }
             show_shot(mut s, if files.is_empty() { .Empty } else { open_shot(files[0].bytes) }, mut c)
         },
         .PhotoRead(.Err(e)) => {
