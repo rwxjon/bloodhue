@@ -89,7 +89,7 @@ blood test --engine native
 ./build.sh        # en Windows: .\build.ps1
 ```
 
-El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. `build.ps1` todavía no se ha probado en un Windows real.
+El resultado es `dist/Bloodhue.html`, un único archivo que se abre con doble clic, sin servidor ni conexión. En `dist/web/` queda la web tal como se publica: la página y los archivos de `site/public/`. `build.ps1` todavía no se ha probado en un Windows real.
 
 Cada cambio en `main` se comprueba, se prueba y se publica en GitHub Pages con [`pages.yml`](.github/workflows/pages.yml).
 
