@@ -274,7 +274,7 @@ pub fn render(a: Assets, page: Page) -> str fails { std.NotFound } {
         icons: web.Icons { apple: if page.hosted() { "/apple-touch-icon.png" } else { "" } },
         canonical: page.url,
         color_scheme: "light dark",
-        theme_color: "#f7f7f7",
+        theme_color: "#f6f6f6",
         social: link_preview(),
         more: move more,
     }

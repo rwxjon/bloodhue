@@ -76,7 +76,7 @@ priv fn en_learn() -> LearnTexts {
         strip: "How much each color covers",
         tip_strip: "The colors of the picture, each as wide as the part it covers. Tap one to see it alone, and tap it again to see them all.",
         darks: "Darks",
-        mediums: "Mediums",
+        mediums: "Midtones",
         lights: "Lights",
         grays: "Neutrals",
         garments: "Both garments",
