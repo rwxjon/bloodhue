@@ -62,6 +62,37 @@ test "a small window says that there are more controls until the page moves" {
     }
 }
 
+test "choosing the screen that is already open keeps saying that there are more controls" {
+    let t = open_app()?
+    let down = texts(.En).down
+    t.send(.SetLang(.En))
+    for screen in [Screen.Wheel, Screen.Check, Screen.Learn] {
+        t.send(.Show(screen))
+        t.send(.Below(true))
+        // The browser only tells when the last control goes in or out of sight, and here it does not.
+        t.send(.Show(screen))
+        assert t.render_html().contains(down)
+    }
+    t.send(.Show(.Wheel))
+    assert !t.render_html().contains(down)
+}
+
+test "the button that says that there are more controls always has somewhere to go" {
+    let t = open_app()?
+    t.send(.PhotoRead(.Ok([file(orange_blue()?)])))
+    for screen in [Screen.Wheel, Screen.Photo, Screen.Grade, Screen.Check, Screen.Learn, Screen.InUse] {
+        t.send(.Show(screen))
+        let first = down_target(t.state())
+        assert first.1 == .Nearest
+        // With those controls in sight, going to them would move nothing.
+        t.send(.NextSeen(true))
+        let (then, block) = down_target(t.state())
+        assert block != .Nearest && (then != first.0 || last_control(t.state()) == .Some(then))
+        t.send(.NextSeen(false))
+        assert down_target(t.state()) == first
+    }
+}
+
 test "what a small window hides is on the screen, and an empty one hides nothing" {
     let t = open_app()?
     for screen in [Screen.Photo, Screen.Grade] {

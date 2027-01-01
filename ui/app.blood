@@ -123,6 +123,8 @@ pub struct State {
     pub used: InUse
     /// The last control of the screen is under the palette.
     pub below: bool
+    /// The controls that the button takes the page to are in sight already. See `down_target`.
+    pub next_seen: bool
     /// The page is no longer at the top, so there is no need to say that it scrolls.
     pub scrolled: bool
     pub share: Share
@@ -224,6 +226,7 @@ pub enum Msg {
     Practice(PracticeMsg)
     Use(UseMsg)
     Below(bool)
+    NextSeen(bool)
     Scrolled(bool)
     /// Moves the page to the controls that are out of sight.
     GoDown
@@ -294,6 +297,7 @@ pub fn init(move p: Props) -> State {
         scenes: move scenes,
         used: new_use(small_scene),
         below: false,
+        next_seen: false,
         scrolled: false,
         share: .Closed,
         arrival: .None,
@@ -547,8 +551,9 @@ priv fn download(s: State, f: File, mut c: web.Cmds<Msg>) {
 
 /// Every screen opens from the top, wherever the last one was left.
 priv fn open_screen(mut s: State, screen: Screen, mut c: web.Cmds<Msg>) {
+    // The browser tells again what is in sight only when the screen is another one.
+    if screen != s.screen { s.below = false; s.next_seen = false }
     s.screen = screen
-    s.below = false
     s.scrolled = false
     c.scroll_to(0.0, 0.0)
 }
@@ -732,7 +737,12 @@ priv fn react(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
         .Use(x) => on_use(mut s, move x, mut c),
         .Below(x) => { s.below = x },
         .Scrolled(x) => { if x == s.scrolled { c.skip_draw() }; s.scrolled = x },
-        .GoDown => { c.scroll_into_view(.Select(next_part(s))); c.skip_draw() },
+        .NextSeen(x) => { s.next_seen = x; c.skip_draw() },
+        .GoDown => {
+            let (target, block) = down_target(s)
+            c.scroll_into_view(.Select(target), web.ScrollIntoViewOptions { block })
+            c.skip_draw()
+        },
         .OpenShare => open_share(mut s, mut c),
         .SetShare(x) => { s.share = x; show_card(s, mut c) },
         // The window tells back when it is closed, whichever way it happens.
