@@ -153,6 +153,7 @@ pub struct Texts {
     pub examples_label: str
     pub examples_note: str
     pub examples_license: str
+    pub credits_label: str
     pub follows_note: str
     pub loose: str
     pub loose_note: str
@@ -393,7 +394,8 @@ priv fn es() -> Texts {
         example_canvas: "{name}, con un punto en el sitio del que sale cada color",
         examples_label: "Fotos de ejemplo",
         examples_note: "¿No tienes una a mano? Prueba con estas: cada una sigue una armonía distinta en la rueda de luz (RGB).",
-        examples_license: "Del WordPress Photo Directory, con licencia CC0.",
+        examples_license: "Las fotos de ejemplo son del WordPress Photo Directory, con licencia CC0.",
+        credits_label: "Autores de las imágenes",
         follows_note: "El {pct} del color encaja en esta armonía sobre la rueda de {wheel}. Manda el {color}.",
         loose: "Sin una armonía clara",
         loose_note: "La más cercana es la {name}: {pct} del color en la rueda de {wheel}. Muchas fotos buenas viven de la luz o la composición.",
@@ -647,7 +649,8 @@ priv fn en() -> Texts {
         example_canvas: "{name}, with a dot where each color comes from",
         examples_label: "Sample photos",
         examples_note: "No photo at hand? Try these: each one follows a different harmony on the light (RGB) wheel.",
-        examples_license: "From the WordPress Photo Directory, under the CC0 license.",
+        examples_license: "The sample photos come from the WordPress Photo Directory, under the CC0 license.",
+        credits_label: "Image credits",
         follows_note: "{pct} of the color fits this harmony on the {wheel} wheel. The leading color is {color}.",
         loose: "No clear harmony",
         loose_note: "The closest is {name}: {pct} of the color on the {wheel} wheel. Many good photos work through light or composition.",

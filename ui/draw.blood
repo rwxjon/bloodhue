@@ -297,10 +297,10 @@ priv fn draw_link(name: str, href: str, mut v: web.View<Msg>) {
     }
 }
 
-/// Who took each sample photo, with a link to the page where it was published.
+/// Who made each picture of the application, with a link to the page where it was published.
 priv fn draw_credits(l: Lang, t: Texts, mut v: web.View<Msg>) {
     v.details(class: "more") { v =>
-        v.summary { v => v.text(t.examples_label) }
+        v.summary { v => v.text(t.credits_label) }
         v.p(class: "quiet") { v => v.text(t.examples_license) }
         v.ul(class: "quiet") { v =>
             for e in examples() { draw_author(subject_name(l, e.subject), e.author, e.source, mut v) }

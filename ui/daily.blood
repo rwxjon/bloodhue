@@ -156,7 +156,7 @@ priv fn draw_daily_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.Vie
             draw_row(w.best, d.tip_best, "${daily.log.best()}", mut v)
             draw_row(w.precision, d.tip_precision, match daily.log.precision() { .Some(x) => percent(s.lang, x.to_f64() / 100.0), .None => "–" }, mut v)
         }
-        draw_sights(s, w, t, mut v)
+        v.div(key: "settings", class: "settings") { v => draw_sights(s, w, t, mut v) }
         v.p(class: "quiet") { v => v.text(w.progress_note) }
     }
 }

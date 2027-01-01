@@ -63,7 +63,7 @@ pub fn last_control(s: State) -> Option<str> {
     }
 }
 
-/// Where the button takes the page: to the first controls that are usually out of sight.
+/// The first controls that are usually out of sight.
 priv fn next_part(s: State) -> str {
     match s.screen {
         .Wheel => ".harmony .glyphs",
@@ -73,6 +73,15 @@ priv fn next_part(s: State) -> str {
         .Learn => ".lead__why",
         .Practice => ".progress .title",
         .InUse => ".parts",
+    }
+}
+
+/// What the button brings into sight, and where it leaves it: the first controls that are usually out of
+/// sight or, if they can be seen already, the ones after them, so that the page always moves.
+pub fn down_target(s: State) -> (str, web.ScrollAlign) {
+    match last_control(s) {
+        .Some(last) if s.next_seen => if s.screen is .Wheel { (".color .title", .Start) } else { (last, .Center) },
+        _ => (next_part(s), .Nearest),
     }
 }
 
@@ -92,7 +101,11 @@ priv fn draw_down(s: State, t: Texts, mut v: web.View<Msg>) {
 
 priv fn listen_down(s: State, mut sub: web.Subs<Msg>) {
     let .Some(last) = last_control(s) else { return }
-    // The margin leaves out the palette, which covers the bottom of the window.
-    sub.intersect(last.clone(), .Select(last), web.IntersectOptions { threshold: 0.5, root_margin: "0px 0px -14% 0px" }) { ev => .Below(!ev.visible) }
+    // The margin leaves out the palette or the shelf, which cover the bottom of the window. A line cut in half does
+    // not count as seen, and a browser may round the ratio of one that is whole.
+    let o = web.IntersectOptions { threshold: 0.95, root_margin: "0px 0px -16% 0px" }
+    sub.intersect("last ${last}", .Select(last), o.clone()) { ev => .Below(ev.ratio < 0.95) }
+    let next = next_part(s)
+    sub.intersect("next ${next}", .Select(next), o) { ev => .NextSeen(ev.ratio >= 0.95) }
     sub.window_scroll() { ev => .Scrolled(ev.top > 24.0) }
 }

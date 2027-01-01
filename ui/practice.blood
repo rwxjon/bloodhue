@@ -439,13 +439,18 @@ priv fn draw_progress(s: State, w: PracticeTexts, t: Texts, mut v: web.View<Msg>
             draw_row(w.best, w.tip_best, "${r.best}", mut v)
             draw_row(w.precision, w.tip_precision, match r.precision() { .Some(x) => percent(s.lang, x.to_f64() / 100.0), .None => "–" }, mut v)
         }
-        if !(p.exercise is .Match) {
-            let models: [(bloodhue.Model, str, str); 2] = [(.Light, t.light.clone(), ""), (.Paint, t.paint.clone(), "")]
-            let note = match p.progress.model { .Light => t.light_note.clone(), .Paint => t.paint_note.clone() }
-            draw_setting(t.model_label, note, models, p.progress.model, mut v) { m => .Practice(.SetWheel(m)) }
+        v.div(key: "settings", class: "settings") { v =>
+            if !(p.exercise is .Match) { draw_wheels(p.progress.model, t, mut v) }
+            if !(p.exercise is .Harmony) { draw_sights(s, w, t, mut v) }
         }
-        if !(p.exercise is .Harmony) { draw_sights(s, w, t, mut v) }
     }
+}
+
+/// Which wheel the questions use.
+priv fn draw_wheels(now: bloodhue.Model, t: Texts, mut v: web.View<Msg>) {
+    let models: [(bloodhue.Model, str, str); 2] = [(.Light, t.light.clone(), ""), (.Paint, t.paint.clone(), "")]
+    let note = match now { .Light => t.light_note.clone(), .Paint => t.paint_note.clone() }
+    draw_setting(t.model_label, note, models, now, mut v) { m => .Practice(.SetWheel(m)) }
 }
 
 /// Whose eyes the points are measured with.

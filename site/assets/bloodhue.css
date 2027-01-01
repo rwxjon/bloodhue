@@ -15,6 +15,8 @@
   --control: #7d7d7d;
   --soft: #5b5b5b;
   --ink: #1a1a1a;
+  /* Around a color, so that one as light or as dark as the page still has an edge. */
+  --edge: rgb(0 0 0 / .14);
   --side: max(clamp(1.25rem, 4vw, 5rem), (100vw - 108rem) / 2);
   --head: 4.75rem;
   /* The palette measures the same on every screen, and gives up height first when the window is short. */
@@ -26,6 +28,7 @@
   --near: .75rem;
   --title: 2.75rem;
   --foot: 2rem;
+  --press: .5rem;
   /* What a full screen has left between the header and the palette. */
   --tall: calc(100dvh - var(--head) - var(--band) - .75rem - var(--foot));
   color-scheme: light;
@@ -38,6 +41,7 @@
   --control: #8c8c8c;
   --soft: #ababab;
   --ink: #f2f2f2;
+  --edge: rgb(255 255 255 / .18);
   color-scheme: dark;
 }
 
@@ -70,7 +74,7 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 .subtitle { font-size: 1.125rem; font-weight: 500; }
 .action {
   place-self: start;
-  padding: .5rem 1.15rem;
+  padding: var(--press) 1.15rem;
   border: 1px solid var(--control);
   border-radius: 99px;
   transition: background-color .15s, color .15s;
@@ -123,7 +127,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .head {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
-  align-items: center;
+  /* Three sizes of text on the same line. */
+  align-items: baseline; align-content: center;
   padding: 0 var(--side);
 }
 .head__name { font-size: 1.5rem; font-weight: 500; letter-spacing: -.02em; }
@@ -193,16 +198,21 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .guide-list dd:last-child { margin: 0; }
 .row { display: block; width: 100%; padding: .5rem 0; border-top: 1px solid var(--line); text-align: left; }
 .row:hover { border-color: var(--ink); }
-.kept { display: grid; grid-template-columns: 1fr 2rem; align-items: center; gap: .5rem; }
+/* Its crosses go under the one that closes the window. */
+.kept { display: grid; grid-template-columns: 1fr 1.5rem; align-items: center; gap: .5rem; }
 .kept__open .strip { height: 2.75rem; }
-.kept__drop { height: 2.75rem; font-size: 1.75rem; line-height: 1; color: var(--soft); }
+.kept__drop { width: 2rem; height: 2.75rem; font-size: 1.75rem; line-height: 1; color: var(--soft); }
 .kept__drop:hover { color: var(--ink); }
 .dropped {
   position: sticky; bottom: -1.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem;
   margin-bottom: -1.5rem; padding: .5rem 0 1.5rem; background: var(--paper);
 }
 
+/* Nothing to undo yet: it waits without taking a row. */
+#saved > [role="status"]:empty { position: absolute; }
+
 .strip { display: flex; width: 100%; height: 3.25rem; }
+:is(.strip, .gradient__band, .portion__shades, .portions__bar, .pair__color) { outline: 1px solid var(--edge); outline-offset: -1px; }
 .strip__color { flex: 1; }
 
 /* Palabras y controles */
@@ -260,7 +270,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .mark { stroke: #fff; stroke-width: 1.5; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / .4)); }
 .mark--on { stroke-width: 2.2; }
 .model { display: grid; justify-items: center; gap: .25rem; text-align: center; }
-.model .quiet { max-width: 26rem; }
+.model .quiet { max-width: 26rem; text-wrap: balance; }
 
 .harmony { gap: 1rem; }
 .glyphs { display: grid; grid-template-columns: repeat(6, 1fr); gap: .25rem; margin: 0 -.4rem; }
@@ -295,7 +305,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .plane__name { max-width: 100%; line-height: 1.2; pointer-events: none; }
 .plane__name::first-letter { text-transform: uppercase; }
 .plane__copy { position: relative; }
-.plane__hex { font-size: 1.25rem; }
+.plane__hex { min-height: 1.5rem; font-size: 1.25rem; line-height: 1.5rem; }
 .plane__hex:hover { text-decoration: underline; text-underline-offset: .2em; }
 
 /* Foto */
@@ -334,7 +344,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .example__name .glyph { flex: none; width: 1.875rem; color: inherit; }
 .example__author { margin-top: -.5rem; font-size: .9375rem; }
 /* With a photo open they go next to «Elegir otra foto», without taking any more height. */
-.examples--small { grid-area: 2 / 2; place-self: end; margin: 0; }
+.examples--small { grid-area: 2 / 2; place-self: end; align-content: center; min-height: calc(1lh + 2 * var(--press) + 2px); margin: 0; }
 .examples--small .examples__row { grid-template-columns: repeat(5, 1.9rem); gap: .4rem; }
 .examples--small .example__photo { height: 1.9rem; }
 .example[aria-current] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }
@@ -349,7 +359,9 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .photo--credited { --credit: 2rem; }
 .credit {
   grid-area: 1 / 1 / span 2; place-self: start center; width: var(--wide); height: var(--credit);
-  margin-top: calc(var(--rest) + var(--wide) / (var(--ratio))); padding-top: .4rem; font-size: .9375rem;
+  margin-top: calc(var(--rest) + var(--wide) / (var(--ratio))); font-size: .9375rem;
+  /* It starts with the photo, but never at the very edge of the frame. */
+  padding: .4rem 0 0 clamp(0rem, .75rem - (100% - var(--wide)) / 2, .75rem);
 }
 .credit a { color: inherit; text-underline-offset: .2em; }
 .credit a:hover { color: var(--ink); }
@@ -392,9 +404,11 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 @media (hover: hover) { .use-button:hover .use-button__name { background: #000; } }
 
 .use { --ratio: 1600 / 1067; --rest: 0rem; }
-/* The picture fills its place, so there is no frame around it as with the photo of a visitor. */
-.use::before { background: none; }
+/* The frame is as tall as the picture: it only shows at its sides, where the window is too short for the
+   picture to take the whole width. */
+.photo.use::before { align-self: start; height: 0; padding-top: calc(var(--wide) / (var(--ratio))); }
 .use .stage { cursor: default; }
+.use .credit { padding-left: 0; }
 .place { position: relative; width: 100%; aspect-ratio: var(--ratio); background: var(--plane); }
 .place--paint { cursor: pointer; }
 .place__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -423,7 +437,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .contrast__pick { display: grid; align-content: start; gap: 1rem; }
 .choice { --dot: 2rem; display: grid; grid-template-columns: 6rem 1fr; align-items: center; }
 .choice__row { display: flex; gap: .6rem; }
-.choice__option { width: var(--dot); height: var(--dot); border-radius: 50%; }
+.choice__option { width: var(--dot); height: var(--dot); border: 1px solid var(--edge); border-radius: 50%; }
 .choice__option[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
 .marks__row { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-top: 1px solid var(--line); }
 .marks__row span:last-child { flex: none; }
@@ -445,7 +459,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   position: relative; overflow: hidden;
   width: var(--wide);
 }
-.compare .credit { grid-area: auto; height: var(--credit); margin: 0; padding-top: .4rem; }
+.compare .credit { grid-area: auto; margin: 0; }
 .compare canvas { display: block; width: 100%; aspect-ratio: var(--ratio); }
 .look__canvas { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--x)); }
 /* The divider: a line with a round handle. The dark edge keeps it visible on a white sky. */
@@ -564,6 +578,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 .map__n { fill: currentColor; font-size: 11px; text-anchor: middle; dominant-baseline: central; }
 /* To the side, where they do not cover the header or the next row. */
 .progress .marks [data-tip]::after { position-area: left; margin: 0 .75rem; }
+.settings { display: grid; align-content: start; gap: var(--group); }
 .setting { display: grid; align-content: start; gap: .25rem; }
 /* The daily challenge: a moon for each round, which grows with its points. It is light on dark whatever the
    ground, like the ones in the message that is shared. */
@@ -702,9 +717,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 
 /* A laptop with the bars of the browser: everything a little closer, so that it still fits. */
 @media (min-width: 1081px) and (max-height: 720px) {
-  :root { --head: 4rem; --band: 5.25rem; --foot: .75rem; --group: 1rem; }
+  :root { --head: 4rem; --band: 5.25rem; --foot: .75rem; --group: 1rem; --press: .35rem; }
   body { line-height: 1.4; }
-  .action { padding-block: .35rem; }
   .planes .plane { padding-block: .5rem .6rem; }
   .planes .plane__n { top: .35rem; }
 }
@@ -756,7 +770,6 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .check > .vision { grid-area: 2 / 2; }
   .choice { --dot: 2.25rem; }
   /* The place stays in sight while its colors change. */
-  .use { padding-top: 0; }
   .photo.use { row-gap: 1.5rem; }
   .use .stage {
     position: sticky; top: 0; z-index: 1; display: grid; justify-items: center; justify-self: stretch;
@@ -767,13 +780,16 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .use .photo__read > .title .title__line { min-height: 0; }
   .parts { max-width: 30rem; }
   /* The colors stay in sight while the sliders move. */
-  .practice { grid-template-rows: none; align-content: start; }
+  .practice { grid-template-rows: none; align-content: start; padding-bottom: var(--foot); }
   .planes { position: sticky; top: 0; z-index: 1; grid-area: auto / 1 / auto / -1; order: -1; height: 30dvh; min-height: 9rem; }
   .map { width: min(100%, 23rem); }
-  .progress { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; column-gap: var(--gutter); }
-  .progress > :is(.title, .marks) { grid-column: 1; }
-  .progress > .setting { grid-column: 2; }
-  .progress > .marks { grid-row: 2 / span 2; }
+  .progress { grid-column: 1 / -1; grid-template: auto 1fr / 1fr 1fr; column-gap: var(--gutter); }
+  .progress > * { grid-column: 1; }
+  .progress > .settings { grid-area: 1 / 2 / span 2; }
+  .progress:has(> .quiet) > .settings { grid-row-end: span 3; }
+  /* What gets the focus does not end up under what stays at the top. */
+  :root:has(.practice) { scroll-padding-top: calc(max(30dvh, 9rem) + .75rem); }
+  :root:has(.use) { scroll-padding-top: calc(min(67vw, 60dvh) + .75rem); }
 }
 
 /* The arrows wait until there is something to undo, and a notice goes first. */
@@ -801,6 +817,12 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .learn { grid-template-columns: minmax(0, 1fr) var(--col); column-gap: 1.75rem; }
 }
 @media (min-width: 761px) and (max-height: 860px) { .scope { grid-template-columns: 7rem minmax(0, 1fr); gap: 1rem; } }
+@media (min-width: 1081px) and (max-height: 760px) {
+  .scope { grid-template-columns: 6rem minmax(0, 1fr); }
+  .lead { gap: .8rem; }
+  .lead__note { padding-top: .6rem; }
+}
+@media (min-width: 1081px) and (max-height: 680px) { .lead { gap: .6rem; } }
 /* And under it, in one column. */
 @media (max-width: 760px), (max-width: 1080px) and (orientation: portrait) {
   .learn { grid-template-columns: minmax(0, 1fr); row-gap: 1.5rem; }
@@ -833,14 +855,10 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .work--loose .compare__side { padding: .3rem; font-size: .8125rem; }
   .work--loose .compare__side span { padding-inline: .4rem; }
 }
-/* On a phone held sideways, the place where the palette is in use does not stay, to leave room for its controls. */
-@media (max-width: 1080px) and (max-height: 500px) {
-  .use .stage { position: relative; }
-  .place { width: min(100%, (100dvh - var(--band)) * (1600 / 1067)); }
-}
 /* Tablets on their side have room for the controls next to the place. */
 @media (min-width: 900px) and (max-width: 1080px) and (min-height: 501px) and (orientation: landscape) {
-  .photo.use { grid-template: auto auto 1fr / minmax(0, 1fr) 20rem; column-gap: 2rem; padding-top: .75rem; }
+  :root:has(.use) { scroll-padding-top: 0; }
+  .photo.use { grid-template: auto auto 1fr / minmax(0, 1fr) 20rem; column-gap: 2rem; }
   .use .stage { grid-area: 1 / 1; position: relative; margin: 0; }
   .place { width: 100%; }
   .use .credit { grid-area: 2 / 1; }
@@ -852,12 +870,16 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .parts { gap: .3rem; }
   .parts .choice { --dot: 1.75rem; }
 }
-@media (min-width: 1081px) and (max-width: 1240px) and (max-height: 760px) { .use__hint { display: none; } }
+@media (min-width: 1081px) and (max-height: 760px) {
+  .use__hint { display: none; }
+  .use .photo__read { gap: .75rem; }
+  .parts { gap: .2rem; }
+}
 @media (min-width: 641px) and (max-width: 800px) { .use-button { width: var(--band); } }
 
 /* Grading has twice as many controls as the rest, so its panel has two columns: next to the photo or, on
    tablets, under it. */
-@media (min-width: 641px) {
+@media (min-width: 641px) and (min-height: 501px), (min-width: 1081px) {
   .look {
     grid-template: "rule rule" auto "wheel zone" auto "pick pick" auto "file file" auto "more more" 1fr / minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 2rem;
@@ -879,7 +901,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .look .look__more { grid-area: more; align-self: end; }
 }
 /* Where there is less height, the figures go next to the title. */
-@media (min-width: 641px) and (max-height: 1119px), (min-width: 641px) and (max-width: 1240px) {
+@media (min-width: 641px) and (min-height: 501px) and (max-height: 1119px), (min-width: 641px) and (min-height: 501px) and (max-width: 1240px), (min-width: 1081px) and (max-height: 500px) {
   .look { --near: clamp(.35rem, 1.9dvh - .45rem, .75rem); row-gap: clamp(.35rem, 3.6dvh - 1.2rem, var(--group)); }
   .look .look__rule { grid-template-columns: 1fr 14.5rem; gap: .5rem 1rem; align-items: start; }
   .look .glyphs { grid-template-columns: repeat(6, 1fr); }
@@ -888,18 +910,18 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .source__canvas { width: 6rem; height: 4rem; }
 }
 /* Each slider takes a single line next to the photo to copy, and in short windows all of them do. */
-@media (min-width: 641px) {
+@media (min-width: 641px) and (min-height: 501px), (min-width: 1081px) {
   .source .range { grid-template-columns: 5.25rem 1fr 3.4rem; align-items: center; column-gap: .5rem; }
   .source .range__value { order: 1; text-align: right; }
   .source .range__input { grid-column: auto; }
 }
-@media (min-width: 641px) and (max-height: 860px) {
+@media (min-width: 641px) and (min-height: 501px) and (max-height: 860px), (min-width: 1081px) and (max-height: 500px) {
   .look .range { grid-template-columns: 5.25rem 1fr 3.4rem; align-items: center; column-gap: .5rem; }
   .look .range__value { order: 1; text-align: right; }
   .look .range__input { grid-column: auto; }
   .wheel--look { width: clamp(9.5rem, 36dvh - 4.25rem, 14.25rem); }
   .source { row-gap: .1rem; }
-  .source .action { padding-block: .2rem; }
+  .source .action { padding-block: .1rem; }
   .source__canvas { height: 3.25rem; }
 }
 @media (min-width: 1241px) {
@@ -908,19 +930,26 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .look { grid-area: 1 / 2 / span 2; align-content: stretch; }
   .photo--look > :is(.pick--small, .examples--small) { z-index: 1; place-self: end; margin: 0; }
   .photo--look > .pick--small { margin-right: 11.75rem; }
-  .photo--look > .examples--small { margin-bottom: .35rem; }
   .look .look__more:not([open]) { width: calc(100% - 25.25rem); padding-block: .5rem .55rem; }
   .look .look__more[open] { padding-bottom: 4rem; }
 }
 
 /* In smaller windows the photo stays at the top while the controls scroll under it. */
 @media (max-width: 1240px) {
-  .photo--look { --tall: 38dvh; grid-template: none / minmax(0, 1fr); row-gap: 2rem; align-content: start; }
+  :root:has(.photo--look) { scroll-padding-top: calc(38dvh + 1.5rem); }
+  /* The name of the author goes under the photo without making it smaller. */
+  .photo--look { --tall: calc(38dvh + var(--credit)); grid-template: none / minmax(0, 1fr); row-gap: 2rem; align-content: start; }
   .photo--look > * { grid-area: auto; }
   .photo--look > .pick--small { order: 1; margin: 0; }
   .photo--look > .examples--small { order: 1; place-self: stretch; }
   /* From edge to edge, because the ring of what is chosen goes a little past the column. */
   .compare { top: 0; z-index: 1; height: auto; margin-inline: calc(-1 * var(--side)); padding: 0 var(--side) .75rem; background: var(--paper); }
+  .compare .credit { padding-left: 0; }
+}
+/* On tablets the figures start with the second column of controls. */
+@media (min-width: 641px) and (max-width: 1080px) and (min-height: 501px) {
+  .look .look__rule { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2rem; }
+  .look .look__start { max-width: 18rem; }
 }
 @media (max-width: 640px) {
   .look__why, .look__about { min-height: 0; }
@@ -947,18 +976,18 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* La cabecera pasa a dos filas, y «Acerca de», al botón «?». */
 @media (max-width: 1240px) {
   :root { --head: 6.75rem; }
-  .head { grid-template: 1fr auto / auto 1fr; padding-top: .5rem; }
+  .head { grid-template: auto auto / auto 1fr; align-content: space-between; padding-top: 1.2rem; }
   .head__nav { grid-area: 2 / 1 / auto / -1; gap: 1.75rem; }
   .head__tools { gap: 1rem; }
   .pop { inset-block-start: 3.75rem; }
   .help { display: block; width: 1.5rem; text-align: center; }
   [popovertarget="about"] { display: none; }
-  .plane__hex { font-size: .9375rem; }
+  .plane__hex, .plane__code { font-size: .9375rem; }
   .help__about { display: grid; padding-top: 1rem; border-top: 1px solid var(--line); }
 }
 
 /* Phones and narrow windows: one column, with the wheel and its harmony before the color. */
-@media (max-width: 760px) {
+@media (max-width: 760px) and (min-height: 501px), (max-width: 560px) {
   .studio { grid-template: none / minmax(0, 1fr); }
   .studio > * { grid-area: auto; }
   .center { order: -2; }
@@ -1016,6 +1045,7 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
 /* Phones: the names of the six screens take the whole row. */
 @media (max-width: 600px) { .head__nav { gap: 0; justify-content: space-between; } }
 @media (max-width: 480px) {
+  .head { padding-top: 1.35rem; }
   .head__screen { font-size: .9375rem; }
   .head__name { font-size: 1.2rem; }
   .head__tools { gap: .6rem; font-size: .9375rem; }
@@ -1046,6 +1076,64 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .head__screen { font-size: .8125rem; }
   .head__tools { gap: 0; font-size: .8125rem; }
   .head__tools > :nth-child(-n + 2) { margin-right: .4rem; }
+}
+
+/* On a phone held sideways height is what there is less of: a single row for the header where it fits, a
+   thinner palette, and what is being looked at next to its controls. */
+@media (max-width: 1080px) and (max-height: 500px) {
+  :root { --head: 5.25rem; --band: 3.25rem; --title: 1.9rem; --group: 1rem; --foot: 1.25rem; }
+  .head { padding-top: .3rem; }
+  .band .plane { flex: 1 1 0 !important; flex-direction: row; align-items: center; justify-content: start; gap: .4rem; padding: 0 .6rem; }
+  .band .plane__n { position: static; min-width: 1.5rem; line-height: 1.5rem; text-align: center; }
+  .band .plane__name { display: none; }
+  .use-button { width: calc(var(--band) * 1.5); }
+  .use-button__name { left: 50%; translate: -50%; bottom: .4rem; padding: 0 .4rem; font-size: .75rem; }
+  .use-button__long { display: none; }
+  .use-button__short { display: inline; }
+  .wheel { width: min(100%, max(12rem, 100dvh - var(--band) - 2.5rem)); }
+  .check > .sample { min-height: 9rem; }
+  .planes { height: 26dvh; min-height: 6rem; }
+  .planes .plane__n { inset: .5rem .9rem auto auto; text-align: right; }
+  .brief--asked .title__line { min-height: 0; }
+  :root:has(.practice) { scroll-padding-top: calc(max(26dvh, 6rem) + .75rem); }
+}
+@media (max-width: 760px) and (max-height: 500px) { .look .choice { grid-template-columns: minmax(0, 1fr); gap: .35rem; } }
+@media (max-width: 640px) and (max-height: 500px) {
+  .band .plane { gap: .2rem; padding: 0 .3rem; }
+  .band .plane__hex { font-size: .8125rem; }
+  .parts .choice { --dot: 1.6rem; }
+  .parts .choice__row { gap: .25rem; }
+}
+@media (min-width: 800px) and (max-width: 1080px) and (max-height: 500px) {
+  :root { --head: 3.25rem; }
+  .head { grid-template: auto / auto auto auto; justify-content: space-between; align-content: center; padding-top: 0; }
+  .head__name { font-size: 1.25rem; }
+  .head__nav { grid-area: auto; gap: 1.1rem; }
+  .head__screen { padding-block: .2rem; font-size: 1rem; }
+  .head__tools { gap: .75rem; font-size: .9375rem; }
+  .pop { inset-block-start: var(--head); }
+}
+@media (min-width: 561px) and (max-width: 1080px) and (max-height: 500px) {
+  :root:has(.photo) { scroll-padding-top: 0; }
+  .photo--ready, .photo.use {
+    --tall: calc(100dvh - var(--band) - 1.5rem);
+    grid-template: none / minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem 1.5rem;
+  }
+  .photo--ready > * { grid-column: 2; }
+  .photo--ready > :is(.stage, .compare) {
+    position: sticky; top: .75rem; grid-area: 1 / 1 / span 4; align-self: start; justify-self: stretch;
+    margin: 0; padding: 0;
+  }
+  .photo--ready > .stage { justify-self: center; }
+  .use .stage { width: 100%; }
+  .place { width: min(100%, var(--tall) * var(--ratio)); }
+  /* One over the other, away from undo and redo. */
+  .photo__do { padding-right: 6.5rem; }
+  .photo--ready > .credit { order: 2; place-self: start; width: auto; margin: 0; }
+  .examples--small .examples__row { grid-template-columns: repeat(5, minmax(0, 3rem)); }
+  .parts .choice { --dot: 1.75rem; grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; }
+  .parts .choice__row { gap: .35rem; }
+  .photo--ready ~ .down { left: calc(50% + .75rem); padding-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -52,6 +52,17 @@ test "only the single file carries the places to see the palette in use" {
     for html in [file, website] { assert html.contains("3ce871a6") }
 }
 
+test "the bar of the browser and the page have the same color" {
+    provide { std.sys.Host } {
+        let styles = std.sys.Fs.read_text("site/assets/bloodhue.css")?
+        let manifest = std.sys.Fs.read_text("site/public/manifest.webmanifest")?
+        let paper = "#f6f6f6"
+        assert styles.contains("--paper: $paper;")
+        assert manifest.contains("\"background_color\": \"$paper\"") && manifest.contains("\"theme_color\": \"$paper\"")
+        assert render(sample_assets(), home(STANDALONE))?.contains("<meta name=\"theme-color\" content=\"$paper\"")
+    }
+}
+
 test "every place has all its parts and the shape that the styles expect" {
     provide { std.sys.Host } {
         let styles = std.sys.Fs.read_text("site/assets/bloodhue.css")?
