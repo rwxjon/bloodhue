@@ -1127,6 +1127,8 @@ span[data-tip], [tabindex][data-tip] { justify-self: start; cursor: help; }
   .photo--ready > .stage { justify-self: center; }
   .use .stage { width: 100%; }
   .place { width: min(100%, var(--tall) * var(--ratio)); }
+  /* One over the other, away from undo and redo. */
+  .photo__do { padding-right: 6.5rem; }
   .photo--ready > .credit { order: 2; place-self: start; width: auto; margin: 0; }
   .examples--small .examples__row { grid-template-columns: repeat(5, minmax(0, 3rem)); }
   .parts .choice { --dot: 1.75rem; grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; }
